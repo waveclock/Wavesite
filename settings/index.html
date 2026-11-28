@@ -263,7 +263,12 @@
     width: 46%;
   }
 
-  .post-save-cta { margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--line); }
+  /* Positioned right after the saved-confirmation intro now, not below
+     the device-detail table -- the next setup step (Custom Screens),
+     not a lingering device-sync status, is the thing most people
+     should do next, so no top divider here anymore (see savedCard's
+     own HTML). */
+  .post-save-cta { margin: 14px 0 22px; }
   .post-save-cta-text { font-size: 13.5px; color: var(--ink-soft); margin: 0 0 12px; max-width: 34ch; margin-left: auto; margin-right: auto; }
   .secondary-btn {
     display: inline-block;
@@ -279,6 +284,25 @@
     cursor: pointer;
   }
   .secondary-btn:active { transform: translateY(1px); }
+  /* Same filled look as .nav-next, but sized/structured for an inline
+     <a> (the "continue to the next setup step" link) rather than a
+     flex-row nav button -- this is the actual next action, so it reads
+     as the primary one, not an outlined secondary option. */
+  .primary-cta-btn {
+    display: inline-block;
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 15px;
+    padding: 13px 26px;
+    border-radius: 999px;
+    border: 2px solid var(--ink);
+    background: var(--coral);
+    color: #fff;
+    text-decoration: none;
+    box-shadow: 3px 3px 0 var(--ink);
+    cursor: pointer;
+  }
+  .primary-cta-btn:active { transform: translateY(1px); box-shadow: 2px 2px 0 var(--ink); }
 
   footer {
     text-align: center;
@@ -416,14 +440,14 @@
       <path d="M30 52 L44 66 L72 36" fill="none" stroke="#3E7A5C" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
     </svg>
     <h2>Settings saved!</h2>
-    <p>Your Wave Clock will update its settings in a minute or two. To speed up the process, open the Update Online Setting screen on your Wave Clock.</p>
+    <p>Your Wave Clock will catch up automatically, usually within a few minutes &mdash; no need to wait here.</p>
+    <div class="post-save-cta">
+      <p class="post-save-cta-text">Next, let&rsquo;s design your Wave Clock&rsquo;s Custom Screens.</p>
+      <a class="primary-cta-btn" id="updateDesignLink" href="../design/">Continue to Custom Screens</a>
+    </div>
     <p class="confirm-status" id="confirmStatus" style="display:none;"></p>
     <div class="review-table-wrap saved-table-wrap">
       <table class="review-table saved-table" id="savedTable"></table>
-    </div>
-    <div class="post-save-cta">
-      <p class="post-save-cta-text">Want to also update your Wave Clock&rsquo;s Custom Screen design?</p>
-      <a class="secondary-btn" id="updateDesignLink" href="../design/">Update Custom Screen</a>
     </div>
   </div>
 
