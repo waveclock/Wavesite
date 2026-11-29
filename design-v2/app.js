@@ -281,8 +281,31 @@ const state = {
   setupIndex: 0,
   setupAnswers: {}, // id -> answer data
   gallerySlot: null, // which slot number the gallery is replacing
-  galleryFilter: "recommended"
+  galleryFilter: "recommended",
+  // Replacing or editing ONE slot (Swap screen / Edit) no longer writes
+  // to the server the moment that flow finishes -- it computes the new
+  // design and stashes it here instead, so Home can show it as a
+  // pending preview and the person can look at everything together
+  // before one real "Save changes" commits it all. Keyed by slot number
+  // (1-3): { entryId, dynamicMeta, full, base } (full/base are the same
+  // canvases finishPublish would otherwise upload). The very first
+  // "Pick 3 screens" wizard is NOT staged -- it already defers to one
+  // combined send at its own final step, so it keeps publishing
+  // immediately there, same as always.
+  stagedSlots: {},
+  // Pending settings.json field changes (currently just the per-slot
+  // rotation toggles) not yet written to the server -- same staging
+  // idea as stagedSlots, committed together by the same Save action.
+  stagedSettings: {},
+  // Set around a single-slot publish call so finishPublish below knows
+  // to stage instead of upload, and which registry id it's staging for.
+  stagingMode: false,
+  stagingEntryId: null
 };
+
+function hasPendingChanges() {
+  return Object.keys(state.stagedSlots).length > 0 || Object.keys(state.stagedSettings).length > 0;
+}
 
 function deviceCtx() { return { location: state.location, settings: state.settings }; }
 
@@ -945,6 +968,18 @@ function nextOccurrenceOf(month1to12, day) {
 
 function currentSetupEntry() { return registryById(state.setupQueue[state.setupIndex]); }
 
+// The last step's own button used to always say "Send to my clock" and
+// publish immediately -- single-slot Swap/Edit now only stages the
+// result for review on Home instead, so its own final step reads as a
+// plain selection ("Select as screen N") rather than implying it's
+// already been sent. The very first "Pick 3 screens" wizard still
+// really does send the moment ITS final step finishes, so it keeps the
+// original wording.
+function finishStepLabel(isLast, nextLabel) {
+  if (!isLast) return nextLabel;
+  return state.setupSingleSlot ? ("Select as screen " + state.setupSingleSlot) : "Send to my clock ✓";
+}
+
 function renderSetup() {
   const entry = currentSetupEntry();
   if (!entry) { setView("home"); return; }
@@ -1028,7 +1063,7 @@ function renderCountdownStep(body, entry, isLast) {
       : "")
     + '<div class="resize-row"><span class="resize-label">Text size</span><input type="range" id="cdTextSizeSlider" min="14" max="100" value="22"><button type="button" class="ghost-btn" id="cdTextResetBtn">Reset</button></div>'
     + '<p class="setup-status" id="cdStatus"></p>'
-    + '<button type="button" class="big-btn" id="cdNextBtn">' + (isLast ? "Send to my clock ✓" : "Next: your team →") + "</button>";
+    + '<button type="button" class="big-btn" id="cdNextBtn">' + finishStepLabel(isLast, "Next: your team →") + "</button>";
 
   const cdPreviewCanvas = document.getElementById("cdPreviewCanvas");
   const cdPreviewCtx = cdPreviewCanvas.getContext("2d");
@@ -1232,7 +1267,7 @@ function renderTeamStep(body, entry, isLast) {
     + '<span class="preview-label">Preview</span>'
     + '<div class="live-preview-frame"><canvas id="teamPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
     + '<p class="setup-status" id="teamStatus">Pick a league, then a team, to see when they play next.</p>'
-    + '<button type="button" class="big-btn" id="teamNextBtn" disabled>' + (isLast ? "Send to my clock ✓" : "Next →") + "</button>";
+    + '<button type="button" class="big-btn" id="teamNextBtn" disabled>' + finishStepLabel(isLast, "Next →") + "</button>";
 
   function redraw() {
     const canvas = document.getElementById("teamPreviewCanvas");
@@ -1407,7 +1442,7 @@ function renderTideTimelineStep(body, entry, isLast) {
     + '<span class="preview-label">Preview</span>'
     + '<div class="live-preview-frame"><canvas id="ttPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
     + '<p class="setup-status" id="ttStatus"></p>'
-    + '<button type="button" class="big-btn" id="ttNextBtn" disabled>' + (isLast ? "Send to my clock ✓" : "Next →") + "</button>";
+    + '<button type="button" class="big-btn" id="ttNextBtn" disabled>' + finishStepLabel(isLast, "Next →") + "</button>";
 
   function ttEffectiveLocation() {
     return answer.useDeviceLocation ? state.location : answer.customLocation;
@@ -1606,78 +1641,223 @@ function renderTideTimelineStep(body, entry, isLast) {
 }
 
 // ---- Upload photo step ----
+// Unlike Countdown/Team (one fixed slot each), this screen is a small
+// open-ended collage: any number of photos and short text labels, each
+// independently draggable/resizable and selectable by tapping it, laid
+// out and composited the same way "Draw your own" would, just without
+// the pen/sticker tools -- unselected objects stay exactly where they
+// are; only the one most recently tapped (or just added) responds to
+// the next drag/pinch, same object-picking idea as hitTest below.
+let upTextSerial = 0;
+function newUploadTextObj(index) {
+  const fontOpt = fontOptionFor(CD_FONT_KEY);
+  return {
+    kind: "text", _id: "t" + (++upTextSerial), content: "New text",
+    x: R.CANVAS_WIDTH / 2, y: R.CANVAS_HEIGHT / 2 + index * 34,
+    size: 40, fontKey: fontOpt.key, font: fontOpt.font, outline: fontOpt.outline, wrap: false
+  };
+}
+function newUploadPhotoObj(canvas, style, sourceImg) {
+  return { kind: "photo", _id: "p" + (++upTextSerial), canvas, style, sourceImg, transform: defaultPhotoTransform() };
+}
+
 function renderUploadPhotoStep(body, entry, isLast) {
-  const answer = state.setupAnswers.uploadPhoto || (state.setupAnswers.uploadPhoto = { style: null, canvas: null, sourceImg: null, transform: defaultPhotoTransform() });
-  if (!answer.transform) answer.transform = defaultPhotoTransform();
+  const answer = state.setupAnswers.uploadPhoto || (state.setupAnswers.uploadPhoto = { photos: [], texts: [], selectedId: null });
+  if (!answer.photos) answer.photos = [];
+  if (!answer.texts) answer.texts = [];
+  const hasAny = answer.photos.length > 0 || answer.texts.length > 0;
+
+  function selectedObj() {
+    if (!answer.selectedId) return null;
+    return answer.photos.find((p) => p._id === answer.selectedId) || answer.texts.find((t) => t._id === answer.selectedId) || null;
+  }
+
+  const selected = selectedObj();
+  const selectedControlsHtml = (() => {
+    if (!selected) return "";
+    if (selected.kind === "photo") {
+      return ''
+        + '<div class="resize-row"><span class="resize-label">Size</span><input type="range" id="upSizeSlider" min="40" max="300" value="' + Math.round((selected.transform.scale || 1) * 100) + '"><button type="button" class="ghost-btn" id="upResetBtn">Reset</button></div>'
+        + '<div class="photo-row"><button type="button" class="ghost-btn" id="upChangeStyleBtn">Try a different style</button><button type="button" class="ghost-btn" id="upRemoveBtn">Remove</button></div>';
+    }
+    return ''
+      + '<div class="field-block"><input type="text" id="upTextContentInput" class="field-input" maxlength="40" value="' + escapeAttr(selected.content) + '"></div>'
+      + '<div class="style-row" id="upTextFontRow">' + FONT_OPTIONS.map((f) => '<button type="button" class="style-btn' + (selected.fontKey === f.key ? " active" : "") + '" data-font-key="' + f.key + '">' + f.label + "</button>").join("") + "</div>"
+      + '<div class="resize-row"><span class="resize-label">Size</span><input type="range" id="upSizeSlider" min="14" max="100" value="' + selected.size + '"><button type="button" class="ghost-btn" id="upRemoveBtn">Remove</button></div>';
+  })();
 
   body.innerHTML = ''
     + '<h1 class="v2-title" style="font-size:22px;">Upload a photo</h1>'
-    + '<p class="v2-subtitle">Pick a photo, then pick a style — we show you all three on your actual photo.</p>'
+    + '<p class="v2-subtitle">Add one or more photos and bits of text, then arrange them however you like.</p>'
     + '<input type="file" accept="image/*" id="upPhotoInput" style="display:none;">'
-    + '<button type="button" class="big-btn secondary" id="upPickBtn" style="margin-bottom:8px;">' + (answer.canvas ? "Choose a different photo" : "Choose a photo") + "</button>"
-    + (answer.canvas ? '<button type="button" class="ghost-btn" id="upChangeStyleBtn" style="display:block;margin:0 auto 16px;">Try a different style</button>' : "")
+    + '<div class="photo-row">'
+    + '<button type="button" class="photo-choice-btn dashed" id="upAddPhotoBtn">\u{1F4F7} Add a photo</button>'
+    + '<button type="button" class="photo-choice-btn solid" id="upAddTextBtn">T Add text</button>'
+    + "</div>"
     + '<span class="preview-label">Preview</span>'
-    + (answer.canvas ? '<p class="reposition-hint">Drag the photo to reposition it, or use the slider to resize.</p>' : "")
-    + '<div class="live-preview-frame' + (answer.canvas ? " draggable" : "") + '"><canvas id="upPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
-    + (answer.canvas
-      ? '<div class="resize-row"><span class="resize-label">Size</span><input type="range" id="upSizeSlider" min="40" max="300" value="' + Math.round((answer.transform.scale || 1) * 100) + '"><button type="button" class="ghost-btn" id="upResetBtn">Reset</button></div>'
-      : "")
-    + '<p class="setup-status" id="upStatus"></p>'
-    + '<button type="button" class="big-btn" id="upNextBtn"' + (answer.canvas ? "" : " disabled") + '>' + (isLast ? "Send to my clock ✓" : "Next →") + "</button>";
+    + (hasAny ? '<p class="reposition-hint">Tap something to select it, then drag to move or pinch to resize.</p>' : "")
+    + '<div class="live-preview-frame' + (hasAny ? " draggable" : "") + '"><canvas id="upPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + selectedControlsHtml
+    + '<p class="setup-status" id="upStatus">' + (hasAny ? "" : "Add a photo or some text to get started.") + '</p>'
+    + '<button type="button" class="big-btn" id="upNextBtn"' + (hasAny ? "" : " disabled") + '>' + finishStepLabel(isLast, "Next →") + "</button>";
+
+  const upPreviewCanvas = document.getElementById("upPreviewCanvas");
+  const upCtx = upPreviewCanvas.getContext("2d");
+
+  function objBounds(obj) {
+    return obj.kind === "photo" ? photoTransformedBounds(obj.canvas, UP_PHOTO_BOX, obj.transform) : countdownTextBounds(upCtx, obj.content, obj, 0);
+  }
 
   function redraw() {
-    const canvas = document.getElementById("upPreviewCanvas");
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
-    if (answer.canvas) drawPhotoTransformed(ctx, answer.canvas, UP_PHOTO_BOX, answer.transform);
+    upCtx.fillStyle = "#fff"; upCtx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+    answer.photos.forEach((p) => drawPhotoTransformed(upCtx, p.canvas, UP_PHOTO_BOX, p.transform, FULL_CANVAS_BOX));
+    answer.texts.forEach((t) => drawCountdownText(upCtx, t.content, t, 0));
+    const sel = selectedObj();
+    if (sel) {
+      const b = objBounds(sel);
+      upCtx.save();
+      upCtx.strokeStyle = "#2C4A63"; upCtx.lineWidth = 2; upCtx.setLineDash([6, 4]);
+      upCtx.strokeRect(b.x, b.y, b.w, b.h);
+      upCtx.restore();
+    }
     const slider = document.getElementById("upSizeSlider");
-    if (slider && answer.transform) slider.value = Math.round((answer.transform.scale || 1) * 100);
+    if (slider && sel) slider.value = sel.kind === "photo" ? Math.round((sel.transform.scale || 1) * 100) : sel.size;
   }
   redraw();
 
-  if (answer.canvas) {
-    attachPhotoDrag(document.getElementById("upPreviewCanvas"), answer.transform, redraw);
-    document.getElementById("upSizeSlider").addEventListener("input", (evt) => {
-      answer.transform.scale = parseInt(evt.target.value, 10) / 100;
-      redraw();
-    });
-    document.getElementById("upResetBtn").addEventListener("click", () => {
-      answer.transform = defaultPhotoTransform();
-      document.getElementById("upSizeSlider").value = 100;
-      redraw();
-    });
+  function select(id) {
+    answer.selectedId = id;
+    renderUploadPhotoStep(body, entry, isLast);
   }
 
-  function choosePhoto(canvas, style) {
-    answer.canvas = canvas;
-    answer.style = style;
-    answer.transform = defaultPhotoTransform();
-    renderUploadPhotoStep(body, entry, isLast); // re-render so the Next button + resize controls appear
+  function hitObjectAt(x, y) {
+    const all = answer.photos.concat(answer.texts); // texts drawn last -> on top -> check them first
+    for (let i = all.length - 1; i >= 0; i--) {
+      const b = objBounds(all[i]);
+      if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) return all[i];
+    }
+    return null;
   }
 
-  document.getElementById("upPickBtn").addEventListener("click", () => document.getElementById("upPhotoInput").click());
-  const upChangeStyleBtn = document.getElementById("upChangeStyleBtn");
-  if (upChangeStyleBtn) upChangeStyleBtn.addEventListener("click", () => {
-    if (answer.sourceImg) openPhotoStyleModal(answer.sourceImg, choosePhoto);
+  // Dragging/pinching always acts on whichever object is ALREADY
+  // selected -- hitTest only gates whether this gesture may start (must
+  // begin within the selected object's own bounds), it never changes
+  // the selection itself. Changing the selection happens separately,
+  // below, on a plain tap (pointerdown+up with barely any movement)
+  // instead: re-rendering from inside this gesture's own hitTest would
+  // replace the very canvas element it's running on mid-gesture.
+  attachPanPinchGesture(upPreviewCanvas, (x, y) => {
+    const obj = selectedObj();
+    if (!obj) return false;
+    const b = objBounds(obj);
+    return x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h;
+  }, {
+    onPan: (dx, dy) => {
+      const obj = selectedObj();
+      if (!obj) return;
+      if (obj.kind === "photo") { obj.transform.offsetX = (obj.transform.offsetX || 0) + dx; obj.transform.offsetY = (obj.transform.offsetY || 0) + dy; }
+      else { obj.x += dx; obj.y += dy; }
+      redraw();
+    },
+    onPinch: (ratio) => {
+      const obj = selectedObj();
+      if (!obj) return;
+      if (obj.kind === "photo") obj.transform.scale = Math.max(0.4, Math.min(3, (obj.transform.scale || 1) * ratio));
+      else obj.size = Math.max(14, Math.min(100, Math.round(obj.size * ratio)));
+      redraw();
+    }
   });
+
+  // Separate, lightweight tap-to-select -- tracks its own down point so
+  // it only fires for a real tap (little to no movement since
+  // pointerdown), not the tail end of a drag that happened to end over
+  // a different object.
+  let tapDown = null;
+  upPreviewCanvas.addEventListener("pointerdown", (evt) => {
+    tapDown = { x: evt.clientX, y: evt.clientY, id: evt.pointerId };
+  });
+  upPreviewCanvas.addEventListener("pointerup", (evt) => {
+    if (!tapDown || tapDown.id !== evt.pointerId) return;
+    const moved = Math.hypot(evt.clientX - tapDown.x, evt.clientY - tapDown.y);
+    tapDown = null;
+    if (moved > 6) return;
+    const rect = upPreviewCanvas.getBoundingClientRect();
+    const sf = upPreviewCanvas.width / rect.width;
+    const hit = hitObjectAt((evt.clientX - rect.left) * sf, (evt.clientY - rect.top) * sf);
+    if (hit && hit._id !== answer.selectedId) select(hit._id);
+  });
+
+  function choosePhoto(canvas, style, sourceImg, replacingId) {
+    if (replacingId) {
+      const existing = answer.photos.find((p) => p._id === replacingId);
+      if (existing) { existing.canvas = canvas; existing.style = style; existing.sourceImg = sourceImg; }
+    } else {
+      const obj = newUploadPhotoObj(canvas, style, sourceImg);
+      answer.photos.push(obj);
+      answer.selectedId = obj._id;
+    }
+    renderUploadPhotoStep(body, entry, isLast);
+  }
+
+  document.getElementById("upAddPhotoBtn").addEventListener("click", () => document.getElementById("upPhotoInput").click());
   document.getElementById("upPhotoInput").addEventListener("change", (evt) => {
     const file = evt.target.files[0];
     if (!file) return;
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
-      img.onload = () => {
-        answer.sourceImg = img;
-        openPhotoStyleModal(img, choosePhoto);
-      };
+      img.onload = () => openPhotoStyleModal(img, (canvas, style) => choosePhoto(canvas, style, img, null));
       img.src = e.target.result;
     };
     reader.readAsDataURL(file);
     evt.target.value = "";
   });
 
+  document.getElementById("upAddTextBtn").addEventListener("click", () => {
+    const obj = newUploadTextObj(answer.texts.length);
+    answer.texts.push(obj);
+    answer.selectedId = obj._id;
+    renderUploadPhotoStep(body, entry, isLast);
+  });
+
+  if (selected) {
+    const upRemoveBtn = document.getElementById("upRemoveBtn");
+    upRemoveBtn.addEventListener("click", () => {
+      answer.photos = answer.photos.filter((p) => p._id !== selected._id);
+      answer.texts = answer.texts.filter((t) => t._id !== selected._id);
+      answer.selectedId = null;
+      renderUploadPhotoStep(body, entry, isLast);
+    });
+    const upSizeSlider = document.getElementById("upSizeSlider");
+    upSizeSlider.addEventListener("input", (evt) => {
+      if (selected.kind === "photo") selected.transform.scale = parseInt(evt.target.value, 10) / 100;
+      else selected.size = parseInt(evt.target.value, 10);
+      redraw();
+    });
+    if (selected.kind === "photo") {
+      document.getElementById("upResetBtn").addEventListener("click", () => {
+        selected.transform = defaultPhotoTransform();
+        upSizeSlider.value = 100;
+        redraw();
+      });
+      document.getElementById("upChangeStyleBtn").addEventListener("click", () => {
+        if (selected.sourceImg) openPhotoStyleModal(selected.sourceImg, (canvas, style) => choosePhoto(canvas, style, selected.sourceImg, selected._id));
+      });
+    } else {
+      document.getElementById("upTextContentInput").addEventListener("input", (evt) => {
+        selected.content = evt.target.value;
+        redraw();
+      });
+      document.querySelectorAll("#upTextFontRow [data-font-key]").forEach((btn) => btn.addEventListener("click", () => {
+        const opt = fontOptionFor(btn.dataset.fontKey);
+        selected.fontKey = opt.key; selected.font = opt.font; selected.outline = opt.outline;
+        renderUploadPhotoStep(body, entry, isLast);
+      }));
+    }
+  }
+
   document.getElementById("upNextBtn").addEventListener("click", () => {
-    if (!answer.canvas) return;
+    if (!hasAny) return;
     goToNextSetupStep();
   });
 }
@@ -1735,23 +1915,33 @@ async function publishAllQueuedPicks() {
 }
 
 async function finishSetupAndSend() {
-  appEl.innerHTML = '<p class="status-msg">Sending to your clock…</p>';
-  logFunnelEvent("setup_completed", { types: state.setupQueue.slice() });
-
+  // Single-slot Swap/Edit stages the result for review on Home instead
+  // of publishing it immediately -- the very first "Pick 3 screens"
+  // wizard still sends everything the moment this (its own, only)
+  // final step completes, same as always.
   if (state.setupSingleSlot) {
+    appEl.innerHTML = '<p class="status-msg">Preparing your screen…</p>';
+    logFunnelEvent("setup_completed", { types: state.setupQueue.slice() });
     const id = state.setupQueue[0];
     const entry = registryById(id);
     if (entry.setupKind !== "external") {
+      state.stagingMode = true;
+      state.stagingEntryId = id;
       try { await publishRegistryChoice(entry, state.setupSingleSlot, state.setupAnswers[entry.setupKind] || state.setupAnswers[id]); }
-      catch (err) { console.error("Couldn't publish slot " + state.setupSingleSlot + ":", err); }
+      catch (err) { console.error("Couldn't prepare slot " + state.setupSingleSlot + ":", err); }
+      state.stagingMode = false;
+      state.stagingEntryId = null;
     }
-  } else {
-    await publishAllQueuedPicks();
+    state.setupSingleSlot = null;
+    setView("home");
+    return;
   }
 
+  appEl.innerHTML = '<p class="status-msg">Sending to your clock…</p>';
+  logFunnelEvent("setup_completed", { types: state.setupQueue.slice() });
+  await publishAllQueuedPicks();
   logFunnelEvent("sent_to_clock");
   await markHasCustomScreen();
-  state.setupSingleSlot = null;
   for (let i = 0; i < 3; i++) state.slots[i + 1] = await loadSlotState(i + 1);
   setView("home");
 }
@@ -1770,6 +1960,15 @@ async function publishRegistryChoice(entry, slotNum, answer) {
 }
 
 async function finishPublish(slotNum, fullCanvas, dynamicMeta, baseCanvasForDynamic) {
+  if (state.stagingMode) {
+    // A single-slot Swap/Edit -- stash the computed design instead of
+    // uploading it; Home's own Save action is what actually writes any
+    // of this, via the exact same finishPublish call (just without
+    // stagingMode set), reusing these same in-memory canvases.
+    state.stagedSlots[slotNum] = { entryId: state.stagingEntryId, dynamicMeta, full: fullCanvas, base: baseCanvasForDynamic };
+    state.stagedSettings[rotationField(slotNum)] = true;
+    return;
+  }
   const packed = R.packTo1Bit(fullCanvas);
   const binBlob = new Blob([packed], { type: "application/octet-stream" });
   await uploadToScreenPaths(slotNum, ".bin", binBlob);
@@ -1921,15 +2120,20 @@ async function publishTideTimeline(slotNum, answer) {
 }
 
 async function publishUploadPhoto(slotNum, answer) {
-  if (!answer || !answer.canvas) throw new Error("Missing photo answer");
+  const photos = (answer && answer.photos) || [];
+  const texts = (answer && answer.texts) || [];
+  if (!photos.length && !texts.length) throw new Error("Missing photo/text answer");
   const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
   const ctx = full.getContext("2d");
-  drawPhotoTransformed(ctx, answer.canvas, UP_PHOTO_BOX, answer.transform);
+  photos.forEach((p) => drawPhotoTransformed(ctx, p.canvas, UP_PHOTO_BOX, p.transform, FULL_CANVAS_BOX));
+  texts.forEach((t) => drawCountdownText(ctx, t.content, t, 0));
   await finishPublish(slotNum, full, null, null); // static-only -- no dynamic layer, no daily redraw needed
 }
 
 // ================= Home ("My WaveClock") =================
 function resolveSlotDisplay(slotNum) {
+  const staged = state.stagedSlots[slotNum];
+  if (staged) return { kind: "registry", id: staged.entryId, meta: staged.dynamicMeta || {}, staged: true, stagedFullCanvas: staged.full };
   const slot = state.slots[slotNum];
   if (!slot || !slot.hasPng) return { kind: "empty" };
   const meta = slot.dynamicMeta;
@@ -1940,20 +2144,22 @@ function resolveSlotDisplay(slotNum) {
 }
 
 function slotRotationOn(slotNum) {
-  const settings = state.settings;
   const field = rotationField(slotNum);
+  if (field in state.stagedSettings) return !!state.stagedSettings[field];
+  const settings = state.settings;
   if (settings && field in settings) return !!settings[field];
   return !!SETTINGS_DEFAULTS[field];
 }
 
 function renderHome() {
   const cardsHtml = [1, 2, 3].map((slotNum) => renderSlotCardHtml(slotNum)).join("");
+  const pending = hasPendingChanges();
   appEl.innerHTML = ''
     + '<h1 class="v2-title">My WaveClock</h1>'
     + '<p class="v2-subtitle">Everything here updates itself once it’s set up.</p>'
     + cardsHtml
-    + '<div class="sticky-bar"><span class="sticky-bar-note">✓ Saved automatically · On your clock within ~5 min</span>'
-    + '<div class="sticky-bar-row"><button type="button" class="big-btn secondary" id="sendNowBtn">Send now</button></div></div>';
+    + '<div class="sticky-bar"><span class="sticky-bar-note" id="homeSaveNote">' + (pending ? "You have changes not sent to your clock yet" : "✓ All set — on your clock within ~5 min") + '</span>'
+    + '<div class="sticky-bar-row"><button type="button" class="big-btn" id="homeSaveBtn"' + (pending ? "" : " disabled") + '>Save changes</button></div></div>';
 
   [1, 2, 3].forEach((slotNum) => {
     const img = document.getElementById("slotPreviewImg" + slotNum);
@@ -1965,6 +2171,8 @@ function renderHome() {
       ctx.fillStyle = "#999"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.font = "700 14px 'Work Sans', sans-serif";
       ctx.fillText("Nothing set up yet", canvas.width / 2, canvas.height / 2);
+    } else if (canvas && display.staged) {
+      canvas.getContext("2d").drawImage(display.stagedFullCanvas, 0, 0);
     }
     const toggle = document.getElementById("slotToggle" + slotNum);
     if (toggle) toggle.addEventListener("change", () => onSlotToggle(slotNum, toggle.checked));
@@ -1974,8 +2182,8 @@ function renderHome() {
     if (editBtn) editBtn.addEventListener("click", () => openSingleSlotEdit(slotNum, display));
   });
 
-  const sendNowBtn = document.getElementById("sendNowBtn");
-  if (sendNowBtn) sendNowBtn.addEventListener("click", onSendNow);
+  const homeSaveBtn = document.getElementById("homeSaveBtn");
+  if (homeSaveBtn) homeSaveBtn.addEventListener("click", onSaveChanges);
 }
 
 function renderSlotCardHtml(slotNum) {
@@ -1984,9 +2192,10 @@ function renderSlotCardHtml(slotNum) {
   const title = entry ? entry.name : (display.kind === "custom" ? "Custom design" : (display.kind === "otherDynamic" ? "Local Info (" + display.type + ")" : "Nothing set up yet"));
   const desc = entry ? entry.description : (display.kind === "custom" ? "Drawn in the editor" : (display.kind === "empty" ? "Tap Swap screen to pick one" : ""));
   const on = slotRotationOn(slotNum);
-  const previewHtml = state.slots[slotNum] && state.slots[slotNum].hasPng
-    ? '<img id="slotPreviewImg' + slotNum + '" src="' + state.slots[slotNum].pngUrl + '" alt="">'
-    : '<canvas id="slotPreviewCanvas' + slotNum + '" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas>';
+  const previewHtml = display.staged || !(state.slots[slotNum] && state.slots[slotNum].hasPng)
+    ? '<canvas id="slotPreviewCanvas' + slotNum + '" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas>'
+    : '<img id="slotPreviewImg' + slotNum + '" src="' + state.slots[slotNum].pngUrl + '" alt="">';
+  const unsavedBadge = display.staged ? '<span class="unsaved-badge">Not sent yet</span>' : "";
 
   let editActionHtml = "";
   if (display.kind === "registry" && display.id === "countdown") editActionHtml = '<button type="button" class="slot-action-btn filled" id="slotEditBtn' + slotNum + '">Edit date &amp; photo</button>';
@@ -1997,7 +2206,7 @@ function renderSlotCardHtml(slotNum) {
     + '<div class="slot-card">'
     + '<div class="slot-card-top">'
     + '<span class="slot-num">' + slotNum + "</span>"
-    + '<div class="slot-text"><div class="slot-title">' + escapeHtmlLocal(title) + '</div><div class="slot-desc">' + escapeHtmlLocal(desc) + "</div></div>"
+    + '<div class="slot-text"><div class="slot-title">' + escapeHtmlLocal(title) + unsavedBadge + '</div><div class="slot-desc">' + escapeHtmlLocal(desc) + "</div></div>"
     + '<label class="switch slot-toggle"><input type="checkbox" id="slotToggle' + slotNum + '"' + (on ? " checked" : "") + '><span class="switch-track"></span></label>'
     + "</div>"
     + '<div class="slot-preview">' + previewHtml + "</div>"
@@ -2005,20 +2214,46 @@ function renderSlotCardHtml(slotNum) {
     + "</div>";
 }
 
-async function onSlotToggle(slotNum, checked) {
-  try {
-    state.settings = await updateSettingsField(rotationField(slotNum), checked, state.settings);
-  } catch (err) {
-    console.error("Couldn't save rotation toggle for slot " + slotNum + ":", err);
-    const toggle = document.getElementById("slotToggle" + slotNum);
-    if (toggle) toggle.checked = !checked;
+// Just updates local/pending state -- see onSaveChanges for where a
+// toggle flip actually gets written.
+function onSlotToggle(slotNum, checked) {
+  state.stagedSettings[rotationField(slotNum)] = checked;
+  const homeSaveBtn = document.getElementById("homeSaveBtn");
+  const homeSaveNote = document.getElementById("homeSaveNote");
+  if (homeSaveBtn) homeSaveBtn.disabled = !hasPendingChanges();
+  if (homeSaveNote) homeSaveNote.textContent = hasPendingChanges() ? "You have changes not sent to your clock yet" : "✓ All set — on your clock within ~5 min";
+}
+
+async function onSaveChanges() {
+  const homeSaveBtn = document.getElementById("homeSaveBtn");
+  if (homeSaveBtn) { homeSaveBtn.disabled = true; homeSaveBtn.textContent = "Saving…"; }
+  for (const key of Object.keys(state.stagedSlots)) {
+    const slotNum = Number(key);
+    const staged = state.stagedSlots[key];
+    try { await finishPublish(slotNum, staged.full, staged.dynamicMeta, staged.base); }
+    catch (err) { console.error("Couldn't save slot " + slotNum + ":", err); }
   }
+  const settingsFields = Object.keys(state.stagedSettings);
+  if (settingsFields.length) {
+    let current = state.settings;
+    for (const field of settingsFields) {
+      try { current = await updateSettingsField(field, state.stagedSettings[field], current); }
+      catch (err) { console.error("Couldn't save the rotation toggle for " + field + ":", err); }
+    }
+    state.settings = current;
+  }
+  logFunnelEvent("sent_to_clock", { via: "save_changes", slots: Object.keys(state.stagedSlots) });
+  state.stagedSlots = {};
+  state.stagedSettings = {};
+  await markHasCustomScreen();
+  for (let i = 0; i < 3; i++) state.slots[i + 1] = await loadSlotState(i + 1);
+  setView("home");
 }
 
 // Reconstructs a tideTimeline setup answer from a slot's saved dynamicMeta
-// -- shared by openSingleSlotEdit (re-entering the wizard) and onSendNow
-// (re-publishing without the wizard), so neither one silently resets a
-// previously-picked custom location back to the device's own.
+// -- used by openSingleSlotEdit (re-entering the wizard) so it doesn't
+// silently reset a previously-picked custom location back to the
+// device's own.
 function tideTimelineAnswerFromMeta(meta) {
   const isCustom = !!meta.customLocation;
   const hasLoc = isCustom && typeof meta.lat === "number" && meta.stationId;
@@ -2060,12 +2295,20 @@ function openSingleSlotEdit(slotNum, display) {
     };
     state.setupAnswers.countdown = answer;
     if (hadPhotoOrIcon) {
-      fetchExistingBaseImage(slotNum).then((img) => {
-        if (img && state.setupAnswers.countdown === answer && !answer.photoCanvas && !answer.iconName) {
-          answer.existingBaseImage = img;
-          if (state.view === "setup") renderSetup();
-        }
-      });
+      const staged = state.stagedSlots[slotNum];
+      if (staged && staged.base) {
+        // Re-editing a slot that's staged but not yet actually sent --
+        // its photo/icon only exists in memory so far (nothing to fetch
+        // from the server yet), reuse that same canvas directly.
+        answer.existingBaseImage = staged.base;
+      } else {
+        fetchExistingBaseImage(slotNum).then((img) => {
+          if (img && state.setupAnswers.countdown === answer && !answer.photoCanvas && !answer.iconName) {
+            answer.existingBaseImage = img;
+            if (state.view === "setup") renderSetup();
+          }
+        });
+      }
     }
   } else if (display.id === "team") {
     state.setupAnswers.team = {
@@ -2076,39 +2319,6 @@ function openSingleSlotEdit(slotNum, display) {
     state.setupAnswers.tideTimeline = tideTimelineAnswerFromMeta(display.meta);
   }
   setView("setup");
-}
-
-async function onSendNow() {
-  const sendNowBtn = document.getElementById("sendNowBtn");
-  if (sendNowBtn) { sendNowBtn.disabled = true; sendNowBtn.textContent = "Sending…"; }
-  for (let slotNum = 1; slotNum <= 3; slotNum++) {
-    const display = resolveSlotDisplay(slotNum);
-    if (display.kind !== "registry") continue;
-    const entry = registryById(display.id);
-    try {
-      if (entry.id === "countdown") {
-        // Reconstructs the saved text layout from dynamicMeta (same as
-        // openSingleSlotEdit), and fetches back the existing photo/icon's
-        // already-composited pixels so "Send now" doesn't quietly wipe
-        // it the moment it re-publishes without a freshly picked one.
-        const fontOpt = fontOptionFor(display.meta.fontKey);
-        const text = (typeof display.meta.x === "number" && typeof display.meta.y === "number" && typeof display.meta.size === "number")
-          ? { x: display.meta.x, y: display.meta.y, size: display.meta.size, fontKey: fontOpt.key, font: fontOpt.font, outline: !!display.meta.outline, wrap: !!display.meta.wrap }
-          : null;
-        const hadPhotoOrIcon = countdownHadPhotoOrIcon(display.meta);
-        const existingBaseImage = hadPhotoOrIcon ? await fetchExistingBaseImage(slotNum) : null;
-        await publishCountdown(slotNum, { label: display.meta.label, date: display.meta.targetDate, photoCanvas: null, iconName: null, hadPhotoOrIcon, existingBaseImage, text });
-      }
-      else if (entry.id === "team") await publishTeam(slotNum, { sport: display.meta.sport, league: display.meta.league, teamId: display.meta.teamId, teamName: display.meta.teamName, card: null, offSeasonCard: null });
-      else if (entry.id === "tideTimeline") await publishTideTimeline(slotNum, tideTimelineAnswerFromMeta(display.meta));
-      else await publishRegistryChoice(entry, slotNum, null);
-    } catch (err) {
-      console.error("Send now failed for slot " + slotNum + ":", err);
-    }
-  }
-  logFunnelEvent("sent_to_clock", { via: "send_now" });
-  for (let i = 0; i < 3; i++) state.slots[i + 1] = await loadSlotState(i + 1);
-  setView("home");
 }
 
 // ================= Swap gallery =================
@@ -2248,15 +2458,17 @@ async function onGalleryUse(id) {
     setView("setup");
     return;
   }
-  appEl.innerHTML = '<p class="status-msg">Sending to your clock…</p>';
+  appEl.innerHTML = '<p class="status-msg">Preparing your screen…</p>';
+  state.stagingMode = true;
+  state.stagingEntryId = id;
   try {
     await publishRegistryChoice(entry, slotNum, null);
-    logFunnelEvent("sent_to_clock", { via: "swap_gallery", id, slot: slotNum });
-    await markHasCustomScreen();
+    logFunnelEvent("setup_completed", { types: [id] });
   } catch (err) {
-    console.error("Couldn't publish slot " + slotNum + ":", err);
+    console.error("Couldn't prepare slot " + slotNum + ":", err);
   }
-  for (let i = 0; i < 3; i++) state.slots[i + 1] = await loadSlotState(i + 1);
+  state.stagingMode = false;
+  state.stagingEntryId = null;
   setView("home");
 }
 
