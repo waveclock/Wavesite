@@ -195,8 +195,8 @@ const REGISTRY = [
   {
     id: "drawOwn", name: "Draw your own", category: "draw",
     description: "Sketch, add text, or turn a photo into line art",
-    needsSetup: true, setupKind: "external", availableIf: () => true, dashed: true,
-    thumb: null
+    needsSetup: true, setupKind: "external", availableIf: () => true,
+    thumb: imageThumb("drawOwn")
   }
 ];
 
@@ -291,7 +291,8 @@ async function boot() {
     preloadPreviewImage("tideTimeline", "./previews/tide-timeline.png"),
     preloadPreviewImage("uploadPhoto", "./previews/upload-photo.png"),
     preloadPreviewImage("countdown", "./previews/countdown.png"),
-    preloadPreviewImage("ocnjEvents", "./previews/ocnj-events.png")
+    preloadPreviewImage("ocnjEvents", "./previews/ocnj-events.png"),
+    preloadPreviewImage("drawOwn", "./previews/draw-own.png")
   ]);
   state.location = location;
   state.settings = settings;

@@ -819,6 +819,15 @@
   }
   .back-to-manage-btn:hover { background: var(--foam); }
   .back-to-manage-btn:active { background: var(--sand); }
+
+  /* design-v2 only: this page is always reached for one specific slot
+     already chosen by the pick/swap flow (the screen=N param), so the
+     original editor's own screen 1/2/3 switcher + rotation checkbox, and
+     its "what's currently on your board" preview of a possibly different
+     slot, don't apply here -- !important since the shared script below
+     (verbatim from design/index.html) sets these elements' display/class
+     directly at runtime. */
+  #screenNavCaption, #screenNav, #rotationToggleRow, #currentBoardCard { display: none !important; }
 </style>
 </head>
 <body>
@@ -854,10 +863,6 @@
         <li>
           <span class="tool-guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
           <span><b>Countdown</b> &mdash; days until any date you pick, updating on its own every day.</span>
-        </li>
-        <li>
-          <span class="tool-guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
-          <span><b>Team Schedule</b> &mdash; your team's next game, with logos and days left, refreshed daily.</span>
         </li>
         <li>
           <span class="tool-guide-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 13l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M3 17.5l9 5 9-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg></span>
@@ -920,7 +925,13 @@
           <button class="icon-tool-btn" id="toolCountdownBtn" data-tool="countdown" title="Countdown">
             <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M12 7v5l3.5 2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
           </button>
-          <button class="icon-tool-btn" id="toolTeamBtn" data-tool="team" title="Team Schedule">
+          <!-- Team Schedule: hidden on THIS page only -- it already has
+               its own dedicated, no-setup-skippable quick-pick card in
+               design-v2's pick/swap grids (same reasoning as Timeline and
+               Beach Buddy below). Still live on the real design/index.html
+               editor; data-tool stays intact so the tool-tab wiring is
+               untouched. -->
+          <button class="icon-tool-btn" id="toolTeamBtn" data-tool="team" title="Team Schedule" style="display:none;">
             <svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6l7-3z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
           </button>
           <!-- Sun, Moon & Tide Timeline: hidden on THIS page only -- it
@@ -3071,9 +3082,25 @@
         btn.className = "clipart-result-btn";
         btn.title = iconId;
         const img = document.createElement("img");
-        img.src = "https://api.iconify.design/" + iconId + ".svg";
         img.alt = iconId;
         img.loading = "lazy";
+        // A burst of ~32 simultaneous icon loads can trip Iconify's public,
+        // unauthenticated API (rate limit or a transient hiccup), which
+        // shows up as every tile failing to load at once -- one retry
+        // after a short, randomized delay (so retries don't all land in
+        // the same instant) clears most of those; a tile that still fails
+        // is removed rather than left showing a broken-image glyph.
+        let retried = false;
+        img.onerror = () => {
+          if (!retried) {
+            retried = true;
+            setTimeout(() => { img.src = "https://api.iconify.design/" + iconId + ".svg?retry=1"; }, 500 + Math.random() * 1000);
+            return;
+          }
+          btn.remove();
+          if (!clipartResults.children.length) setClipartStatus("Couldn't load icons for \"" + query + "\" right now — try searching again.");
+        };
+        img.src = "https://api.iconify.design/" + iconId + ".svg";
         btn.appendChild(img);
         btn.addEventListener("click", () => stageClipart(iconId));
         clipartResults.appendChild(btn);
