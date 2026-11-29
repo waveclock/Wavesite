@@ -1,0 +1,1422 @@
+// ============================================================================
+// design-v2 "pick -> set up -> done" flow. See index.html's top comment:
+// this is a review-only build, not linked anywhere live yet. It reads and
+// writes the exact same Storage paths design/index.html uses, and reuses
+// design/index.html's own rendering code via ./renderers.js (hand-copied
+// there, not imported, since this codebase has no shared build step and
+// design/index.html itself must stay untouched during this review).
+// "Draw your own" deliberately does NOT reimplement the canvas editor --
+// it just opens the real, unmodified design/index.html editor in a new tab.
+// ============================================================================
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getStorage, ref, uploadBytes, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+import * as R from "./renderers.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCm6S3mhAmLobxa5ID3uW6IUJTBcwK_zwM",
+  authDomain: "waveclock.firebaseapp.com",
+  projectId: "waveclock",
+  storageBucket: "waveclock.firebasestorage.app",
+  messagingSenderId: "668302334840",
+  appId: "1:668302334840:web:6a18ae2df23455e9dc468d"
+};
+const app = initializeApp(firebaseConfig);
+const storage = getStorage(app);
+
+const params = new URLSearchParams(window.location.search);
+const deviceId = params.get("id");
+
+const deviceTagEl = document.getElementById("deviceTag");
+const backToManageLink = document.getElementById("backToManageLink");
+const appEl = document.getElementById("app");
+const progressChipsEl = document.getElementById("progressChips");
+
+if (backToManageLink) backToManageLink.href = "../manage/?id=" + encodeURIComponent(deviceId || "");
+
+// ================= Generic Storage helpers (same paths/shapes as
+// design/index.html -- see screenDesignPaths there for the full
+// reasoning on why screen 1 dual-writes a legacy unsuffixed path). =====
+
+function screenDesignPaths(screenNum, suffix) {
+  if (screenNum === 1) return ["designs/" + deviceId + suffix, "designs/" + deviceId + "_1" + suffix];
+  return ["designs/" + deviceId + "_" + screenNum + suffix];
+}
+
+async function uploadToScreenPaths(screenNum, suffix, blob) {
+  const paths = screenDesignPaths(screenNum, suffix);
+  await uploadBytes(ref(storage, paths[0]), blob);
+  for (const path of paths.slice(1)) {
+    try {
+      await uploadBytes(ref(storage, path), blob);
+    } catch (err) {
+      console.error("Couldn't write the new multi-screen path " + path + ":", err);
+    }
+  }
+}
+
+async function deleteFromScreenPaths(screenNum, suffix) {
+  await Promise.all(screenDesignPaths(screenNum, suffix).map((path) => deleteObject(ref(storage, path)).catch(() => {})));
+}
+
+function primaryPreviewPath(screenNum) {
+  return screenNum === 1 ? ("designs/" + deviceId + ".png") : ("designs/" + deviceId + "_" + screenNum + ".png");
+}
+
+function primaryDynamicMetaPath(screenNum) {
+  return screenNum === 1 ? ("designs/" + deviceId + "-dynamic.json") : ("designs/" + deviceId + "_" + screenNum + "-dynamic.json");
+}
+
+// Mirrors settings/index.html's own defaults exactly -- see
+// design/index.html's identical SETTINGS_DEFAULTS for why every one of
+// these fields must always be present (the firmware's parser rejects the
+// WHOLE payload otherwise, not just whatever's missing).
+const SETTINGS_DEFAULTS = {
+  cycleMode: "1MIN",
+  showWaveForecast: true,
+  showWeatherForecast: true,
+  showBeach: true,
+  showLifeguard: true,
+  showCustomScreen: true,
+  showCustomScreen1: true,
+  showCustomScreen2: true,
+  showCustomScreen3: false,
+  sunsetAllDay: false,
+  sunsetReminder: "NONE"
+};
+
+async function fetchSettings() {
+  try {
+    return await R.fetchJsonFromStorage("settings/" + deviceId + ".json", 12000);
+  } catch (err) {
+    console.error("Couldn't load settings (using defaults):", err);
+    return null;
+  }
+}
+
+async function updateSettingsField(field, value, currentSettingsCache) {
+  let current = currentSettingsCache;
+  if (!current) {
+    try {
+      current = await R.fetchJsonFromStorage("settings/" + deviceId + ".json", 12000);
+    } catch (err) {
+      console.error("Couldn't read existing settings before updating " + field + ":", err);
+    }
+  }
+  const payload = Object.assign({}, SETTINGS_DEFAULTS, current || {}, { [field]: value });
+  payload.showCustomScreen = payload.showCustomScreen1;
+  const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+  await uploadBytes(ref(storage, "settings/" + deviceId + ".json"), blob);
+  return payload;
+}
+
+function rotationField(screenNum) {
+  return "showCustomScreen" + screenNum;
+}
+
+// ================= Lightweight analytics -- own storage path, fully
+// decoupled from settings/{id}.json so a new field here can never make
+// the firmware reject that file (see updateSettingsField's own warning).
+// One small JSON file per event rather than a read-modify-write log, so
+// concurrent events from the same device never race each other. =====
+
+async function logFunnelEvent(event, extra) {
+  if (!deviceId) return;
+  try {
+    const payload = Object.assign({ event, at: new Date().toISOString() }, extra || {});
+    const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+    await uploadBytes(ref(storage, "analytics/" + deviceId + "/" + Date.now() + "-" + event + ".json"), blob);
+  } catch (err) {
+    console.error("Couldn't log funnel event " + event + " (non-critical):", err);
+  }
+}
+
+async function markHasCustomScreen() {
+  if (!deviceId) return;
+  try {
+    const path = "analytics/" + deviceId + "-flags.json";
+    let current = null;
+    try { current = await R.fetchJsonFromStorage(path, 8000); } catch (err) { /* treat as none yet */ }
+    if (current && current.hasCustomScreen) return; // already recorded
+    const payload = Object.assign({}, current || {}, { hasCustomScreen: true, firstCustomScreenAt: (current && current.firstCustomScreenAt) || new Date().toISOString() });
+    const blob = new Blob([JSON.stringify(payload)], { type: "application/json" });
+    await uploadBytes(ref(storage, path), blob);
+  } catch (err) {
+    console.error("Couldn't record hasCustomScreen flag (non-critical):", err);
+  }
+}
+
+// ================= Screen-type registry =================
+// One entry per quick-pick option. `availableIf(ctx)` gates by device
+// (e.g. Ocean City-only), `needsSetup` drives whether it gets a wizard
+// step, `thumb(ctx2d, w, h)` draws a small STATIC illustrative icon for
+// the pick/swap grids (no live data fetch there -- see the Setup step
+// and Home view for the real, live-data preview once a type is actually
+// chosen). Adding another quick-pick type later means adding one more
+// entry here, per the handoff doc's own ask.
+const REGISTRY = [
+  {
+    id: "beachBuddy", name: "Beach Buddy", category: "recommended",
+    description: "A character that changes with the tide & weather",
+    needsSetup: false, availableIf: () => true,
+    thumb: (ctx, w, h) => {
+      const u = h * 0.26;
+      R.drawStickFigure(ctx, w / 2, h * 0.82, u, "lounging");
+      R.drawBuddyProp(ctx, "wave", w / 2, h * 0.82 + u * 1.9, u * 1.6);
+      R.drawBuddyProp(ctx, "sun", w / 2 - u * 1.9, h * 0.82 - u * 2.6, u * 2.3);
+    }
+  },
+  {
+    id: "countdown", name: "Big day countdown", category: "recommended",
+    description: "Summer, a trip, a birthday — with your own photo",
+    needsSetup: true, setupKind: "countdown", availableIf: () => true,
+    thumb: (ctx, w, h) => {
+      ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]);
+      ctx.strokeRect(w * 0.06, h * 0.14, w * 0.26, h * 0.72);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#000"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "900 " + Math.round(h * 0.42) + "px 'Bungee', sans-serif";
+      ctx.fillText(String(204), w * 0.64, h * 0.42);
+      ctx.font = "800 " + Math.round(h * 0.13) + "px 'Work Sans', sans-serif";
+      ctx.fillText("DAYS TO SUMMER", w * 0.64, h * 0.78);
+    }
+  },
+  {
+    id: "team", name: "Your team's next game", category: "sports",
+    description: "Days to kickoff or first pitch, then game details",
+    needsSetup: true, setupKind: "team", availableIf: () => true,
+    thumb: (ctx, w, h) => {
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h * 0.22);
+      ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "900 " + Math.round(h * 0.14) + "px 'Bungee', sans-serif";
+      ctx.fillText("GAME DAY", w / 2, h * 0.11);
+      ctx.fillStyle = "#000";
+      ctx.font = "900 " + Math.round(h * 0.4) + "px 'Bungee', sans-serif";
+      ctx.fillText("12", w / 2, h * 0.63);
+    }
+  },
+  {
+    id: "ocnjEvents", name: "Ocean City this week", category: "local",
+    description: "Boardwalk & town events, updated daily",
+    needsSetup: false, badgeExtra: "Ocean City clocks only",
+    availableIf: (device) => isOceanCityDevice(device),
+    thumb: (ctx, w, h) => {
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h * 0.3);
+      ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "900 " + Math.round(h * 0.13) + "px 'Bungee', sans-serif";
+      ctx.fillText("OCEAN CITY THIS WEEK", w / 2, h * 0.15);
+      ctx.fillStyle = "#000"; ctx.textAlign = "left";
+      ctx.font = "700 " + Math.round(h * 0.12) + "px 'Work Sans', sans-serif";
+      ctx.fillText("FRI · Event", w * 0.08, h * 0.56);
+      ctx.fillText("SAT · Event", w * 0.08, h * 0.8);
+    }
+  },
+  {
+    id: "tideTimeline", name: "Sun, Moon & Tide", category: "sky",
+    description: "Today's sunrise, moon phase & tides on one timeline",
+    needsSetup: false, availableIf: () => true,
+    thumb: (ctx, w, h) => {
+      ctx.fillStyle = "#000"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      ctx.font = "800 " + Math.round(h * 0.13) + "px 'Work Sans', sans-serif";
+      ctx.fillText("6A", w * 0.06, h * 0.3); ctx.fillText("NOON", w * 0.4, h * 0.3); ctx.fillText("6P", w * 0.72, h * 0.3);
+      ctx.strokeStyle = "#000"; ctx.lineWidth = 2;
+      ctx.strokeRect(w * 0.06, h * 0.45, w * 0.88, h * 0.18);
+      ctx.fillRect(w * 0.18, h * 0.45, w * 0.42, h * 0.18);
+    }
+  },
+  {
+    id: "uploadPhoto", name: "Upload a photo", category: "recommended",
+    description: "Turn a photo into line art for the display",
+    needsSetup: true, setupKind: "uploadPhoto", availableIf: () => true,
+    thumb: (ctx, w, h) => {
+      ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]);
+      ctx.strokeRect(w * 0.22, h * 0.14, w * 0.56, h * 0.72);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#000"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "800 " + Math.round(h * 0.1) + "px 'Work Sans', sans-serif";
+      ctx.fillText("YOUR PHOTO", w / 2, h * 0.46);
+      ctx.fillText("AS LINE ART", w / 2, h * 0.6);
+    }
+  },
+  {
+    id: "drawOwn", name: "Draw your own", category: "draw",
+    description: "Sketch, add text, or turn a photo into line art",
+    needsSetup: true, setupKind: "external", availableIf: () => true, dashed: true,
+    thumb: null
+  }
+];
+
+function registryById(id) { return REGISTRY.find((r) => r.id === id) || null; }
+
+function isOceanCityDevice(device) {
+  const name = device && device.location && device.location.name;
+  return !!(name && /ocean city/i.test(name));
+}
+
+function defaultSuggestionIds(device) {
+  return ["beachBuddy", "team", isOceanCityDevice(device) ? "ocnjEvents" : "tideTimeline"];
+}
+
+// ================= App state =================
+const state = {
+  deviceId,
+  location: null, // {lat, lon, stationId, name} or null
+  settings: null,
+  slots: [null, { dynamicMeta: null, hasPng: false, pngUrl: null }, { dynamicMeta: null, hasPng: false, pngUrl: null }, { dynamicMeta: null, hasPng: false, pngUrl: null }],
+  view: "loading", // loading | pick | setup | home | gallery
+  pickSelections: [], // ordered array of registry ids, max 3
+  setupQueue: [], // array of registry ids needing setup, in slot order
+  setupIndex: 0,
+  setupAnswers: {}, // id -> answer data
+  gallerySlot: null, // which slot number the gallery is replacing
+  galleryFilter: "recommended"
+};
+
+function deviceCtx() { return { location: state.location, settings: state.settings }; }
+
+// ================= Boot =================
+async function loadSlotState(screenNum) {
+  const slot = { dynamicMeta: null, hasPng: false, pngUrl: null };
+  try {
+    slot.dynamicMeta = await R.fetchJsonFromStorage(primaryDynamicMetaPath(screenNum), 10000);
+  } catch (err) {
+    console.error("Couldn't check slot " + screenNum + "'s dynamic meta:", err);
+  }
+  try {
+    const path = encodeURIComponent(primaryPreviewPath(screenNum));
+    const url = "https://firebasestorage.googleapis.com/v0/b/" + firebaseConfig.storageBucket + "/o/" + path + "?alt=media";
+    const resp = await R.withTimeout(fetch(url), 10000);
+    if (resp.ok) {
+      const blob = await resp.blob();
+      slot.hasPng = true;
+      slot.pngUrl = URL.createObjectURL(blob);
+    }
+  } catch (err) {
+    console.error("Couldn't load slot " + screenNum + "'s preview image:", err);
+  }
+  return slot;
+}
+
+async function boot() {
+  if (!deviceId) {
+    deviceTagEl.textContent = "No device ID found in link";
+    deviceTagEl.classList.add("error");
+    appEl.innerHTML = '<p class="status-msg error">This link is missing your device ID &mdash; scan the QR code on your Wave Clock to get a working link.</p>';
+    return;
+  }
+  deviceTagEl.textContent = "Designing for " + deviceId;
+  appEl.innerHTML = '<p class="status-msg">Loading your clock&rsquo;s screens&hellip;</p>';
+
+  const [location, settings, slot1, slot2, slot3] = await Promise.all([
+    R.resolveTideLocation(deviceId).catch((err) => { console.error("Couldn't resolve device location:", err); return null; }),
+    fetchSettings(),
+    loadSlotState(1), loadSlotState(2), loadSlotState(3)
+  ]);
+  state.location = location;
+  state.settings = settings;
+  state.slots = [null, slot1, slot2, slot3];
+
+  logFunnelEvent("page_opened");
+
+  const forcedView = params.get("view");
+  const hasAnyScreen = [1, 2, 3].some((n) => state.slots[n].hasPng);
+  if (forcedView === "pick" || !hasAnyScreen) {
+    state.pickSelections = defaultSuggestionIds(deviceCtx()).filter((id) => {
+      const entry = registryById(id);
+      return entry && entry.availableIf(deviceCtx());
+    });
+    setView("pick");
+  } else {
+    setView("home");
+  }
+}
+
+// ================= Router / progress chips =================
+function setView(view) {
+  state.view = view;
+  render();
+}
+
+function renderChips() {
+  const steps = [
+    { key: "pick", label: "1 PICK" },
+    { key: "setup", label: "2 SET UP" },
+    { key: "home", label: "3 DONE" }
+  ];
+  const order = ["pick", "setup", "home", "gallery"];
+  const activeIdx = state.view === "gallery" ? order.indexOf("home") : order.indexOf(state.view);
+  progressChipsEl.innerHTML = steps.map((s, i) => {
+    const stepIdx = order.indexOf(s.key);
+    const cls = stepIdx === activeIdx ? "active" : (stepIdx < activeIdx ? "done" : "");
+    return '<span class="chip ' + cls + '">' + s.label + "</span>";
+  }).join("");
+}
+
+function render() {
+  renderChips();
+  if (state.view === "pick") return renderPick();
+  if (state.view === "setup") return renderSetup();
+  if (state.view === "home") return renderHome();
+  if (state.view === "gallery") return renderGallery();
+}
+
+// ================= Shared thumbnail helper =================
+function paintThumb(canvas, entry) {
+  const w = canvas.width, h = canvas.height;
+  const ctx = canvas.getContext("2d");
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  if (entry && entry.thumb) {
+    try { entry.thumb(ctx, w, h); } catch (err) { console.error("Thumbnail draw failed for " + entry.id + ":", err); }
+  }
+}
+
+function paintAllThumbs(root) {
+  root.querySelectorAll("canvas[data-thumb]").forEach((canvas) => {
+    const entry = registryById(canvas.dataset.thumb);
+    paintThumb(canvas, entry);
+  });
+}
+
+// ================= Pick view =================
+function pickSlotNumber(id) {
+  const idx = state.pickSelections.indexOf(id);
+  return idx === -1 ? null : idx + 1;
+}
+
+function togglePick(id) {
+  const entry = registryById(id);
+  if (!entry) return;
+  const idx = state.pickSelections.indexOf(id);
+  if (idx !== -1) {
+    state.pickSelections.splice(idx, 1);
+  } else if (state.pickSelections.length < 3) {
+    state.pickSelections.push(id);
+  } else {
+    // 4th tap: replace the last pick, per the handoff's own call on that
+    // ambiguity ("replace the last pick, or show 'Pick up to 3' -- do
+    // something clear"), rather than silently doing nothing.
+    state.pickSelections.pop();
+    state.pickSelections.push(id);
+  }
+  renderPick();
+}
+
+function renderPick() {
+  const device = deviceCtx();
+  const pickable = REGISTRY.filter((r) => r.availableIf(device));
+
+  const locationLine = state.location && state.location.name
+    ? "Showing screens for " + state.location.name
+    : "Set a device location (see Manage) to unlock local screens";
+
+  const cardsHtml = pickable.map((entry) => {
+    const slotNum = pickSlotNumber(entry.id);
+    const selected = slotNum !== null;
+    const badgeHtml = selected ? '<span class="slot-badge">' + slotNum + "</span>" : "";
+    const dashedCls = entry.dashed ? " dashed" : "";
+    const previewHtml = entry.dashed
+      ? '<div class="dashed-icon" style="height:56px;display:flex;align-items:center;justify-content:center;"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg></div>'
+      : '<div class="pick-preview"><canvas data-thumb="' + entry.id + '" width="300" height="103"></canvas></div>';
+    const badgeLine = entry.badgeExtra
+      ? '<span class="pick-card-badge oc">' + entry.badgeExtra + "</span>"
+      : (entry.needsSetup
+        ? '<span class="pick-card-badge setup">● Quick setup</span>'
+        : '<span class="pick-card-badge ready">✓ No setup needed</span>');
+    return '<button type="button" class="pick-card' + dashedCls + (selected ? " selected" : "") + '" data-pick="' + entry.id + '">'
+      + badgeHtml + previewHtml
+      + '<span class="pick-card-title">' + entry.name + "</span>"
+      + '<span class="pick-card-desc">' + entry.description + "</span>"
+      + badgeLine
+      + "</button>";
+  }).join("");
+
+  const pickedCount = state.pickSelections.length;
+  const needsSetupCount = state.pickSelections.filter((id) => registryById(id) && registryById(id).needsSetup).length;
+  const nextLabel = pickedCount < 3
+    ? pickedCount + " of 3 picked"
+    : (needsSetupCount === 0 ? "Send to my clock" : pickedCount + " of 3 picked · " + needsSetupCount + " need a quick setup → Next: set them up");
+
+  appEl.innerHTML = ''
+    + '<h1 class="v2-title">Pick 3 screens for your clock</h1>'
+    + '<p class="v2-subtitle">They take turns on the display and update themselves.</p>'
+    + '<div class="loc-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>' + locationLine + "</div>"
+    + '<div class="pick-grid">' + cardsHtml + "</div>"
+    + '<a href="#" class="see-all-link" id="seeAllLink">See all screens (headlines, more sports&hellip;)</a>'
+    + '<div class="sticky-bar">'
+    + '<span class="sticky-bar-note">' + nextLabel + "</span>"
+    + '<div class="sticky-bar-row"><button type="button" class="big-btn" id="pickNextBtn"' + (pickedCount < 3 ? " disabled" : "") + ">"
+    + (needsSetupCount === 0 && pickedCount === 3 ? "Send to my clock" : "Next: set them up →")
+    + "</button></div>"
+    + "</div>";
+
+  paintAllThumbs(appEl);
+
+  appEl.querySelectorAll("[data-pick]").forEach((btn) => {
+    btn.addEventListener("click", () => togglePick(btn.dataset.pick));
+  });
+  const nextBtn = document.getElementById("pickNextBtn");
+  if (nextBtn) nextBtn.addEventListener("click", onPickNext);
+  const seeAllLink = document.getElementById("seeAllLink");
+  if (seeAllLink) seeAllLink.addEventListener("click", (evt) => {
+    evt.preventDefault();
+    openGallery(null, "recommended");
+  });
+}
+
+function onPickNext() {
+  if (state.pickSelections.length < 3) return;
+  logFunnelEvent("pick_step_completed", { picks: state.pickSelections.slice() });
+  state.setupQueue = state.pickSelections.filter((id) => registryById(id) && registryById(id).needsSetup);
+  state.setupIndex = 0;
+  state.setupAnswers = {};
+  if (state.setupQueue.length === 0) {
+    sendAllPicksToClock();
+  } else {
+    setView("setup");
+  }
+}
+
+// Writes every picked, zero-setup screen straight to its slot (slot order
+// = pick order) and jumps to Home -- the "N = 0" skip-setup path.
+async function sendAllPicksToClock() {
+  appEl.innerHTML = '<p class="status-msg">Sending to your clock&hellip;</p>';
+  for (let i = 0; i < state.pickSelections.length; i++) {
+    const slotNum = i + 1;
+    try {
+      await publishRegistryChoice(registryById(state.pickSelections[i]), slotNum, null);
+    } catch (err) {
+      console.error("Couldn't publish slot " + slotNum + ":", err);
+    }
+  }
+  logFunnelEvent("sent_to_clock", { picks: state.pickSelections.slice() });
+  await markHasCustomScreen();
+  for (let i = 0; i < 3; i++) state.slots[i + 1] = await loadSlotState(i + 1);
+  setView("home");
+}
+
+// ================= Shared small drawing helper (not worth a round trip
+// to the fork for one 10-line function -- copied verbatim from
+// design/index.html's own drawText). =================
+function drawTextObj(ctx, content, obj) {
+  ctx.font = "bold " + obj.size + "px " + obj.font;
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  if (obj.outline) {
+    ctx.strokeStyle = "#000";
+    ctx.lineWidth = Math.max(1, obj.size * 0.07);
+    ctx.strokeText(content, obj.x, obj.y);
+  } else {
+    ctx.fillStyle = "#000";
+    ctx.fillText(content, obj.x, obj.y);
+  }
+}
+
+function fitFontSize(ctx, text, family, maxWidth, maxSize, minSize) {
+  for (let size = maxSize; size > minSize; size -= 2) {
+    ctx.font = "bold " + size + "px " + family;
+    if (ctx.measureText(text).width <= maxWidth) return size;
+  }
+  return minSize;
+}
+
+function blankCanvas(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, w, h);
+  return c;
+}
+
+// Scales `srcCanvas` to fit within `box` (preserving aspect ratio,
+// centered) and draws it onto ctx -- shared by the Countdown photo box
+// and the standalone Upload Photo screen's full-canvas placement.
+function drawContain(ctx, srcCanvas, box) {
+  const scale = Math.min(box.w / srcCanvas.width, box.h / srcCanvas.height);
+  const w = srcCanvas.width * scale, h = srcCanvas.height * scale;
+  const x = box.x + (box.w - w) / 2, y = box.y + (box.h - h) / 2;
+  ctx.drawImage(srcCanvas, x, y, w, h);
+}
+
+// ================= Setup wizard =================
+const CD_PHOTO_BOX = { x: 40, y: 26, w: 210, h: 220 };
+const CD_FONT = "'Bungee', sans-serif";
+const CD_FONT_KEY = "block";
+
+function countdownTextLayout(hasPhoto) {
+  return hasPhoto
+    ? { x: CD_PHOTO_BOX.x + CD_PHOTO_BOX.w + (R.CANVAS_WIDTH - CD_PHOTO_BOX.x - CD_PHOTO_BOX.w) / 2, y: R.CANVAS_HEIGHT / 2, maxWidth: R.CANVAS_WIDTH - CD_PHOTO_BOX.x - CD_PHOTO_BOX.w - 60 }
+    : { x: R.CANVAS_WIDTH / 2, y: R.CANVAS_HEIGHT / 2, maxWidth: R.CANVAS_WIDTH - 80 };
+}
+
+const COUNTDOWN_PRESETS = [
+  { key: "summer", label: "☀ Summer", impliedLabel: "Summer at the shore", impliedDate: () => nextOccurrenceOf(6, 21) },
+  { key: "vacation", label: "Vacation", impliedLabel: "Vacation", impliedDate: () => null },
+  { key: "birthday", label: "Birthday", impliedLabel: "Birthday", impliedDate: () => null },
+  { key: "holiday", label: "Holiday", impliedLabel: "The Holidays", impliedDate: () => nextOccurrenceOf(12, 25) },
+  { key: "other", label: "Something else", impliedLabel: "", impliedDate: () => null }
+];
+
+function nextOccurrenceOf(month1to12, day) {
+  const now = new Date();
+  let year = now.getFullYear();
+  const todayUTC = Date.UTC(year, now.getMonth(), now.getDate());
+  let target = Date.UTC(year, month1to12 - 1, day);
+  if (target < todayUTC) target = Date.UTC(year + 1, month1to12 - 1, day);
+  const d = new Date(target);
+  const yyyy = d.getUTCFullYear(), mm = String(d.getUTCMonth() + 1).padStart(2, "0"), dd = String(d.getUTCDate()).padStart(2, "0");
+  return yyyy + "-" + mm + "-" + dd;
+}
+
+function currentSetupEntry() { return registryById(state.setupQueue[state.setupIndex]); }
+
+function renderSetup() {
+  const entry = currentSetupEntry();
+  if (!entry) { setView("home"); return; }
+  const total = state.setupQueue.length;
+  const stepNum = state.setupIndex + 1;
+  const isLast = stepNum === total;
+
+  appEl.innerHTML = ''
+    + '<div class="setup-head"><a href="#" class="back-link" id="setupBackLink">← Back</a><span class="setup-step-label">SETUP ' + stepNum + " OF " + total + "</span></div>"
+    + '<div class="progress-rail"><div class="progress-rail-fill" style="width:' + Math.round((stepNum / total) * 100) + '%"></div></div>'
+    + '<div id="setupBody"></div>';
+
+  document.getElementById("setupBackLink").addEventListener("click", (evt) => {
+    evt.preventDefault();
+    if (state.setupIndex > 0) { state.setupIndex--; renderSetup(); }
+    else if (state.setupSingleSlot) { setView("home"); }
+    else { setView("pick"); }
+  });
+
+  const body = document.getElementById("setupBody");
+  if (entry.setupKind === "countdown") renderCountdownStep(body, entry, isLast);
+  else if (entry.setupKind === "team") renderTeamStep(body, entry, isLast);
+  else if (entry.setupKind === "uploadPhoto") renderUploadPhotoStep(body, entry, isLast);
+  else renderExternalStep(body, entry, isLast);
+}
+
+function goToNextSetupStep() {
+  if (state.setupIndex < state.setupQueue.length - 1) {
+    state.setupIndex++;
+    renderSetup();
+  } else {
+    finishSetupAndSend();
+  }
+}
+
+// ---- Countdown step ----
+function renderCountdownStep(body, entry, isLast) {
+  const answer = state.setupAnswers.countdown || (state.setupAnswers.countdown = {
+    presetKey: "summer", label: "Summer at the shore", date: nextOccurrenceOf(6, 21), photoKind: null, photoCanvas: null, iconName: null
+  });
+
+  const chipsHtml = COUNTDOWN_PRESETS.map((p) =>
+    '<button type="button" class="choice-chip' + (answer.presetKey === p.key ? " active" : "") + '" data-preset="' + p.key + '">' + p.label + "</button>"
+  ).join("");
+
+  const iconRowHtml = ["sun", "wave", "star", "heart", "surfboard", "anchor"].map((name) =>
+    '<button type="button" class="icon-pick-btn' + (answer.iconName === name ? " active" : "") + '" data-icon="' + name + '"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6">' + R.svgPreview(name) + "</svg></button>"
+  ).join("");
+
+  body.innerHTML = ''
+    + '<h1 class="v2-title" style="font-size:22px;">What are you counting down to?</h1>'
+    + '<div class="chip-row">' + chipsHtml + "</div>"
+    + '<div class="field-block"><label class="field-label" for="cdLabelInput">Label on the clock</label>'
+    + '<input type="text" id="cdLabelInput" class="field-input" maxlength="26" value="' + escapeAttr(answer.label) + '"></div>'
+    + '<div class="field-block"><label class="field-label" for="cdDateInput">Date</label>'
+    + '<input type="date" id="cdDateInput" class="field-input" value="' + escapeAttr(answer.date || "") + '"></div>'
+    + '<div class="field-block"><span class="field-label">Photo (optional)</span>'
+    + '<div class="photo-row">'
+    + '<button type="button" class="photo-choice-btn dashed" id="cdAddPhotoBtn">\u{1F4F7} Add a photo</button>'
+    + '<button type="button" class="photo-choice-btn solid" id="cdUseIconBtn">Use a beach icon</button>'
+    + "</div>"
+    + '<input type="file" accept="image/*" id="cdPhotoInput" style="display:none;">'
+    + '<div class="icon-pick-row" id="cdIconRow" style="display:' + (answer.photoKind === "icon" ? "flex" : "none") + ';">' + iconRowHtml + "</div>"
+    + '<span class="field-help">We turn your photo into black-and-white line art for the display.</span>'
+    + "</div>"
+    + '<span class="preview-label">Preview</span>'
+    + '<div class="live-preview-frame"><canvas id="cdPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + '<p class="setup-status" id="cdStatus"></p>'
+    + '<button type="button" class="big-btn" id="cdNextBtn">' + (isLast ? "Send to my clock ✓" : "Next: your team →") + "</button>";
+
+  function redraw() {
+    const canvas = document.getElementById("cdPreviewCanvas");
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+    const hasPhoto = !!(answer.photoCanvas || answer.iconName);
+    if (answer.photoCanvas) {
+      drawContain(ctx, answer.photoCanvas, CD_PHOTO_BOX);
+    } else if (answer.iconName) {
+      ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.strokeRect(CD_PHOTO_BOX.x, CD_PHOTO_BOX.y, CD_PHOTO_BOX.w, CD_PHOTO_BOX.h);
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#000"; ctx.strokeStyle = "#000";
+      R.ICONS[answer.iconName](ctx, CD_PHOTO_BOX.x + CD_PHOTO_BOX.w / 2, CD_PHOTO_BOX.y + CD_PHOTO_BOX.h / 2, Math.min(CD_PHOTO_BOX.w, CD_PHOTO_BOX.h) * 0.7);
+    }
+    const layout = countdownTextLayout(hasPhoto);
+    const text = R.formatCountdownText(R.daysUntil(answer.date || nextOccurrenceOf(6, 21)), answer.label);
+    const size = fitFontSize(ctx, text, CD_FONT, layout.maxWidth, 64, 22);
+    drawTextObj(ctx, text, { x: layout.x, y: layout.y, size, font: CD_FONT, outline: true });
+  }
+  redraw();
+
+  document.getElementById("cdLabelInput").addEventListener("input", (evt) => { answer.label = evt.target.value; redraw(); });
+  document.getElementById("cdDateInput").addEventListener("input", (evt) => { answer.date = evt.target.value; redraw(); });
+  body.querySelectorAll("[data-preset]").forEach((btn) => btn.addEventListener("click", () => {
+    const preset = COUNTDOWN_PRESETS.find((p) => p.key === btn.dataset.preset);
+    answer.presetKey = preset.key;
+    if (preset.impliedLabel) { answer.label = preset.impliedLabel; document.getElementById("cdLabelInput").value = answer.label; }
+    const d = preset.impliedDate();
+    if (d) { answer.date = d; document.getElementById("cdDateInput").value = d; }
+    body.querySelectorAll("[data-preset]").forEach((b) => b.classList.toggle("active", b === btn));
+    redraw();
+  }));
+  document.getElementById("cdAddPhotoBtn").addEventListener("click", () => document.getElementById("cdPhotoInput").click());
+  document.getElementById("cdUseIconBtn").addEventListener("click", () => {
+    answer.photoKind = "icon";
+    if (!answer.iconName) answer.iconName = "sun";
+    answer.photoCanvas = null;
+    document.getElementById("cdIconRow").style.display = "flex";
+    redraw();
+  });
+  body.querySelectorAll("[data-icon]").forEach((btn) => btn.addEventListener("click", () => {
+    answer.iconName = btn.dataset.icon;
+    body.querySelectorAll("[data-icon]").forEach((b) => b.classList.toggle("active", b === btn));
+    redraw();
+  }));
+  document.getElementById("cdPhotoInput").addEventListener("change", (evt) => {
+    const file = evt.target.files[0];
+    if (!file) return;
+    const statusEl = document.getElementById("cdStatus");
+    statusEl.textContent = "Turning your photo into line art…";
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = () => {
+        const { canvas: work, workW, workH } = R.drawToWorkingCanvas(img);
+        const imgData = work.getContext("2d").getImageData(0, 0, workW, workH).data;
+        const gray = R.toGrayscale(imgData, workW, workH);
+        const blurred = R.gaussianBlur(gray, workW, workH);
+        const { magnitude, direction } = R.sobelGradients(blurred, workW, workH);
+        const suppressed = R.nonMaxSuppression(magnitude, direction, workW, workH);
+        const sortedValues = R.sortedEdgeStrengths(suppressed);
+        const { high, low } = R.thresholdsForSensitivity(sortedValues, 50);
+        const edges = R.dilateEdges(R.hysteresis(suppressed, workW, workH, high, low), workW, workH);
+        const lineArt = R.edgesToCanvas(edges, workW, workH);
+        // Line art is transparent-background; composite onto white so the
+        // preview/publish box reads correctly against the panel.
+        const opaque = blankCanvas(workW, workH);
+        opaque.getContext("2d").drawImage(lineArt, 0, 0);
+        answer.photoKind = "photo";
+        answer.photoCanvas = opaque;
+        answer.iconName = null;
+        document.getElementById("cdIconRow").style.display = "none";
+        statusEl.textContent = "";
+        redraw();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+    evt.target.value = "";
+  });
+
+  document.getElementById("cdNextBtn").addEventListener("click", () => {
+    if (!answer.date) { document.getElementById("cdStatus").textContent = "Pick a date first."; return; }
+    goToNextSetupStep();
+  });
+}
+
+// ---- Team step ----
+const LEAGUES = [
+  { value: "baseball/mlb", label: "MLB" },
+  { value: "football/nfl", label: "NFL" },
+  { value: "basketball/nba", label: "NBA" },
+  { value: "hockey/nhl", label: "NHL" },
+  { value: "football/college-football", label: "College FB" },
+  { value: "basketball/womens-college-basketball", label: "Women's CBB" }
+];
+// A true "nearest team" sort would need per-team venue coordinates, which
+// ESPN's team-list endpoint doesn't reliably give -- this is a simple,
+// honest stand-in: WaveClock's real customer base skews coastal NJ/mid-
+// Atlantic, so those teams are pinned to the top; everything else stays
+// alphabetical after them.
+const NEARBY_TEAM_PRIORITY = {
+  "baseball/mlb": ["Philadelphia Phillies", "New York Mets", "New York Yankees"],
+  "football/nfl": ["Philadelphia Eagles", "New York Giants", "New York Jets"],
+  "basketball/nba": ["Philadelphia 76ers", "Brooklyn Nets", "New York Knicks"],
+  "hockey/nhl": ["Philadelphia Flyers", "New Jersey Devils", "New York Rangers", "New York Islanders"]
+};
+
+function sortTeamsNearbyFirst(teams, leagueValue) {
+  const priority = NEARBY_TEAM_PRIORITY[leagueValue] || [];
+  return teams.slice().sort((a, b) => {
+    const pa = priority.indexOf(a.name), pb = priority.indexOf(b.name);
+    if (pa !== -1 || pb !== -1) return (pa === -1 ? 999 : pa) - (pb === -1 ? 999 : pb);
+    return a.name.localeCompare(b.name);
+  });
+}
+
+function renderTeamStep(body, entry, isLast) {
+  const answer = state.setupAnswers.team || (state.setupAnswers.team = { league: "", teams: [], teamId: "", teamName: "", card: null, offSeasonCard: null, previewContent: null, loading: false });
+
+  const leagueBtnsHtml = LEAGUES.map((l) =>
+    '<button type="button" class="league-btn' + (answer.league === l.value ? " active" : "") + '" data-league="' + l.value + '">' + l.label + "</button>"
+  ).join("");
+
+  body.innerHTML = ''
+    + '<h1 class="v2-title" style="font-size:22px;">Your team’s next game</h1>'
+    + '<div class="league-grid">' + leagueBtnsHtml + "</div>"
+    + '<div class="field-block" id="teamSelectBlock" style="display:' + (answer.league ? "block" : "none") + ';">'
+    + '<label class="field-label" for="teamSelect">Team</label>'
+    + '<select id="teamSelect" class="field-input"><option value="">Loading teams…</option></select>'
+    + '<span class="field-help">Nearby teams listed first.</span>'
+    + "</div>"
+    + '<span class="preview-label">Preview</span>'
+    + '<div class="live-preview-frame"><canvas id="teamPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + '<p class="setup-status" id="teamStatus">Pick a league, then a team, to see when they play next.</p>'
+    + '<button type="button" class="big-btn" id="teamNextBtn" disabled>' + (isLast ? "Send to my clock ✓" : "Next →") + "</button>";
+
+  function redraw() {
+    const canvas = document.getElementById("teamPreviewCanvas");
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+    if (answer.card) R.drawGameDayCardClient(ctx, answer.card);
+    else if (answer.offSeasonCard) R.drawTeamOffSeasonCardClient(ctx, answer.offSeasonCard);
+    else if (answer.previewContent) drawTextObj(ctx, answer.previewContent, { x: R.CANVAS_WIDTH / 2, y: R.CANVAS_HEIGHT / 2, size: 40, font: "Georgia, serif", outline: false });
+  }
+  redraw();
+
+  async function pickTeam(teamId, teamName, leagueValue) {
+    const [sport, league] = leagueValue.split("/");
+    answer.teamId = teamId; answer.teamName = teamName; answer.card = null; answer.offSeasonCard = null;
+    answer.previewContent = "LOADING…"; answer.loading = true;
+    document.getElementById("teamStatus").textContent = "Loading " + teamName + "'s schedule…";
+    document.getElementById("teamNextBtn").disabled = true;
+    redraw();
+    try {
+      const { nextGame, myAbbrev, myLogo, isPreseason } = await R.fetchNextGame(sport, league, teamId);
+      if (answer.teamId !== teamId) return;
+      answer.previewContent = R.formatTeamText(nextGame, myAbbrev);
+      if (!nextGame) {
+        const myLogoCanvas = await R.fetchDitheredLogoClient(myLogo, 140);
+        if (answer.teamId !== teamId) return;
+        answer.offSeasonCard = { bannerTitle: myAbbrev || R.gameDayBannerTitle(sport, league), myLogo: myLogoCanvas, message: "NO UPCOMING GAMES" };
+        answer.loading = false;
+        document.getElementById("teamStatus").textContent = "Updates on its own once a day after you send it.";
+        document.getElementById("teamNextBtn").disabled = false;
+        redraw();
+        return;
+      }
+      document.getElementById("teamStatus").textContent = "Loading the Game Day card…";
+      const [myLogoCanvas, oppLogoCanvas, myRecord, oppRecord, winProbabilityPct] = await Promise.all([
+        R.fetchDitheredLogoClient(myLogo, R.LOGO_SIZE),
+        R.fetchDitheredLogoClient(nextGame.opponentLogo, R.LOGO_SIZE),
+        R.fetchTeamRecord(sport, league, teamId),
+        R.fetchTeamRecord(sport, league, nextGame.opponentTeamId),
+        R.fetchWinProbability(sport, league, nextGame.eventId, nextGame.homeAway)
+      ]);
+      if (answer.teamId !== teamId) return;
+      const vsOrAt = nextGame.homeAway === "home" ? "VS" : "@";
+      const dateTimeParts = R.formatGameDateTimeParts(nextGame.gameDateISO);
+      answer.sport = sport; answer.league = league;
+      answer.card = {
+        bannerTitle: R.gameDayBannerTitle(sport, league, isPreseason),
+        headline: (myAbbrev || "") + " " + vsOrAt + " " + nextGame.opponentAbbrev,
+        daysLeft: nextGame.daysLeft, daysUnit: nextGame.daysLeft === 1 ? "DAY" : "DAYS",
+        venue: nextGame.venue, dateLabel: dateTimeParts ? dateTimeParts.dateLabel : null, timeLabel: dateTimeParts ? dateTimeParts.timeLabel : null,
+        myLogo: myLogoCanvas, oppLogo: oppLogoCanvas, myRecord, oppRecord, winProbabilityPct
+      };
+      answer.loading = false;
+      const winText = winProbabilityPct != null ? " Win chance " + winProbabilityPct + "%." : "";
+      document.getElementById("teamStatus").textContent = "This is the real card — it updates itself daily." + winText;
+      document.getElementById("teamNextBtn").disabled = false;
+      redraw();
+    } catch (err) {
+      console.error("Couldn't load schedule for team " + teamId + ":", err);
+      if (answer.teamId !== teamId) return;
+      answer.previewContent = "COULDN'T LOAD SCHEDULE"; answer.card = null; answer.offSeasonCard = null; answer.loading = false;
+      document.getElementById("teamStatus").textContent = "Couldn't load the schedule right now — try picking the team again.";
+      redraw();
+    }
+  }
+
+  async function onLeaguePick(leagueValue) {
+    answer.league = leagueValue; answer.teamId = ""; answer.card = null; answer.offSeasonCard = null; answer.previewContent = null;
+    body.querySelectorAll("[data-league]").forEach((b) => b.classList.toggle("active", b.dataset.league === leagueValue));
+    document.getElementById("teamSelectBlock").style.display = "block";
+    document.getElementById("teamNextBtn").disabled = true;
+    const select = document.getElementById("teamSelect");
+    select.innerHTML = '<option value="">Loading teams…</option>';
+    redraw();
+    const [sport, league] = leagueValue.split("/");
+    try {
+      const teams = sortTeamsNearbyFirst(await R.fetchLeagueTeams(sport, league), leagueValue);
+      select.innerHTML = '<option value="">Choose a team…</option>' + teams.map((t) => '<option value="' + t.id + '">' + escapeHtmlLocal(t.name) + "</option>").join("");
+    } catch (err) {
+      console.error("Couldn't load team list:", err);
+      select.innerHTML = '<option value="">Couldn’t load teams — try another league</option>';
+    }
+  }
+
+  body.querySelectorAll("[data-league]").forEach((btn) => btn.addEventListener("click", () => onLeaguePick(btn.dataset.league)));
+  if (answer.league) onLeaguePick(answer.league).then(() => {
+    const select = document.getElementById("teamSelect");
+    if (select && answer.teamId) select.value = answer.teamId;
+  });
+
+  document.getElementById("teamSelectBlock").addEventListener("change", (evt) => {
+    if (evt.target.id !== "teamSelect") return;
+    const teamId = evt.target.value;
+    if (!teamId) return;
+    const teamName = evt.target.options[evt.target.selectedIndex].textContent;
+    pickTeam(teamId, teamName, answer.league);
+  });
+
+  document.getElementById("teamNextBtn").addEventListener("click", () => {
+    if (!answer.teamId || answer.loading) return;
+    goToNextSetupStep();
+  });
+}
+
+function escapeHtmlLocal(str) {
+  return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function escapeAttr(str) { return escapeHtmlLocal(str || ""); }
+
+// ---- Upload photo step ----
+function renderUploadPhotoStep(body, entry, isLast) {
+  const answer = state.setupAnswers.uploadPhoto || (state.setupAnswers.uploadPhoto = { style: "sketch", canvas: null });
+
+  body.innerHTML = ''
+    + '<h1 class="v2-title" style="font-size:22px;">Upload a photo</h1>'
+    + '<p class="v2-subtitle">We turn it into black-and-white art for the display.</p>'
+    + '<div class="style-row">'
+    + '<button type="button" class="style-btn' + (answer.style === "sketch" ? " active" : "") + '" data-style="sketch">Sketch</button>'
+    + '<button type="button" class="style-btn' + (answer.style === "normal" ? " active" : "") + '" data-style="normal">Normal</button>'
+    + '<button type="button" class="style-btn' + (answer.style === "inkblot" ? " active" : "") + '" data-style="inkblot">AI Ink Blot</button>'
+    + "</div>"
+    + '<input type="file" accept="image/*" id="upPhotoInput" style="display:none;">'
+    + '<button type="button" class="big-btn secondary" id="upPickBtn" style="margin-bottom:16px;">' + (answer.canvas ? "Choose a different photo" : "Choose a photo") + "</button>"
+    + '<span class="preview-label">Preview</span>'
+    + '<div class="live-preview-frame"><canvas id="upPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + '<p class="setup-status" id="upStatus"></p>'
+    + '<button type="button" class="big-btn" id="upNextBtn"' + (answer.canvas ? "" : " disabled") + '>' + (isLast ? "Send to my clock ✓" : "Next →") + "</button>";
+
+  function redraw() {
+    const canvas = document.getElementById("upPreviewCanvas");
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+    if (answer.canvas) drawContain(ctx, answer.canvas, { x: 20, y: 10, w: R.CANVAS_WIDTH - 40, h: R.CANVAS_HEIGHT - 20 });
+  }
+  redraw();
+
+  body.querySelectorAll("[data-style]").forEach((btn) => btn.addEventListener("click", () => {
+    answer.style = btn.dataset.style;
+    body.querySelectorAll("[data-style]").forEach((b) => b.classList.toggle("active", b === btn));
+  }));
+
+  document.getElementById("upPickBtn").addEventListener("click", () => document.getElementById("upPhotoInput").click());
+  document.getElementById("upPhotoInput").addEventListener("change", (evt) => {
+    const file = evt.target.files[0];
+    if (!file) return;
+    const statusEl = document.getElementById("upStatus");
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const img = new Image();
+      img.onload = async () => {
+        const { canvas: work, workW, workH } = R.drawToWorkingCanvas(img);
+        if (answer.style === "normal") {
+          const imgData = work.getContext("2d").getImageData(0, 0, workW, workH).data;
+          const gray = R.toGrayscale(imgData, workW, workH);
+          const bits = R.ditherAtkinson(gray, workW, workH);
+          answer.canvas = R.ditherToCanvas(bits, workW, workH);
+          redraw();
+        } else if (answer.style === "sketch") {
+          const imgData = work.getContext("2d").getImageData(0, 0, workW, workH).data;
+          const gray = R.toGrayscale(imgData, workW, workH);
+          const blurred = R.gaussianBlur(gray, workW, workH);
+          const { magnitude, direction } = R.sobelGradients(blurred, workW, workH);
+          const suppressed = R.nonMaxSuppression(magnitude, direction, workW, workH);
+          const sortedValues = R.sortedEdgeStrengths(suppressed);
+          const { high, low } = R.thresholdsForSensitivity(sortedValues, 50);
+          const edges = R.dilateEdges(R.hysteresis(suppressed, workW, workH, high, low), workW, workH);
+          answer.canvas = R.edgesToCanvas(edges, workW, workH);
+          redraw();
+        } else {
+          statusEl.textContent = "Turning your photo into ink blot art… this can take a few seconds.";
+          try {
+            const dataUrl = work.toDataURL("image/png");
+            const blob = await R.fetchInkBlotArt(dataUrl);
+            const aiImg = await R.loadImageFromBlob(blob);
+            const { canvas: aiWork, workW: aiW, workH: aiH } = R.drawToWorkingCanvas(aiImg);
+            const imgData = aiWork.getContext("2d").getImageData(0, 0, aiW, aiH).data;
+            const gray = R.toGrayscale(imgData, aiW, aiH);
+            const bits = R.ditherAtkinson(gray, aiW, aiH);
+            answer.canvas = R.ditherToCanvas(bits, aiW, aiH);
+            statusEl.textContent = "";
+            redraw();
+          } catch (err) {
+            console.error(err);
+            statusEl.textContent = "Couldn't generate ink blot art right now — try again in a moment.";
+            return;
+          }
+        }
+        // Composite onto white (the dither/edge canvases are transparent-
+        // background) so what's staged for publish matches the preview.
+        const opaque = blankCanvas(answer.canvas.width, answer.canvas.height);
+        opaque.getContext("2d").drawImage(answer.canvas, 0, 0);
+        answer.canvas = opaque;
+        document.getElementById("upNextBtn").disabled = false;
+        document.getElementById("upPickBtn").textContent = "Choose a different photo";
+        redraw();
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+    evt.target.value = "";
+  });
+
+  document.getElementById("upNextBtn").addEventListener("click", () => {
+    if (!answer.canvas) return;
+    goToNextSetupStep();
+  });
+}
+
+// ---- External (Draw your own) interstitial ----
+function renderExternalStep(body, entry, isLast) {
+  const slotNum = currentSlotNumberForSetupId(entry.id);
+  const editorUrl = "../design/?id=" + encodeURIComponent(deviceId) + "&screen=" + slotNum;
+  body.innerHTML = ''
+    + '<h1 class="v2-title" style="font-size:22px;">Draw your own — slot ' + slotNum + "</h1>"
+    + '<p class="v2-subtitle">This opens the full drawing tool (pen, text, stickers, photo) in a new tab — the same editor as before, just for this slot. Publish there, then come back here and continue.</p>'
+    + '<a href="' + editorUrl + '" target="_blank" rel="noopener" class="big-btn secondary" style="margin-bottom:12px;">Open the editor →</a>'
+    + '<button type="button" class="big-btn" id="extContinueBtn">' + (isLast ? "Done" : "Continue →") + "</button>";
+  document.getElementById("extContinueBtn").addEventListener("click", () => {
+    state.setupAnswers[entry.id] = { handledExternally: true };
+    goToNextSetupStep();
+  });
+}
+
+function currentSlotNumberForSetupId(id) {
+  if (state.setupSingleSlot) return state.setupSingleSlot;
+  const idx = state.pickSelections.indexOf(id);
+  return idx === -1 ? 1 : idx + 1;
+}
+
+async function finishSetupAndSend() {
+  appEl.innerHTML = '<p class="status-msg">Sending to your clock…</p>';
+  logFunnelEvent("setup_completed", { types: state.setupQueue.slice() });
+
+  if (state.setupSingleSlot) {
+    const id = state.setupQueue[0];
+    const entry = registryById(id);
+    if (entry.setupKind !== "external") {
+      try { await publishRegistryChoice(entry, state.setupSingleSlot, state.setupAnswers[entry.setupKind] || state.setupAnswers[id]); }
+      catch (err) { console.error("Couldn't publish slot " + state.setupSingleSlot + ":", err); }
+    }
+  } else {
+    for (let i = 0; i < state.pickSelections.length; i++) {
+      const id = state.pickSelections[i];
+      const entry = registryById(id);
+      const slotNum = i + 1;
+      if (entry.setupKind === "external") continue; // handled by the editor tab itself
+      const answer = entry.needsSetup ? (state.setupAnswers[entry.setupKind] || state.setupAnswers[id]) : null;
+      try { await publishRegistryChoice(entry, slotNum, answer); }
+      catch (err) { console.error("Couldn't publish slot " + slotNum + ":", err); }
+    }
+  }
+
+  logFunnelEvent("sent_to_clock");
+  await markHasCustomScreen();
+  state.setupSingleSlot = null;
+  for (let i = 0; i < 3; i++) state.slots[i + 1] = await loadSlotState(i + 1);
+  setView("home");
+}
+
+// ================= Publish dispatch =================
+async function publishRegistryChoice(entry, slotNum, answer) {
+  if (!entry) return;
+  if (entry.id === "beachBuddy") return publishBeachBuddy(slotNum);
+  if (entry.id === "countdown") return publishCountdown(slotNum, answer);
+  if (entry.id === "team") return publishTeam(slotNum, answer);
+  if (entry.id === "ocnjEvents") return publishOcnjEvents(slotNum);
+  if (entry.id === "tideTimeline") return publishTideTimeline(slotNum);
+  if (entry.id === "uploadPhoto") return publishUploadPhoto(slotNum, answer);
+  // drawOwn: nothing to publish here -- the editor tab (or the person's
+  // own next visit there) handles that slot's publish independently.
+}
+
+async function finishPublish(slotNum, fullCanvas, dynamicMeta, baseCanvasForDynamic) {
+  const packed = R.packTo1Bit(fullCanvas);
+  const binBlob = new Blob([packed], { type: "application/octet-stream" });
+  await uploadToScreenPaths(slotNum, ".bin", binBlob);
+  const pngBlob = await new Promise((resolve) => fullCanvas.toBlob(resolve, "image/png"));
+  if (pngBlob) await uploadToScreenPaths(slotNum, ".png", pngBlob);
+  if (dynamicMeta) {
+    const baseBlob = await new Promise((resolve) => baseCanvasForDynamic.toBlob(resolve, "image/png"));
+    if (baseBlob) await uploadToScreenPaths(slotNum, "-base.png", baseBlob);
+    const metaBlob = new Blob([JSON.stringify(dynamicMeta)], { type: "application/json" });
+    await uploadToScreenPaths(slotNum, "-dynamic.json", metaBlob);
+  } else {
+    await deleteFromScreenPaths(slotNum, "-base.png");
+    await deleteFromScreenPaths(slotNum, "-dynamic.json");
+  }
+  try {
+    state.settings = await updateSettingsField(rotationField(slotNum), true, state.settings);
+  } catch (err) {
+    console.error("Couldn't enable rotation for slot " + slotNum + ":", err);
+  }
+}
+
+async function publishBeachBuddy(slotNum) {
+  const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+  const ctx = full.getContext("2d");
+  const hasLoc = state.location && typeof state.location.lat === "number" && state.location.stationId;
+  const dynamicMeta = {
+    type: "beachBuddy",
+    lat: hasLoc ? state.location.lat : null, lon: hasLoc ? state.location.lon : null, stationId: hasLoc ? state.location.stationId : null,
+    x: R.CANVAS_WIDTH / 2, y: R.CANVAS_HEIGHT / 2, size: 64, fontKey: "serif", outline: false, inverted: false
+  };
+  if (hasLoc) {
+    try {
+      const data = await R.fetchTideCardDataClient(state.location.lat, state.location.lon, state.location.stationId);
+      const mood = R.moodForBeachDataClient(data, new Date());
+      const artCanvas = await R.fetchBeachBuddyArtClient(mood.pose, mood.props && mood.props.includes("sun"));
+      if (artCanvas) R.drawBeachBuddyArtCardClient(ctx, mood, artCanvas);
+      else R.drawBeachBuddyCardClient(ctx, mood);
+    } catch (err) {
+      console.error("Couldn't load Beach Buddy data for the initial card (will catch up on its own hourly schedule):", err);
+      R.drawBeachBuddyCardClient(ctx, { pose: "lounging", headline: "BEACH BUDDY", sub: null, props: ["wave"] });
+    }
+  } else {
+    R.drawBeachBuddyCardClient(ctx, { pose: "lounging", headline: "SET YOUR LOCATION", sub: "SEE MANAGE", props: [] });
+  }
+  await finishPublish(slotNum, full, dynamicMeta, blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT));
+}
+
+async function publishCountdown(slotNum, answer) {
+  if (!answer || !answer.date) throw new Error("Missing countdown answer");
+  const base = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+  const baseCtx = base.getContext("2d");
+  const hasPhoto = !!(answer.photoCanvas || answer.iconName);
+  if (answer.photoCanvas) {
+    drawContain(baseCtx, answer.photoCanvas, CD_PHOTO_BOX);
+  } else if (answer.iconName) {
+    baseCtx.fillStyle = "#000"; baseCtx.strokeStyle = "#000";
+    R.ICONS[answer.iconName](baseCtx, CD_PHOTO_BOX.x + CD_PHOTO_BOX.w / 2, CD_PHOTO_BOX.y + CD_PHOTO_BOX.h / 2, Math.min(CD_PHOTO_BOX.w, CD_PHOTO_BOX.h) * 0.7);
+  }
+  const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+  const fullCtx = full.getContext("2d");
+  fullCtx.drawImage(base, 0, 0);
+  const layout = countdownTextLayout(hasPhoto);
+  const text = R.formatCountdownText(R.daysUntil(answer.date), answer.label);
+  const size = fitFontSize(fullCtx, text, CD_FONT, layout.maxWidth, 64, 22);
+  drawTextObj(fullCtx, text, { x: layout.x, y: layout.y, size, font: CD_FONT, outline: true });
+  const dynamicMeta = { type: "countdown", targetDate: answer.date, label: answer.label || "", x: layout.x, y: layout.y, size, fontKey: CD_FONT_KEY, outline: true, inverted: false };
+  await finishPublish(slotNum, full, dynamicMeta, base);
+}
+
+async function publishTeam(slotNum, answer) {
+  if (!answer || !answer.teamId) throw new Error("Missing team answer");
+  const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+  const ctx = full.getContext("2d");
+  if (answer.card) R.drawGameDayCardClient(ctx, answer.card);
+  else if (answer.offSeasonCard) R.drawTeamOffSeasonCardClient(ctx, answer.offSeasonCard);
+  const dynamicMeta = {
+    type: "team", sport: answer.sport, league: answer.league, teamId: answer.teamId, teamName: answer.teamName,
+    x: R.CANVAS_WIDTH / 2, y: R.CANVAS_HEIGHT / 2, size: 64, fontKey: "serif", outline: false, inverted: false
+  };
+  await finishPublish(slotNum, full, dynamicMeta, blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT));
+}
+
+async function publishOcnjEvents(slotNum) {
+  const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+  const ctx = full.getContext("2d");
+  const hasLoc = state.location && typeof state.location.lat === "number";
+  const dynamicMeta = {
+    type: "ocnjEvents",
+    lat: hasLoc ? state.location.lat : null, lon: hasLoc ? state.location.lon : null, stationId: hasLoc ? state.location.stationId : null,
+    townName: (state.location && state.location.name) || "", srfZone: null, srfOffice: null, srfProductPrefix: null, coastFacingDirection: null,
+    x: R.CANVAS_WIDTH / 2, y: R.CANVAS_HEIGHT / 2, size: 64, fontKey: "serif", outline: false, inverted: false
+  };
+  try {
+    const data = await R.fetchOcnjEventsCardDataClient();
+    R.drawOcnjEventsCardClient(ctx, data);
+  } catch (err) {
+    console.error("Couldn't load OC Events for the initial card (will catch up on its own daily schedule):", err);
+  }
+  await finishPublish(slotNum, full, dynamicMeta, blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT));
+}
+
+async function publishTideTimeline(slotNum) {
+  const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+  const ctx = full.getContext("2d");
+  const hasLoc = state.location && typeof state.location.lat === "number" && state.location.stationId;
+  const dynamicMeta = {
+    type: "tideTimeline",
+    lat: hasLoc ? state.location.lat : null, lon: hasLoc ? state.location.lon : null, stationId: hasLoc ? state.location.stationId : null,
+    townName: (state.location && state.location.name) || "", x: R.CANVAS_WIDTH / 2, y: R.CANVAS_HEIGHT / 2, size: 64, fontKey: "serif", outline: false, inverted: false
+  };
+  if (hasLoc) {
+    try {
+      const data = await R.fetchTideTimelineDataClient(state.location.lat, state.location.lon, state.location.stationId);
+      R.drawTideTimelineCardClient(ctx, data);
+    } catch (err) {
+      console.error("Couldn't load Sun/Moon/Tide for the initial card:", err);
+    }
+  } else {
+    drawTextObj(ctx, "Set a device location to see tides (see Manage)", { x: R.CANVAS_WIDTH / 2, y: R.CANVAS_HEIGHT / 2, size: 22, font: "Georgia, serif", outline: false });
+  }
+  await finishPublish(slotNum, full, dynamicMeta, blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT));
+}
+
+async function publishUploadPhoto(slotNum, answer) {
+  if (!answer || !answer.canvas) throw new Error("Missing photo answer");
+  const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+  const ctx = full.getContext("2d");
+  drawContain(ctx, answer.canvas, { x: 20, y: 10, w: R.CANVAS_WIDTH - 40, h: R.CANVAS_HEIGHT - 20 });
+  await finishPublish(slotNum, full, null, null); // static-only -- no dynamic layer, no daily redraw needed
+}
+
+// ================= Home ("My WaveClock") =================
+function resolveSlotDisplay(slotNum) {
+  const slot = state.slots[slotNum];
+  if (!slot || !slot.hasPng) return { kind: "empty" };
+  const meta = slot.dynamicMeta;
+  if (!meta) return { kind: "custom" };
+  const knownIds = ["countdown", "team", "beachBuddy", "tideTimeline", "ocnjEvents"];
+  if (knownIds.includes(meta.type)) return { kind: "registry", id: meta.type, meta };
+  return { kind: "otherDynamic", type: meta.type, meta };
+}
+
+function slotRotationOn(slotNum) {
+  const settings = state.settings;
+  const field = rotationField(slotNum);
+  if (settings && field in settings) return !!settings[field];
+  return !!SETTINGS_DEFAULTS[field];
+}
+
+function renderHome() {
+  const cardsHtml = [1, 2, 3].map((slotNum) => renderSlotCardHtml(slotNum)).join("");
+  appEl.innerHTML = ''
+    + '<h1 class="v2-title">My WaveClock</h1>'
+    + '<p class="v2-subtitle">Everything here updates itself once it’s set up.</p>'
+    + cardsHtml
+    + '<a href="../design/?id=' + encodeURIComponent(deviceId) + '&screen=1" target="_blank" rel="noopener" class="draw-own-card">'
+    + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg>'
+    + '<div><div class="draw-own-title">Or draw your own screen</div><div class="draw-own-desc">Opens the full pen/text/sticker/photo editor in a new tab.</div></div>'
+    + "</a>"
+    + '<div class="sticky-bar"><span class="sticky-bar-note">✓ Saved automatically · On your clock within ~5 min</span>'
+    + '<div class="sticky-bar-row"><button type="button" class="big-btn secondary" id="sendNowBtn">Send now</button></div></div>';
+
+  [1, 2, 3].forEach((slotNum) => {
+    const img = document.getElementById("slotPreviewImg" + slotNum);
+    const canvas = document.getElementById("slotPreviewCanvas" + slotNum);
+    const display = resolveSlotDisplay(slotNum);
+    if (canvas && display.kind === "empty") {
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "#999"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.font = "700 14px 'Work Sans', sans-serif";
+      ctx.fillText("Nothing set up yet", canvas.width / 2, canvas.height / 2);
+    }
+    const toggle = document.getElementById("slotToggle" + slotNum);
+    if (toggle) toggle.addEventListener("change", () => onSlotToggle(slotNum, toggle.checked));
+    const swapBtn = document.getElementById("slotSwapBtn" + slotNum);
+    if (swapBtn) swapBtn.addEventListener("click", () => openGallery(slotNum, "recommended"));
+    const editBtn = document.getElementById("slotEditBtn" + slotNum);
+    if (editBtn) editBtn.addEventListener("click", () => openSingleSlotEdit(slotNum, display));
+  });
+
+  const sendNowBtn = document.getElementById("sendNowBtn");
+  if (sendNowBtn) sendNowBtn.addEventListener("click", onSendNow);
+}
+
+function renderSlotCardHtml(slotNum) {
+  const display = resolveSlotDisplay(slotNum);
+  const entry = display.kind === "registry" ? registryById(display.id) : null;
+  const title = entry ? entry.name : (display.kind === "custom" ? "Custom design" : (display.kind === "otherDynamic" ? "Local Info (" + display.type + ")" : "Nothing set up yet"));
+  const desc = entry ? entry.description : (display.kind === "custom" ? "Drawn in the editor" : (display.kind === "empty" ? "Tap Swap screen to pick one" : ""));
+  const on = slotRotationOn(slotNum);
+  const previewHtml = state.slots[slotNum] && state.slots[slotNum].hasPng
+    ? '<img id="slotPreviewImg' + slotNum + '" src="' + state.slots[slotNum].pngUrl + '" alt="">'
+    : '<canvas id="slotPreviewCanvas' + slotNum + '" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas>';
+
+  let editActionHtml = "";
+  if (display.kind === "registry" && display.id === "countdown") editActionHtml = '<button type="button" class="slot-action-btn filled" id="slotEditBtn' + slotNum + '">Edit date &amp; photo</button>';
+  else if (display.kind === "registry" && display.id === "team") editActionHtml = '<button type="button" class="slot-action-btn filled" id="slotEditBtn' + slotNum + '">Team: ' + escapeHtmlLocal(display.meta.teamName || "change") + " ▾</button>";
+  else if (display.kind === "custom") editActionHtml = '<a href="../design/?id=' + encodeURIComponent(deviceId) + "&screen=" + slotNum + '" target="_blank" rel="noopener" class="slot-action-btn filled">Edit drawing</a>';
+
+  return ''
+    + '<div class="slot-card">'
+    + '<div class="slot-card-top">'
+    + '<span class="slot-num">' + slotNum + "</span>"
+    + '<div class="slot-text"><div class="slot-title">' + escapeHtmlLocal(title) + '</div><div class="slot-desc">' + escapeHtmlLocal(desc) + "</div></div>"
+    + '<label class="switch slot-toggle"><input type="checkbox" id="slotToggle' + slotNum + '"' + (on ? " checked" : "") + '><span class="switch-track"></span></label>'
+    + "</div>"
+    + '<div class="slot-preview">' + previewHtml + "</div>"
+    + '<div class="slot-actions"><button type="button" class="slot-action-btn outline" id="slotSwapBtn' + slotNum + '">Swap screen</button>' + editActionHtml + "</div>"
+    + "</div>";
+}
+
+async function onSlotToggle(slotNum, checked) {
+  try {
+    state.settings = await updateSettingsField(rotationField(slotNum), checked, state.settings);
+  } catch (err) {
+    console.error("Couldn't save rotation toggle for slot " + slotNum + ":", err);
+    const toggle = document.getElementById("slotToggle" + slotNum);
+    if (toggle) toggle.checked = !checked;
+  }
+}
+
+function openSingleSlotEdit(slotNum, display) {
+  if (display.kind !== "registry") return;
+  state.setupSingleSlot = slotNum;
+  state.setupQueue = [display.id];
+  state.setupIndex = 0;
+  state.setupAnswers = {};
+  if (display.id === "countdown") {
+    state.setupAnswers.countdown = {
+      presetKey: "other", label: display.meta.label || "", date: display.meta.targetDate || nextOccurrenceOf(6, 21),
+      photoKind: null, photoCanvas: null, iconName: null
+    };
+  } else if (display.id === "team") {
+    state.setupAnswers.team = {
+      league: display.meta.sport + "/" + display.meta.league, teamId: display.meta.teamId, teamName: display.meta.teamName,
+      card: null, offSeasonCard: null, previewContent: null, loading: false
+    };
+  }
+  setView("setup");
+}
+
+async function onSendNow() {
+  const sendNowBtn = document.getElementById("sendNowBtn");
+  if (sendNowBtn) { sendNowBtn.disabled = true; sendNowBtn.textContent = "Sending…"; }
+  for (let slotNum = 1; slotNum <= 3; slotNum++) {
+    const display = resolveSlotDisplay(slotNum);
+    if (display.kind !== "registry") continue;
+    const entry = registryById(display.id);
+    try {
+      if (entry.id === "countdown") await publishCountdown(slotNum, { label: display.meta.label, date: display.meta.targetDate, photoCanvas: null, iconName: null });
+      else if (entry.id === "team") await publishTeam(slotNum, { sport: display.meta.sport, league: display.meta.league, teamId: display.meta.teamId, teamName: display.meta.teamName, card: null, offSeasonCard: null });
+      else await publishRegistryChoice(entry, slotNum, null);
+    } catch (err) {
+      console.error("Send now failed for slot " + slotNum + ":", err);
+    }
+  }
+  logFunnelEvent("sent_to_clock", { via: "send_now" });
+  for (let i = 0; i < 3; i++) state.slots[i + 1] = await loadSlotState(i + 1);
+  setView("home");
+}
+
+// ================= Swap gallery =================
+function openGallery(slotNum, filter) {
+  state.gallerySlot = slotNum;
+  state.galleryFilter = filter || "recommended";
+  setView("gallery");
+}
+
+const GALLERY_FILTERS = [
+  { key: "recommended", label: "Recommended" },
+  { key: "sports", label: "Sports" },
+  { key: "local", label: "Local" },
+  { key: "sky", label: "Sky & Tide" },
+  { key: "draw", label: "Draw your own" }
+];
+
+function galleryMatchesFilter(entry, filter) {
+  if (filter === "recommended") return entry.id !== "drawOwn";
+  if (filter === "sports") return entry.id === "team";
+  if (filter === "local") return entry.id === "ocnjEvents";
+  if (filter === "sky") return entry.id === "tideTimeline";
+  if (filter === "draw") return entry.id === "drawOwn";
+  return true;
+}
+
+function renderGallery() {
+  const device = deviceCtx();
+  const slotNum = state.gallerySlot;
+  const pickable = REGISTRY.filter((r) => r.availableIf(device) && galleryMatchesFilter(r, state.galleryFilter));
+
+  const chipsHtml = GALLERY_FILTERS.map((f) =>
+    '<button type="button" class="chip' + (state.galleryFilter === f.key ? " active" : "") + '" data-filter="' + f.key + '" style="cursor:pointer;flex-shrink:0;">' + f.label + "</button>"
+  ).join("");
+
+  const cardsHtml = pickable.map((entry) => {
+    if (entry.id === "drawOwn") {
+      const targetSlot = slotNum || 1;
+      return '<a href="../design/?id=' + encodeURIComponent(deviceId) + "&screen=" + targetSlot + '" target="_blank" rel="noopener" class="draw-own-card">'
+        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg>'
+        + '<div><div class="draw-own-title">Draw your own</div><div class="draw-own-desc">Opens the full pen/text/sticker/photo editor in a new tab.</div></div></a>';
+    }
+    return '<div class="gallery-card"><div class="gallery-card-preview"><canvas data-thumb="' + entry.id + '" width="300" height="103"></canvas></div>'
+      + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">' + entry.name + '</div><div class="gallery-card-desc">' + entry.description + "</div></div>"
+      + '<button type="button" class="gallery-use-btn" data-use="' + entry.id + '">Use this</button></div></div>';
+  }).join("");
+
+  const localExtraHtml = state.galleryFilter === "local"
+    ? '<a href="../design/local-info-gallery.html?id=' + encodeURIComponent(deviceId) + (slotNum ? "&screen=" + slotNum : "") + '" class="see-all-link">See more local screens (beach flags, live music, hurricane tracker, street water, beach day) &rarr;</a>'
+    : "";
+
+  const alreadyRows = [1, 2, 3].map((n) => {
+    const d = resolveSlotDisplay(n);
+    const label = d.kind === "registry" ? registryById(d.id).name : (d.kind === "custom" ? "Custom design" : (d.kind === "otherDynamic" ? d.type : "Not set up"));
+    return '<div class="already-row"><span>' + escapeHtmlLocal(label) + '</span><span>Slot ' + n + (d.kind === "empty" ? "" : " ✓") + "</span></div>";
+  }).join("");
+
+  appEl.innerHTML = ''
+    + '<a href="#" class="back-link" id="galleryBackLink" style="display:block;margin-bottom:10px;">← Back to my screens</a>'
+    + '<h1 class="v2-title" style="font-size:26px;">Pick a screen</h1>'
+    + '<p class="v2-subtitle">' + (slotNum ? "Replacing <strong>slot " + slotNum + "</strong>. " : "") + "Every screen updates itself.</p>"
+    + '<div class="gallery-chip-row">' + chipsHtml + "</div>"
+    + cardsHtml + localExtraHtml
+    + '<div class="already-on-label">Already on your clock</div>' + alreadyRows;
+
+  paintAllThumbs(appEl);
+
+  document.getElementById("galleryBackLink").addEventListener("click", (evt) => {
+    evt.preventDefault();
+    setView(state.gallerySlot ? "home" : "pick");
+  });
+  appEl.querySelectorAll("[data-filter]").forEach((btn) => btn.addEventListener("click", () => {
+    state.galleryFilter = btn.dataset.filter;
+    renderGallery();
+  }));
+  appEl.querySelectorAll("[data-use]").forEach((btn) => btn.addEventListener("click", () => onGalleryUse(btn.dataset.use)));
+}
+
+async function onGalleryUse(id) {
+  const entry = registryById(id);
+  if (!entry) return;
+  if (!state.gallerySlot) {
+    // Opened from the Pick view's "See all screens" link -- behaves like
+    // tapping a card there, not an immediate publish.
+    togglePick(id);
+    setView("pick");
+    return;
+  }
+  const slotNum = state.gallerySlot;
+  if (entry.needsSetup) {
+    state.setupSingleSlot = slotNum;
+    state.setupQueue = [id];
+    state.setupIndex = 0;
+    state.setupAnswers = {};
+    setView("setup");
+    return;
+  }
+  appEl.innerHTML = '<p class="status-msg">Sending to your clock…</p>';
+  try {
+    await publishRegistryChoice(entry, slotNum, null);
+    logFunnelEvent("sent_to_clock", { via: "swap_gallery", id, slot: slotNum });
+    await markHasCustomScreen();
+  } catch (err) {
+    console.error("Couldn't publish slot " + slotNum + ":", err);
+  }
+  for (let i = 0; i < 3; i++) state.slots[i + 1] = await loadSlotState(i + 1);
+  setView("home");
+}
+
+boot();
