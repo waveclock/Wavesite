@@ -67,6 +67,43 @@ function primaryDynamicMetaPath(screenNum) {
   return screenNum === 1 ? ("designs/" + deviceId + "-dynamic.json") : ("designs/" + deviceId + "_" + screenNum + "-dynamic.json");
 }
 
+function primaryBasePngPath(screenNum) {
+  return screenNum === 1 ? ("designs/" + deviceId + "-base.png") : ("designs/" + deviceId + "_" + screenNum + "-base.png");
+}
+
+// The countdown photo/icon is composited into the "-base.png" layer at
+// publish time and never kept anywhere else -- a caller that re-publishes
+// without a freshly picked photo (Home's "Send now", or re-entering the
+// setup step without changing the photo) fetches that same base image
+// back and reuses it as-is, instead of silently publishing over it with
+// a blank background.
+async function fetchExistingBaseImage(screenNum) {
+  try {
+    const path = encodeURIComponent(primaryBasePngPath(screenNum));
+    const url = "https://firebasestorage.googleapis.com/v0/b/" + firebaseConfig.storageBucket + "/o/" + path + "?alt=media";
+    const resp = await R.withTimeout(fetch(url), 10000);
+    if (!resp.ok) return null;
+    const blob = await resp.blob();
+    return await new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => resolve(null);
+      img.src = URL.createObjectURL(blob);
+    });
+  } catch (err) {
+    console.error("Couldn't fetch the existing base image for slot " + screenNum + ":", err);
+    return null;
+  }
+}
+
+// wrapMaxWidth is always saved as whichever of countdownTextLayout(true/
+// false)'s two fixed widths was in effect when a countdown was last
+// published -- comparing against the "had a photo or icon" one tells us
+// that without needing a dedicated field of its own.
+function countdownHadPhotoOrIcon(meta) {
+  return !!meta && typeof meta.wrapMaxWidth === "number" && meta.wrapMaxWidth === countdownTextLayout(true).maxWidth;
+}
+
 // Mirrors settings/index.html's own defaults exactly -- see
 // design/index.html's identical SETTINGS_DEFAULTS for why every one of
 // these fields must always be present (the firmware's parser rejects the
@@ -872,7 +909,7 @@ function countdownTextLayout(hasPhoto) {
 // or resizes it to. `existingFontKey`, when given, keeps their chosen
 // font across a re-layout instead of resetting it to the default.
 function defaultCountdownTextState(ctx, answer, existingFontKey, existingWrap) {
-  const hasPhoto = !!(answer.photoCanvas || answer.iconName);
+  const hasPhoto = !!(answer.photoCanvas || answer.iconName || answer.hadPhotoOrIcon || answer.existingBaseImage);
   const layout = countdownTextLayout(hasPhoto);
   const fontOpt = fontOptionFor(existingFontKey || CD_FONT_KEY);
   const text = R.formatCountdownText(R.daysUntil(answer.date || nextOccurrenceOf(6, 21)), answer.label);
@@ -961,7 +998,7 @@ function renderCountdownStep(body, entry, isLast) {
     + '<input type="date" id="cdDateInput" class="field-input" value="' + escapeAttr(answer.date || "") + '"></div>'
     + '<div class="field-block"><span class="field-label">Photo (optional)</span>'
     + '<div class="photo-row">'
-    + '<button type="button" class="photo-choice-btn dashed" id="cdAddPhotoBtn">\u{1F4F7} ' + (answer.photoCanvas ? "Change photo" : "Add a photo") + "</button>"
+    + '<button type="button" class="photo-choice-btn dashed" id="cdAddPhotoBtn">\u{1F4F7} ' + ((answer.photoCanvas || answer.existingBaseImage) ? "Change photo" : "Add a photo") + "</button>"
     + '<button type="button" class="photo-choice-btn solid" id="cdUseIconBtn">Use a beach icon</button>'
     + "</div>"
     + (answer.photoCanvas ? '<button type="button" class="ghost-btn" id="cdChangeStyleBtn" style="margin-top:8px;">Try a different style</button>' : "")
@@ -989,8 +1026,16 @@ function renderCountdownStep(body, entry, isLast) {
   const cdPreviewCanvas = document.getElementById("cdPreviewCanvas");
   const cdPreviewCtx = cdPreviewCanvas.getContext("2d");
 
+  // `hadPhotoOrIcon` (set once, synchronously, when re-entering this step
+  // for an existing countdown -- see openSingleSlotEdit) decides the text
+  // layout from the very first render, independent of whether
+  // existingBaseImage has actually finished loading yet; that just fills
+  // in which pixels show once it resolves, without the text position
+  // jumping around as it arrives.
+  function hasPhotoOrIcon() { return !!(answer.photoCanvas || answer.iconName || answer.hadPhotoOrIcon); }
+
   function ensureTextState() {
-    const hasPhoto = !!(answer.photoCanvas || answer.iconName);
+    const hasPhoto = hasPhotoOrIcon();
     if (!answer.text || answer.textHasPhotoAtCompute !== hasPhoto) {
       answer.text = defaultCountdownTextState(cdPreviewCtx, answer, answer.text && answer.text.fontKey, answer.text && answer.text.wrap);
       answer.textHasPhotoAtCompute = hasPhoto;
@@ -998,7 +1043,7 @@ function renderCountdownStep(body, entry, isLast) {
   }
 
   function currentText() { return R.formatCountdownText(R.daysUntil(answer.date || nextOccurrenceOf(6, 21)), answer.label); }
-  function wrapMaxWidth() { return countdownTextLayout(!!(answer.photoCanvas || answer.iconName)).maxWidth; }
+  function wrapMaxWidth() { return countdownTextLayout(hasPhotoOrIcon()).maxWidth; }
 
   function redraw() {
     ensureTextState();
@@ -1014,6 +1059,12 @@ function renderCountdownStep(body, entry, isLast) {
       cdPreviewCtx.setLineDash([]);
       cdPreviewCtx.fillStyle = "#000"; cdPreviewCtx.strokeStyle = "#000";
       R.ICONS[answer.iconName](cdPreviewCtx, CD_PHOTO_BOX.x + CD_PHOTO_BOX.w / 2, CD_PHOTO_BOX.y + CD_PHOTO_BOX.h / 2, Math.min(CD_PHOTO_BOX.w, CD_PHOTO_BOX.h) * 0.7);
+    } else if (answer.existingBaseImage) {
+      // The existing published photo/icon, already fully composited --
+      // drawn 1:1 rather than through drawPhotoTransformed/CD_PHOTO_BOX,
+      // since there's no separate raw source + transform to re-apply,
+      // only the final result.
+      cdPreviewCtx.drawImage(answer.existingBaseImage, 0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
     }
     drawCountdownText(cdPreviewCtx, currentText(), answer.text, wrapMaxWidth());
 
@@ -1765,6 +1816,12 @@ async function publishCountdown(slotNum, answer) {
   } else if (answer.iconName) {
     baseCtx.fillStyle = "#000"; baseCtx.strokeStyle = "#000";
     R.ICONS[answer.iconName](baseCtx, CD_PHOTO_BOX.x + CD_PHOTO_BOX.w / 2, CD_PHOTO_BOX.y + CD_PHOTO_BOX.h / 2, Math.min(CD_PHOTO_BOX.w, CD_PHOTO_BOX.h) * 0.7);
+  } else if (answer.existingBaseImage) {
+    // A caller republishing without a freshly picked photo (Home's "Send
+    // now", or re-entering the setup step without changing the photo)
+    // falls back to the photo/icon already published for this slot,
+    // drawn 1:1, rather than silently wiping it with a blank background.
+    baseCtx.drawImage(answer.existingBaseImage, 0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
   }
   const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
   const fullCtx = full.getContext("2d");
@@ -1776,7 +1833,11 @@ async function publishCountdown(slotNum, answer) {
   // starts from.
   const textState = answer.text || defaultCountdownTextState(fullCtx, answer, null, false);
   const text = R.formatCountdownText(R.daysUntil(answer.date), answer.label);
-  const hasPhoto = !!(answer.photoCanvas || answer.iconName);
+  // Keeps the same (narrower) text column a photo/icon already implied
+  // even if existingBaseImage's fetch itself failed this one time
+  // (answer.hadPhotoOrIcon) -- the photo stays missing either way then,
+  // but the text doesn't also jump to the wide no-photo layout.
+  const hasPhoto = !!(answer.photoCanvas || answer.iconName || answer.existingBaseImage || answer.hadPhotoOrIcon);
   const wrapMaxWidth = countdownTextLayout(hasPhoto).maxWidth;
   drawCountdownText(fullCtx, text, textState, wrapMaxWidth);
   const dynamicMeta = {
@@ -1969,19 +2030,33 @@ function openSingleSlotEdit(slotNum, display) {
   state.setupAnswers = {};
   if (display.id === "countdown") {
     const fontOpt = fontOptionFor(display.meta.fontKey);
-    state.setupAnswers.countdown = {
+    const hadPhotoOrIcon = countdownHadPhotoOrIcon(display.meta);
+    const answer = {
       presetKey: "other", label: display.meta.label || "", date: display.meta.targetDate || nextOccurrenceOf(6, 21),
       photoKind: null, photoCanvas: null, iconName: null, photoTransform: defaultPhotoTransform(),
+      // The existing photo/icon isn't recoverable as an editable source
+      // (never stored separately from the composited image) -- but its
+      // already-composited pixels are fetched back in below and shown/
+      // reused as-is unless they pick a new one, instead of silently
+      // dropping it the moment they hit Send without touching the photo.
+      hadPhotoOrIcon, existingBaseImage: null,
       // Restores the exact position/size/font they last picked (saved in
       // the slot's own dynamicMeta) -- re-entering this step shouldn't
-      // reset a customization they already made. The photo itself isn't
-      // recoverable (never stored separately from the composited image),
-      // so that part alone starts over.
+      // reset a customization they already made.
       text: (typeof display.meta.x === "number" && typeof display.meta.y === "number" && typeof display.meta.size === "number")
         ? { x: display.meta.x, y: display.meta.y, size: display.meta.size, fontKey: fontOpt.key, font: fontOpt.font, outline: !!display.meta.outline, wrap: !!display.meta.wrap }
         : null,
-      textHasPhotoAtCompute: false
+      textHasPhotoAtCompute: hadPhotoOrIcon
     };
+    state.setupAnswers.countdown = answer;
+    if (hadPhotoOrIcon) {
+      fetchExistingBaseImage(slotNum).then((img) => {
+        if (img && state.setupAnswers.countdown === answer && !answer.photoCanvas && !answer.iconName) {
+          answer.existingBaseImage = img;
+          if (state.view === "setup") renderSetup();
+        }
+      });
+    }
   } else if (display.id === "team") {
     state.setupAnswers.team = {
       league: display.meta.sport + "/" + display.meta.league, teamId: display.meta.teamId, teamName: display.meta.teamName,
@@ -2003,15 +2078,16 @@ async function onSendNow() {
     try {
       if (entry.id === "countdown") {
         // Reconstructs the saved text layout from dynamicMeta (same as
-        // openSingleSlotEdit) so "Send now" doesn't quietly reset the
-        // position/size/font/wrap choice back to the auto default --
-        // only the photo can't be recovered this way (never stored
-        // separately from the composited image).
+        // openSingleSlotEdit), and fetches back the existing photo/icon's
+        // already-composited pixels so "Send now" doesn't quietly wipe
+        // it the moment it re-publishes without a freshly picked one.
         const fontOpt = fontOptionFor(display.meta.fontKey);
         const text = (typeof display.meta.x === "number" && typeof display.meta.y === "number" && typeof display.meta.size === "number")
           ? { x: display.meta.x, y: display.meta.y, size: display.meta.size, fontKey: fontOpt.key, font: fontOpt.font, outline: !!display.meta.outline, wrap: !!display.meta.wrap }
           : null;
-        await publishCountdown(slotNum, { label: display.meta.label, date: display.meta.targetDate, photoCanvas: null, iconName: null, text });
+        const hadPhotoOrIcon = countdownHadPhotoOrIcon(display.meta);
+        const existingBaseImage = hadPhotoOrIcon ? await fetchExistingBaseImage(slotNum) : null;
+        await publishCountdown(slotNum, { label: display.meta.label, date: display.meta.targetDate, photoCanvas: null, iconName: null, hadPhotoOrIcon, existingBaseImage, text });
       }
       else if (entry.id === "team") await publishTeam(slotNum, { sport: display.meta.sport, league: display.meta.league, teamId: display.meta.teamId, teamName: display.meta.teamName, card: null, offSeasonCard: null });
       else if (entry.id === "tideTimeline") await publishTideTimeline(slotNum, tideTimelineAnswerFromMeta(display.meta));
