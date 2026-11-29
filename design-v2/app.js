@@ -366,7 +366,14 @@ function renderChips() {
   const activeIdx = state.view === "gallery" ? order.indexOf("home") : order.indexOf(state.view);
   progressChipsEl.innerHTML = steps.map((s, i) => {
     const stepIdx = order.indexOf(s.key);
-    const cls = stepIdx === activeIdx ? "active" : (stepIdx < activeIdx ? "done" : "");
+    // "DONE" is the last step, so it never gets to be "done" by the
+    // stepIdx < activeIdx rule below (nothing comes after it) -- being
+    // ON it (Home, or the Swap gallery reached from Home) already means
+    // the flow is finished, so it goes straight to the completed/green
+    // look instead of the same "active" blue the mid-flow steps use.
+    const cls = s.key === "home"
+      ? (stepIdx <= activeIdx ? "done" : "")
+      : (stepIdx === activeIdx ? "active" : (stepIdx < activeIdx ? "done" : ""));
     return '<span class="chip ' + cls + '">' + s.label + "</span>";
   }).join("");
 }
