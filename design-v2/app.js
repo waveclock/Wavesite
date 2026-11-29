@@ -450,6 +450,10 @@ function onPickNext() {
   if (state.pickSelections.length < 3) return;
   logFunnelEvent("pick_step_completed", { picks: state.pickSelections.slice() });
   state.setupQueue = state.pickSelections.filter((id) => registryById(id) && registryById(id).needsSetup);
+  // "Draw your own" always goes last: it hands off to its own standalone
+  // page rather than finishing inside this wizard (see renderExternalStep),
+  // so everything else should be set up and sent first.
+  state.setupQueue.sort((a, b) => (a === "drawOwn" ? 1 : 0) - (b === "drawOwn" ? 1 : 0));
   state.setupIndex = 0;
   state.setupAnswers = {};
   if (state.setupQueue.length === 0) {
@@ -1351,18 +1355,32 @@ function renderUploadPhotoStep(body, entry, isLast) {
   });
 }
 
-// ---- External (Draw your own) interstitial ----
+// ---- Draw your own ----
+// Not an in-wizard form like Countdown/Team/Upload Photo -- it hands off
+// to draw.html, a standalone page (the same canvas editor as before,
+// native to design-v2 rather than a tab out to a different-feeling
+// site). Always the last queued step (see onPickNext's reordering), so
+// by the time someone reaches it every OTHER picked slot is set up;
+// this step's own job is just to send those now and then move on, same
+// as any other final step would.
 function renderExternalStep(body, entry, isLast) {
   const slotNum = currentSlotNumberForSetupId(entry.id);
-  const editorUrl = "../design/?id=" + encodeURIComponent(deviceId) + "&screen=" + slotNum;
+  const editorUrl = "./draw.html?id=" + encodeURIComponent(deviceId) + "&screen=" + slotNum;
   body.innerHTML = ''
     + '<h1 class="v2-title" style="font-size:22px;">Draw your own — slot ' + slotNum + "</h1>"
-    + '<p class="v2-subtitle">This opens the full drawing tool (pen, text, stickers, photo) in a new tab — the same editor as before, just for this slot. Publish there, then come back here and continue.</p>'
-    + '<a href="' + editorUrl + '" target="_blank" rel="noopener" class="big-btn secondary" style="margin-bottom:12px;">Open the editor →</a>'
-    + '<button type="button" class="big-btn" id="extContinueBtn">' + (isLast ? "Done" : "Continue →") + "</button>";
-  document.getElementById("extContinueBtn").addEventListener("click", () => {
-    state.setupAnswers[entry.id] = { handledExternally: true };
-    goToNextSetupStep();
+    + '<p class="v2-subtitle">Pen, text, stickers, photo &mdash; the full drawing tool, just for this slot.</p>'
+    + '<button type="button" class="big-btn" id="extContinueBtn">Continue to drawing tool →</button>';
+  document.getElementById("extContinueBtn").addEventListener("click", async () => {
+    const btn = document.getElementById("extContinueBtn");
+    btn.disabled = true;
+    btn.textContent = state.setupSingleSlot ? "One moment…" : "Sending your other screens…";
+    if (!state.setupSingleSlot) {
+      logFunnelEvent("setup_completed", { types: state.setupQueue.slice() });
+      await publishAllQueuedPicks();
+      logFunnelEvent("sent_to_clock");
+      await markHasCustomScreen();
+    }
+    window.location.href = editorUrl;
   });
 }
 
@@ -1370,6 +1388,23 @@ function currentSlotNumberForSetupId(id) {
   if (state.setupSingleSlot) return state.setupSingleSlot;
   const idx = state.pickSelections.indexOf(id);
   return idx === -1 ? 1 : idx + 1;
+}
+
+// Publishes every picked, non-"draw your own" slot from state.pickSelections
+// -- shared by finishSetupAndSend (the normal end of the wizard) and the
+// "Draw your own" step's own handoff (which publishes everything ELSE
+// before handing off to draw.html, since that page -- not this wizard --
+// is what finishes that one slot).
+async function publishAllQueuedPicks() {
+  for (let i = 0; i < state.pickSelections.length; i++) {
+    const id = state.pickSelections[i];
+    const entry = registryById(id);
+    const slotNum = i + 1;
+    if (entry.setupKind === "external") continue; // draw.html handles this slot itself
+    const answer = entry.needsSetup ? (state.setupAnswers[entry.setupKind] || state.setupAnswers[id]) : null;
+    try { await publishRegistryChoice(entry, slotNum, answer); }
+    catch (err) { console.error("Couldn't publish slot " + slotNum + ":", err); }
+  }
 }
 
 async function finishSetupAndSend() {
@@ -1384,15 +1419,7 @@ async function finishSetupAndSend() {
       catch (err) { console.error("Couldn't publish slot " + state.setupSingleSlot + ":", err); }
     }
   } else {
-    for (let i = 0; i < state.pickSelections.length; i++) {
-      const id = state.pickSelections[i];
-      const entry = registryById(id);
-      const slotNum = i + 1;
-      if (entry.setupKind === "external") continue; // handled by the editor tab itself
-      const answer = entry.needsSetup ? (state.setupAnswers[entry.setupKind] || state.setupAnswers[id]) : null;
-      try { await publishRegistryChoice(entry, slotNum, answer); }
-      catch (err) { console.error("Couldn't publish slot " + slotNum + ":", err); }
-    }
+    await publishAllQueuedPicks();
   }
 
   logFunnelEvent("sent_to_clock");
@@ -1585,9 +1612,9 @@ function renderHome() {
     + '<h1 class="v2-title">My WaveClock</h1>'
     + '<p class="v2-subtitle">Everything here updates itself once it’s set up.</p>'
     + cardsHtml
-    + '<a href="../design/?id=' + encodeURIComponent(deviceId) + '&screen=1" target="_blank" rel="noopener" class="draw-own-card">'
+    + '<a href="./draw.html?id=' + encodeURIComponent(deviceId) + '&screen=1" class="draw-own-card">'
     + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg>'
-    + '<div><div class="draw-own-title">Or draw your own screen</div><div class="draw-own-desc">Opens the full pen/text/sticker/photo editor in a new tab.</div></div>'
+    + '<div><div class="draw-own-title">Or draw your own screen</div><div class="draw-own-desc">The full pen/text/sticker/photo editor, for slot 1.</div></div>'
     + "</a>"
     + '<div class="sticky-bar"><span class="sticky-bar-note">✓ Saved automatically · On your clock within ~5 min</span>'
     + '<div class="sticky-bar-row"><button type="button" class="big-btn secondary" id="sendNowBtn">Send now</button></div></div>';
@@ -1628,7 +1655,7 @@ function renderSlotCardHtml(slotNum) {
   let editActionHtml = "";
   if (display.kind === "registry" && display.id === "countdown") editActionHtml = '<button type="button" class="slot-action-btn filled" id="slotEditBtn' + slotNum + '">Edit date &amp; photo</button>';
   else if (display.kind === "registry" && display.id === "team") editActionHtml = '<button type="button" class="slot-action-btn filled" id="slotEditBtn' + slotNum + '">Team: ' + escapeHtmlLocal(display.meta.teamName || "change") + " ▾</button>";
-  else if (display.kind === "custom") editActionHtml = '<a href="../design/?id=' + encodeURIComponent(deviceId) + "&screen=" + slotNum + '" target="_blank" rel="noopener" class="slot-action-btn filled">Edit drawing</a>';
+  else if (display.kind === "custom") editActionHtml = '<a href="./draw.html?id=' + encodeURIComponent(deviceId) + "&screen=" + slotNum + '" class="slot-action-btn filled">Edit drawing</a>';
 
   return ''
     + '<div class="slot-card">'
@@ -1749,9 +1776,9 @@ function renderGallery() {
   const cardsHtml = pickable.map((entry) => {
     if (entry.id === "drawOwn") {
       const targetSlot = slotNum || 1;
-      return '<a href="../design/?id=' + encodeURIComponent(deviceId) + "&screen=" + targetSlot + '" target="_blank" rel="noopener" class="draw-own-card">'
+      return '<a href="./draw.html?id=' + encodeURIComponent(deviceId) + "&screen=" + targetSlot + '" class="draw-own-card">'
         + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg>'
-        + '<div><div class="draw-own-title">Draw your own</div><div class="draw-own-desc">Opens the full pen/text/sticker/photo editor in a new tab.</div></div></a>';
+        + '<div><div class="draw-own-title">Draw your own</div><div class="draw-own-desc">The full pen/text/sticker/photo editor, for slot ' + targetSlot + '.</div></div></a>';
     }
     return '<div class="gallery-card"><div class="gallery-card-preview"><canvas data-thumb="' + entry.id + '" width="300" height="103"></canvas></div>'
       + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">' + entry.name + '</div><div class="gallery-card-desc">' + entry.description + "</div></div>"
