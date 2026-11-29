@@ -1302,6 +1302,20 @@ function haversineMilesLocal(lat1, lon1, lat2, lon2) {
   const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
   return radius * 2 * Math.asin(Math.sqrt(a));
 }
+function formatLongDateClient(date, timeZone) {
+  if (!date) return null;
+  return new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone }).format(date);
+}
+// Mirrors design/index.html's loadTimelineLayer: fetchTideTimelineDataClient
+// returns the raw tide/sun/moon data only -- townName and dateLabel (the
+// card's own top banner) are computed here and merged in before drawing,
+// same as the original editor's own live preview does.
+function tideTimelineCardFor(data, loc) {
+  return Object.assign({}, data, {
+    townName: (loc.name || "").toUpperCase(),
+    dateLabel: formatLongDateClient(new Date(data.dayStart), data.timeZone)
+  });
+}
 
 function renderTideTimelineStep(body, entry, isLast) {
   const answer = state.setupAnswers.tideTimeline || (state.setupAnswers.tideTimeline = {
@@ -1326,6 +1340,7 @@ function renderTideTimelineStep(body, entry, isLast) {
     + '<div id="ttCustomPicker" style="display:' + (answer.useDeviceLocation ? "none" : "block") + ';">'
     + '<div class="field-block"><input type="text" id="ttTownSearch" class="field-input" placeholder="Town, city, or zip code…" autocomplete="off" value="' + escapeAttr(answer.townPick ? answer.townPick.displayName : "") + '"></div>'
     + '<div class="loc-search-results" id="ttSearchResults"></div>'
+    + '<div class="loc-station-map" id="ttStationMap"></div>'
     + '<div id="ttStationList"></div>'
     + '</div>'
     + '<span class="preview-label">Preview</span>'
@@ -1359,7 +1374,7 @@ function renderTideTimelineStep(body, entry, isLast) {
     try {
       const data = await R.fetchTideTimelineDataClient(loc.lat, loc.lon, loc.stationId);
       if (seq !== ttReqSeq) return;
-      R.drawTideTimelineCardClient(ctx, data);
+      R.drawTideTimelineCardClient(ctx, tideTimelineCardFor(data, loc));
       statusEl.textContent = "This is the real card — it updates itself daily.";
       nextBtn.disabled = false;
     } catch (err) {
@@ -1383,9 +1398,56 @@ function renderTideTimelineStep(body, entry, isLast) {
   if (!answer.useDeviceLocation) {
     const searchInput = document.getElementById("ttTownSearch");
     const resultsEl = document.getElementById("ttSearchResults");
+    const stationMapEl = document.getElementById("ttStationMap");
     const stationListEl = document.getElementById("ttStationList");
     let searchAbort = null;
     let searchTimer = null;
+    let stationMap = null;
+    let stationMarkers = [];
+
+    function clearStationMap() {
+      if (stationMap) { stationMap.remove(); stationMap = null; }
+      stationMarkers = [];
+      stationMapEl.style.display = "none";
+    }
+
+    // Same NOAA-station-map idea as the original editor's Timeline/Fishing
+    // Spot pickers (design/index.html's renderTimelineStationMap) -- a
+    // town marker plus one marker per nearby station, clickable either
+    // here or in the list below.
+    function renderStationMap() {
+      clearStationMap();
+      if (typeof L === "undefined" || !answer.stations.length || !answer.townPick || typeof answer.townPick.lat !== "number") return;
+      try {
+        stationMapEl.style.display = "block";
+        stationMap = L.map(stationMapEl, { zoomControl: true, attributionControl: true }).setView([answer.townPick.lat, answer.townPick.lon], 11);
+        L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "&copy; OpenStreetMap contributors" }).addTo(stationMap);
+
+        const townIcon = L.divIcon({ className: "loc-town-marker", html: '<svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 2c-4 0-7 3-7 7 0 5 7 13 7 13s7-8 7-13c0-4-3-7-7-7z" fill="#C97456" stroke="#1F3347" stroke-width="1"/><circle cx="12" cy="9" r="2.4" fill="#fff"/></svg>', iconSize: [20, 20] });
+        const stationIcon = L.divIcon({ className: "loc-station-marker", html: "<span></span>", iconSize: [12, 12] });
+        const selectedIcon = L.divIcon({ className: "loc-station-marker selected", html: "<span></span>", iconSize: [16, 16] });
+
+        const townMarker = L.marker([answer.townPick.lat, answer.townPick.lon], { icon: townIcon }).addTo(stationMap);
+        stationMarkers.push(townMarker);
+        answer.stations.forEach((s) => {
+          const marker = L.marker([s.lat, s.lon], { icon: answer.selectedStation && answer.selectedStation.id === s.id ? selectedIcon : stationIcon }).addTo(stationMap);
+          marker._stationId = s.id;
+          marker.on("click", () => selectStation(s));
+          stationMarkers.push(marker);
+        });
+      } catch (err) {
+        console.error("Tide station map failed to load:", err);
+        clearStationMap();
+      }
+    }
+
+    function updateStationMapIcons() {
+      stationMarkers.forEach((m) => {
+        if (!m._stationId) return;
+        const sel = !!(answer.selectedStation && m._stationId === answer.selectedStation.id);
+        m.setIcon(L.divIcon({ className: "loc-station-marker" + (sel ? " selected" : ""), html: "<span></span>", iconSize: sel ? [16, 16] : [12, 12] }));
+      });
+    }
 
     function renderStationList() {
       if (!answer.stations.length) { stationListEl.innerHTML = ""; return; }
@@ -1398,15 +1460,21 @@ function renderTideTimelineStep(body, entry, isLast) {
       stationListEl.querySelectorAll("[data-station-id]").forEach((row) => {
         row.addEventListener("click", () => {
           const s = answer.stations.find((st) => String(st.id) === row.dataset.stationId);
-          if (!s) return;
-          answer.selectedStation = s;
-          answer.customLocation = { lat: s.lat, lon: s.lon, stationId: s.id, name: (answer.townPick && answer.townPick.name) || s.name };
-          renderStationList();
-          ttRedraw();
+          if (s) selectStation(s);
         });
       });
     }
+
+    function selectStation(s) {
+      answer.selectedStation = s;
+      answer.customLocation = { lat: s.lat, lon: s.lon, stationId: s.id, name: (answer.townPick && answer.townPick.name) || s.name };
+      renderStationList();
+      updateStationMapIcons();
+      ttRedraw();
+    }
+
     renderStationList();
+    renderStationMap();
 
     async function loadStationsFor(town) {
       document.getElementById("ttStatus").textContent = "Finding nearby tide stations…";
@@ -1421,6 +1489,7 @@ function renderTideTimelineStep(body, entry, isLast) {
         answer.selectedStation = null;
         answer.customLocation = null;
         renderStationList();
+        renderStationMap();
         document.getElementById("ttStatus").textContent = answer.stations.length ? "Pick the closest tide station." : "No tide stations found within 100 miles of that spot.";
         ttRedraw();
       } catch (err) {
@@ -1770,7 +1839,7 @@ async function publishTideTimeline(slotNum, answer) {
   if (hasLoc) {
     try {
       const data = await R.fetchTideTimelineDataClient(loc.lat, loc.lon, loc.stationId);
-      R.drawTideTimelineCardClient(ctx, data);
+      R.drawTideTimelineCardClient(ctx, tideTimelineCardFor(data, loc));
     } catch (err) {
       console.error("Couldn't load Sun/Moon/Tide for the initial card:", err);
     }
