@@ -178,16 +178,7 @@ const REGISTRY = [
     description: "Boardwalk & town events, updated daily",
     needsSetup: false, badgeExtra: "Ocean City clocks only",
     availableIf: (device) => isOceanCityDevice(device),
-    thumb: (ctx, w, h) => {
-      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h * 0.3);
-      ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "900 " + Math.round(h * 0.13) + "px 'Bungee', sans-serif";
-      ctx.fillText("OCEAN CITY THIS WEEK", w / 2, h * 0.15);
-      ctx.fillStyle = "#000"; ctx.textAlign = "left";
-      ctx.font = "700 " + Math.round(h * 0.12) + "px 'Work Sans', sans-serif";
-      ctx.fillText("FRI · Event", w * 0.08, h * 0.56);
-      ctx.fillText("SAT · Event", w * 0.08, h * 0.8);
-    }
+    thumb: imageThumb("ocnjEvents")
   },
   {
     id: "tideTimeline", name: "Sun, Moon & Tide", category: "sky",
@@ -299,7 +290,8 @@ async function boot() {
     preloadPreviewImage("team", "./previews/team.png"),
     preloadPreviewImage("tideTimeline", "./previews/tide-timeline.png"),
     preloadPreviewImage("uploadPhoto", "./previews/upload-photo.png"),
-    preloadPreviewImage("countdown", "./previews/countdown.png")
+    preloadPreviewImage("countdown", "./previews/countdown.png"),
+    preloadPreviewImage("ocnjEvents", "./previews/ocnj-events.png")
   ]);
   state.location = location;
   state.settings = settings;
