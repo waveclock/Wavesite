@@ -366,7 +366,14 @@ function renderChips() {
   const activeIdx = state.view === "gallery" ? order.indexOf("home") : order.indexOf(state.view);
   progressChipsEl.innerHTML = steps.map((s, i) => {
     const stepIdx = order.indexOf(s.key);
-    const cls = stepIdx === activeIdx ? "active" : (stepIdx < activeIdx ? "done" : "");
+    // "DONE" is the last step, so it never gets to be "done" by the
+    // stepIdx < activeIdx rule below (nothing comes after it) -- being
+    // ON it (Home, or the Swap gallery reached from Home) already means
+    // the flow is finished, so it goes straight to the completed/green
+    // look instead of the same "active" blue the mid-flow steps use.
+    const cls = s.key === "home"
+      ? (stepIdx <= activeIdx ? "done" : "")
+      : (stepIdx === activeIdx ? "active" : (stepIdx < activeIdx ? "done" : ""));
     return '<span class="chip ' + cls + '">' + s.label + "</span>";
   }).join("");
 }
@@ -1037,7 +1044,10 @@ function renderCountdownStep(body, entry, isLast) {
   function ensureTextState() {
     const hasPhoto = hasPhotoOrIcon();
     if (!answer.text || answer.textHasPhotoAtCompute !== hasPhoto) {
-      answer.text = defaultCountdownTextState(cdPreviewCtx, answer, answer.text && answer.text.fontKey, answer.text && answer.text.wrap);
+      // Multiple lines is the default for a brand-new countdown (answer.text
+      // doesn't exist yet); a re-layout triggered by adding/removing a
+      // photo keeps whatever wrap choice they'd already made instead.
+      answer.text = defaultCountdownTextState(cdPreviewCtx, answer, answer.text && answer.text.fontKey, answer.text ? answer.text.wrap : true);
       answer.textHasPhotoAtCompute = hasPhoto;
     }
   }
@@ -1831,7 +1841,7 @@ async function publishCountdown(slotNum, answer) {
   // Home's "Send now", which re-publishes from saved dynamicMeta alone)
   // won't have one, so fall back to the same auto-placement the step
   // starts from.
-  const textState = answer.text || defaultCountdownTextState(fullCtx, answer, null, false);
+  const textState = answer.text || defaultCountdownTextState(fullCtx, answer, null, true);
   const text = R.formatCountdownText(R.daysUntil(answer.date), answer.label);
   // Keeps the same (narrower) text column a photo/icon already implied
   // even if existingBaseImage's fetch itself failed this one time
