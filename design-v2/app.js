@@ -537,6 +537,156 @@ function drawContain(ctx, srcCanvas, box) {
   ctx.drawImage(srcCanvas, x, y, w, h);
 }
 
+// ================= Photo resize/reposition =================
+// A transform is {scale, offsetX, offsetY}: scale is a multiplier on
+// top of the box's own natural "contain" fit (1 = fits the box exactly,
+// 2 = twice that size), offsetX/offsetY are canvas-unit pixel shifts
+// from the box's center. Drawing always clips to the box, so dragging
+// or zooming never spills content outside it.
+function defaultPhotoTransform() { return { scale: 1, offsetX: 0, offsetY: 0 }; }
+
+function drawPhotoTransformed(ctx, srcCanvas, box, transform) {
+  const t = transform || defaultPhotoTransform();
+  // Fits to the box's HEIGHT, not "contain" -- the default (scale 1)
+  // always fills the box top to bottom with no vertical margin, cropping
+  // the sides instead if the photo's wider than the box. Dragging/
+  // resizing works the same either way, just starting from this fill.
+  const fitScale = box.h / srcCanvas.height;
+  const scale = fitScale * (t.scale || 1);
+  const w = srcCanvas.width * scale, h = srcCanvas.height * scale;
+  const cx = box.x + box.w / 2 + (t.offsetX || 0);
+  const cy = box.y + box.h / 2 + (t.offsetY || 0);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(box.x, box.y, box.w, box.h);
+  ctx.clip();
+  ctx.drawImage(srcCanvas, cx - w / 2, cy - h / 2, w, h);
+  ctx.restore();
+}
+
+// Low-level one/two-finger gesture primitive shared by the photo and
+// countdown-text drag handlers below: one pointer pans (reports CSS-
+// pixel deltas, pre-scaled to canvas units), a second pointer switches
+// to pinch-zoom (reports a distance ratio since the last move), and
+// dropping back to one finger resumes panning from wherever it is.
+// `hitTest(xCanvasUnits, yCanvasUnits)` gates where the FIRST pointer
+// of a fresh gesture may start -- a second finger joining an
+// already-active gesture is accepted unconditionally (same as a real
+// pinch, where the second finger doesn't need to land on the object).
+// Several of these can be attached to the same canvas at once (one per
+// draggable thing on it); each tracks its own pointers independently,
+// so whichever one's hitTest matches a given pointerdown is the only
+// one that responds to it.
+function attachPanPinchGesture(canvas, hitTest, handlers) {
+  const pointers = new Map(); // pointerId -> last {x, y} in CSS px
+  let mode = null; // "pan" | "pinch"
+  let panLastX = 0, panLastY = 0;
+  let pinchLastDist = 0;
+  canvas.style.touchAction = "none";
+
+  function scaleFactor() { return canvas.width / canvas.getBoundingClientRect().width; }
+
+  function toCanvasXY(clientX, clientY) {
+    const rect = canvas.getBoundingClientRect();
+    const sf = scaleFactor();
+    return { x: (clientX - rect.left) * sf, y: (clientY - rect.top) * sf };
+  }
+
+  function pinchDistance() {
+    const pts = Array.from(pointers.values());
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
+  function down(evt) {
+    if (pointers.size === 0) {
+      const { x, y } = toCanvasXY(evt.clientX, evt.clientY);
+      if (!hitTest(x, y)) return;
+    }
+    pointers.set(evt.pointerId, { x: evt.clientX, y: evt.clientY });
+    try { canvas.setPointerCapture(evt.pointerId); } catch (err) { /* not capturable -- still track the pointer */ }
+    if (pointers.size === 1) {
+      mode = "pan";
+      panLastX = evt.clientX; panLastY = evt.clientY;
+    } else if (pointers.size === 2) {
+      mode = "pinch";
+      pinchLastDist = pinchDistance();
+    }
+  }
+
+  function move(evt) {
+    if (!pointers.has(evt.pointerId)) return;
+    pointers.set(evt.pointerId, { x: evt.clientX, y: evt.clientY });
+    if (mode === "pan" && pointers.size === 1) {
+      const sf = scaleFactor();
+      handlers.onPan((evt.clientX - panLastX) * sf, (evt.clientY - panLastY) * sf);
+      panLastX = evt.clientX; panLastY = evt.clientY;
+    } else if (mode === "pinch" && pointers.size === 2) {
+      const dist = pinchDistance();
+      if (pinchLastDist > 0) handlers.onPinch(dist / pinchLastDist);
+      pinchLastDist = dist;
+    }
+  }
+
+  function up(evt) {
+    pointers.delete(evt.pointerId);
+    try { canvas.releasePointerCapture(evt.pointerId); } catch (err) { /* already released */ }
+    if (pointers.size === 1) {
+      mode = "pan";
+      const remaining = Array.from(pointers.values())[0];
+      panLastX = remaining.x; panLastY = remaining.y;
+    } else if (pointers.size === 0) {
+      mode = null;
+    }
+  }
+
+  canvas.addEventListener("pointerdown", down);
+  canvas.addEventListener("pointermove", move);
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
+}
+
+// Drags/pinches a photo within `box` (a fixed box, or a function
+// returning one, for a region whose extent can change) -- updates
+// `transform.offsetX/offsetY/scale`, the same shape drawPhotoTransformed
+// reads.
+function attachPhotoDrag(canvas, transform, onChange, hitBox) {
+  attachPanPinchGesture(canvas, (x, y) => {
+    if (!hitBox) return true;
+    const box = typeof hitBox === "function" ? hitBox() : hitBox;
+    if (!box) return false;
+    return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+  }, {
+    onPan: (dx, dy) => {
+      transform.offsetX = (transform.offsetX || 0) + dx;
+      transform.offsetY = (transform.offsetY || 0) + dy;
+      onChange();
+    },
+    onPinch: (ratio) => {
+      transform.scale = Math.max(0.4, Math.min(3, (transform.scale || 1) * ratio));
+      onChange();
+    }
+  });
+}
+
+// Drags/pinches the countdown text itself -- `hitTest` is given in
+// canvas units (see textHitBox below, which measures the text's actual
+// current bounding box since that changes with font/size/content).
+// Updates `textState.x/y` (dragging) and `textState.size` (pinching),
+// clamped to the same 14-100px range the text-size slider allows.
+function attachTextDrag(canvas, textState, hitTest, onChange) {
+  attachPanPinchGesture(canvas, hitTest, {
+    onPan: (dx, dy) => {
+      textState.x += dx;
+      textState.y += dy;
+      onChange();
+    },
+    onPinch: (ratio) => {
+      textState.size = Math.max(14, Math.min(100, Math.round(textState.size * ratio)));
+      onChange();
+    }
+  });
+}
+
 function opaqueCopy(canvas) {
   const out = blankCanvas(canvas.width, canvas.height);
   out.getContext("2d").drawImage(canvas, 0, 0);
@@ -630,13 +780,39 @@ function openPhotoStyleModal(img, onChoose) {
 
 // ================= Setup wizard =================
 const CD_PHOTO_BOX = { x: 40, y: 26, w: 210, h: 220 };
+const UP_PHOTO_BOX = { x: 20, y: 10, w: R.CANVAS_WIDTH - 40, h: R.CANVAS_HEIGHT - 20 };
 const CD_FONT = "'Bungee', sans-serif";
 const CD_FONT_KEY = "block";
+
+// Mirrors design/index.html's own Serif/Block/Pixel countdown font
+// buttons exactly (same font families and outline-vs-fill choice per
+// style) so a countdown made here looks the same as one made in the
+// full editor.
+const FONT_OPTIONS = [
+  { key: "serif", label: "Serif", font: "Georgia, serif", outline: false },
+  { key: "block", label: "Block", font: "'Bungee', sans-serif", outline: true },
+  { key: "pixel", label: "Pixel", font: "'Press Start 2P', monospace", outline: false }
+];
+function fontOptionFor(key) { return FONT_OPTIONS.find((f) => f.key === key) || FONT_OPTIONS[1]; }
 
 function countdownTextLayout(hasPhoto) {
   return hasPhoto
     ? { x: CD_PHOTO_BOX.x + CD_PHOTO_BOX.w + (R.CANVAS_WIDTH - CD_PHOTO_BOX.x - CD_PHOTO_BOX.w) / 2, y: R.CANVAS_HEIGHT / 2, maxWidth: R.CANVAS_WIDTH - CD_PHOTO_BOX.x - CD_PHOTO_BOX.w - 60 }
     : { x: R.CANVAS_WIDTH / 2, y: R.CANVAS_HEIGHT / 2, maxWidth: R.CANVAS_WIDTH - 80 };
+}
+
+// The countdown text's position/size/font, auto-placed once (and
+// re-placed if a photo is added/removed, since that changes the
+// available space) but otherwise left exactly where the person drags
+// or resizes it to. `existingFontKey`, when given, keeps their chosen
+// font across a re-layout instead of resetting it to the default.
+function defaultCountdownTextState(ctx, answer, existingFontKey) {
+  const hasPhoto = !!(answer.photoCanvas || answer.iconName);
+  const layout = countdownTextLayout(hasPhoto);
+  const fontOpt = fontOptionFor(existingFontKey || CD_FONT_KEY);
+  const text = R.formatCountdownText(R.daysUntil(answer.date || nextOccurrenceOf(6, 21)), answer.label);
+  const size = fitFontSize(ctx, text, fontOpt.font, layout.maxWidth, 64, 22);
+  return { x: layout.x, y: layout.y, size, fontKey: fontOpt.key, font: fontOpt.font, outline: fontOpt.outline };
 }
 
 const COUNTDOWN_PRESETS = [
@@ -698,8 +874,9 @@ function goToNextSetupStep() {
 // ---- Countdown step ----
 function renderCountdownStep(body, entry, isLast) {
   const answer = state.setupAnswers.countdown || (state.setupAnswers.countdown = {
-    presetKey: "summer", label: "Summer at the shore", date: nextOccurrenceOf(6, 21), photoKind: null, photoCanvas: null, iconName: null
+    presetKey: "summer", label: "Summer at the shore", date: nextOccurrenceOf(6, 21), photoKind: null, photoCanvas: null, iconName: null, photoTransform: defaultPhotoTransform()
   });
+  if (!answer.photoTransform) answer.photoTransform = defaultPhotoTransform();
 
   const chipsHtml = COUNTDOWN_PRESETS.map((p) =>
     '<button type="button" class="choice-chip' + (answer.presetKey === p.key ? " active" : "") + '" data-preset="' + p.key + '">' + p.label + "</button>"
@@ -726,31 +903,90 @@ function renderCountdownStep(body, entry, isLast) {
     + '<div class="icon-pick-row" id="cdIconRow" style="display:' + (answer.photoKind === "icon" ? "flex" : "none") + ';">' + iconRowHtml + "</div>"
     + '<span class="field-help">We turn your photo into black-and-white line art for the display.</span>'
     + "</div>"
+    + '<div class="field-block"><span class="field-label">Text style</span>'
+    + '<div class="style-row" id="cdFontRow">' + FONT_OPTIONS.map((f) => '<button type="button" class="style-btn" data-font-key="' + f.key + '">' + f.label + "</button>").join("") + "</div>"
+    + "</div>"
     + '<span class="preview-label">Preview</span>'
-    + '<div class="live-preview-frame"><canvas id="cdPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + '<p class="reposition-hint">Drag the photo or the text to reposition them, or use a slider to resize.</p>'
+    + '<div class="live-preview-frame draggable"><canvas id="cdPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + (answer.photoCanvas
+      ? '<div class="resize-row"><span class="resize-label">Photo size</span><input type="range" id="cdSizeSlider" min="40" max="300" value="' + Math.round((answer.photoTransform.scale || 1) * 100) + '"><button type="button" class="ghost-btn" id="cdResetBtn">Reset</button></div>'
+      : "")
+    + '<div class="resize-row"><span class="resize-label">Text size</span><input type="range" id="cdTextSizeSlider" min="14" max="100" value="22"><button type="button" class="ghost-btn" id="cdTextResetBtn">Reset</button></div>'
     + '<p class="setup-status" id="cdStatus"></p>'
     + '<button type="button" class="big-btn" id="cdNextBtn">' + (isLast ? "Send to my clock ✓" : "Next: your team →") + "</button>";
 
-  function redraw() {
-    const canvas = document.getElementById("cdPreviewCanvas");
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+  const cdPreviewCanvas = document.getElementById("cdPreviewCanvas");
+  const cdPreviewCtx = cdPreviewCanvas.getContext("2d");
+
+  function ensureTextState() {
     const hasPhoto = !!(answer.photoCanvas || answer.iconName);
-    if (answer.photoCanvas) {
-      drawContain(ctx, answer.photoCanvas, CD_PHOTO_BOX);
-    } else if (answer.iconName) {
-      ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
-      ctx.strokeRect(CD_PHOTO_BOX.x, CD_PHOTO_BOX.y, CD_PHOTO_BOX.w, CD_PHOTO_BOX.h);
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#000"; ctx.strokeStyle = "#000";
-      R.ICONS[answer.iconName](ctx, CD_PHOTO_BOX.x + CD_PHOTO_BOX.w / 2, CD_PHOTO_BOX.y + CD_PHOTO_BOX.h / 2, Math.min(CD_PHOTO_BOX.w, CD_PHOTO_BOX.h) * 0.7);
+    if (!answer.text || answer.textHasPhotoAtCompute !== hasPhoto) {
+      answer.text = defaultCountdownTextState(cdPreviewCtx, answer, answer.text && answer.text.fontKey);
+      answer.textHasPhotoAtCompute = hasPhoto;
     }
-    const layout = countdownTextLayout(hasPhoto);
+  }
+
+  function textHitBox() {
     const text = R.formatCountdownText(R.daysUntil(answer.date || nextOccurrenceOf(6, 21)), answer.label);
-    const size = fitFontSize(ctx, text, CD_FONT, layout.maxWidth, 64, 22);
-    drawTextObj(ctx, text, { x: layout.x, y: layout.y, size, font: CD_FONT, outline: true });
+    cdPreviewCtx.font = "bold " + answer.text.size + "px " + answer.text.font;
+    const w = cdPreviewCtx.measureText(text).width;
+    const pad = 14;
+    return { x: answer.text.x - w / 2 - pad, y: answer.text.y - answer.text.size / 2 - pad, w: w + pad * 2, h: answer.text.size + pad * 2 };
+  }
+
+  function redraw() {
+    ensureTextState();
+    cdPreviewCtx.fillStyle = "#fff"; cdPreviewCtx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+    if (answer.photoCanvas) {
+      drawPhotoTransformed(cdPreviewCtx, answer.photoCanvas, CD_PHOTO_BOX, answer.photoTransform);
+    } else if (answer.iconName) {
+      cdPreviewCtx.strokeStyle = "#000"; cdPreviewCtx.lineWidth = 2; cdPreviewCtx.setLineDash([6, 4]);
+      cdPreviewCtx.strokeRect(CD_PHOTO_BOX.x, CD_PHOTO_BOX.y, CD_PHOTO_BOX.w, CD_PHOTO_BOX.h);
+      cdPreviewCtx.setLineDash([]);
+      cdPreviewCtx.fillStyle = "#000"; cdPreviewCtx.strokeStyle = "#000";
+      R.ICONS[answer.iconName](cdPreviewCtx, CD_PHOTO_BOX.x + CD_PHOTO_BOX.w / 2, CD_PHOTO_BOX.y + CD_PHOTO_BOX.h / 2, Math.min(CD_PHOTO_BOX.w, CD_PHOTO_BOX.h) * 0.7);
+    }
+    const text = R.formatCountdownText(R.daysUntil(answer.date || nextOccurrenceOf(6, 21)), answer.label);
+    drawTextObj(cdPreviewCtx, text, answer.text);
+
+    const photoSlider = document.getElementById("cdSizeSlider");
+    if (photoSlider && answer.photoTransform) photoSlider.value = Math.round((answer.photoTransform.scale || 1) * 100);
+    document.getElementById("cdTextSizeSlider").value = answer.text.size;
+    document.querySelectorAll("#cdFontRow [data-font-key]").forEach((b) => b.classList.toggle("active", b.dataset.fontKey === answer.text.fontKey));
   }
   redraw();
+
+  attachTextDrag(cdPreviewCanvas, answer.text, (x, y) => {
+    const box = textHitBox();
+    return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+  }, redraw);
+  document.getElementById("cdTextSizeSlider").addEventListener("input", (evt) => {
+    answer.text.size = parseInt(evt.target.value, 10);
+    redraw();
+  });
+  document.getElementById("cdTextResetBtn").addEventListener("click", () => {
+    answer.text = defaultCountdownTextState(cdPreviewCtx, answer, answer.text.fontKey);
+    redraw();
+  });
+  document.querySelectorAll("#cdFontRow [data-font-key]").forEach((btn) => btn.addEventListener("click", () => {
+    const opt = fontOptionFor(btn.dataset.fontKey);
+    answer.text.fontKey = opt.key; answer.text.font = opt.font; answer.text.outline = opt.outline;
+    redraw();
+  }));
+
+  if (answer.photoCanvas) {
+    attachPhotoDrag(cdPreviewCanvas, answer.photoTransform, redraw, CD_PHOTO_BOX);
+    document.getElementById("cdSizeSlider").addEventListener("input", (evt) => {
+      answer.photoTransform.scale = parseInt(evt.target.value, 10) / 100;
+      redraw();
+    });
+    document.getElementById("cdResetBtn").addEventListener("click", () => {
+      answer.photoTransform = defaultPhotoTransform();
+      document.getElementById("cdSizeSlider").value = 100;
+      redraw();
+    });
+  }
 
   document.getElementById("cdLabelInput").addEventListener("input", (evt) => { answer.label = evt.target.value; redraw(); });
   document.getElementById("cdDateInput").addEventListener("input", (evt) => { answer.date = evt.target.value; redraw(); });
@@ -796,6 +1032,7 @@ function renderCountdownStep(body, entry, isLast) {
           answer.photoKind = "photo";
           answer.photoCanvas = canvas;
           answer.photoStyle = style;
+          answer.photoTransform = defaultPhotoTransform();
           answer.iconName = null;
           document.getElementById("cdIconRow").style.display = "none";
           renderCountdownStep(body, entry, isLast); // re-render so the "Try a different style" link appears
@@ -972,7 +1209,8 @@ function escapeAttr(str) { return escapeHtmlLocal(str || ""); }
 
 // ---- Upload photo step ----
 function renderUploadPhotoStep(body, entry, isLast) {
-  const answer = state.setupAnswers.uploadPhoto || (state.setupAnswers.uploadPhoto = { style: null, canvas: null, sourceImg: null });
+  const answer = state.setupAnswers.uploadPhoto || (state.setupAnswers.uploadPhoto = { style: null, canvas: null, sourceImg: null, transform: defaultPhotoTransform() });
+  if (!answer.transform) answer.transform = defaultPhotoTransform();
 
   body.innerHTML = ''
     + '<h1 class="v2-title" style="font-size:22px;">Upload a photo</h1>'
@@ -981,7 +1219,11 @@ function renderUploadPhotoStep(body, entry, isLast) {
     + '<button type="button" class="big-btn secondary" id="upPickBtn" style="margin-bottom:8px;">' + (answer.canvas ? "Choose a different photo" : "Choose a photo") + "</button>"
     + (answer.canvas ? '<button type="button" class="ghost-btn" id="upChangeStyleBtn" style="display:block;margin:0 auto 16px;">Try a different style</button>' : "")
     + '<span class="preview-label">Preview</span>'
-    + '<div class="live-preview-frame"><canvas id="upPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + (answer.canvas ? '<p class="reposition-hint">Drag the photo to reposition it, or use the slider to resize.</p>' : "")
+    + '<div class="live-preview-frame' + (answer.canvas ? " draggable" : "") + '"><canvas id="upPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + (answer.canvas
+      ? '<div class="resize-row"><span class="resize-label">Size</span><input type="range" id="upSizeSlider" min="40" max="300" value="' + Math.round((answer.transform.scale || 1) * 100) + '"><button type="button" class="ghost-btn" id="upResetBtn">Reset</button></div>'
+      : "")
     + '<p class="setup-status" id="upStatus"></p>'
     + '<button type="button" class="big-btn" id="upNextBtn"' + (answer.canvas ? "" : " disabled") + '>' + (isLast ? "Send to my clock ✓" : "Next →") + "</button>";
 
@@ -989,14 +1231,30 @@ function renderUploadPhotoStep(body, entry, isLast) {
     const canvas = document.getElementById("upPreviewCanvas");
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
-    if (answer.canvas) drawContain(ctx, answer.canvas, { x: 20, y: 10, w: R.CANVAS_WIDTH - 40, h: R.CANVAS_HEIGHT - 20 });
+    if (answer.canvas) drawPhotoTransformed(ctx, answer.canvas, UP_PHOTO_BOX, answer.transform);
+    const slider = document.getElementById("upSizeSlider");
+    if (slider && answer.transform) slider.value = Math.round((answer.transform.scale || 1) * 100);
   }
   redraw();
+
+  if (answer.canvas) {
+    attachPhotoDrag(document.getElementById("upPreviewCanvas"), answer.transform, redraw);
+    document.getElementById("upSizeSlider").addEventListener("input", (evt) => {
+      answer.transform.scale = parseInt(evt.target.value, 10) / 100;
+      redraw();
+    });
+    document.getElementById("upResetBtn").addEventListener("click", () => {
+      answer.transform = defaultPhotoTransform();
+      document.getElementById("upSizeSlider").value = 100;
+      redraw();
+    });
+  }
 
   function choosePhoto(canvas, style) {
     answer.canvas = canvas;
     answer.style = style;
-    renderUploadPhotoStep(body, entry, isLast); // re-render so the Next button + "try a different style" link update
+    answer.transform = defaultPhotoTransform();
+    renderUploadPhotoStep(body, entry, isLast); // re-render so the Next button + resize controls appear
   }
 
   document.getElementById("upPickBtn").addEventListener("click", () => document.getElementById("upPhotoInput").click());
@@ -1142,9 +1400,8 @@ async function publishCountdown(slotNum, answer) {
   if (!answer || !answer.date) throw new Error("Missing countdown answer");
   const base = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
   const baseCtx = base.getContext("2d");
-  const hasPhoto = !!(answer.photoCanvas || answer.iconName);
   if (answer.photoCanvas) {
-    drawContain(baseCtx, answer.photoCanvas, CD_PHOTO_BOX);
+    drawPhotoTransformed(baseCtx, answer.photoCanvas, CD_PHOTO_BOX, answer.photoTransform);
   } else if (answer.iconName) {
     baseCtx.fillStyle = "#000"; baseCtx.strokeStyle = "#000";
     R.ICONS[answer.iconName](baseCtx, CD_PHOTO_BOX.x + CD_PHOTO_BOX.w / 2, CD_PHOTO_BOX.y + CD_PHOTO_BOX.h / 2, Math.min(CD_PHOTO_BOX.w, CD_PHOTO_BOX.h) * 0.7);
@@ -1152,11 +1409,18 @@ async function publishCountdown(slotNum, answer) {
   const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
   const fullCtx = full.getContext("2d");
   fullCtx.drawImage(base, 0, 0);
-  const layout = countdownTextLayout(hasPhoto);
+  // answer.text carries whatever the person dragged/resized/picked a
+  // font for in the live step; a caller that skips the wizard (e.g.
+  // Home's "Send now", which re-publishes from saved dynamicMeta alone)
+  // won't have one, so fall back to the same auto-placement the step
+  // starts from.
+  const textState = answer.text || defaultCountdownTextState(fullCtx, answer, null);
   const text = R.formatCountdownText(R.daysUntil(answer.date), answer.label);
-  const size = fitFontSize(fullCtx, text, CD_FONT, layout.maxWidth, 64, 22);
-  drawTextObj(fullCtx, text, { x: layout.x, y: layout.y, size, font: CD_FONT, outline: true });
-  const dynamicMeta = { type: "countdown", targetDate: answer.date, label: answer.label || "", x: layout.x, y: layout.y, size, fontKey: CD_FONT_KEY, outline: true, inverted: false };
+  drawTextObj(fullCtx, text, textState);
+  const dynamicMeta = {
+    type: "countdown", targetDate: answer.date, label: answer.label || "",
+    x: textState.x, y: textState.y, size: textState.size, fontKey: textState.fontKey, outline: textState.outline, inverted: false
+  };
   await finishPublish(slotNum, full, dynamicMeta, base);
 }
 
@@ -1218,7 +1482,7 @@ async function publishUploadPhoto(slotNum, answer) {
   if (!answer || !answer.canvas) throw new Error("Missing photo answer");
   const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
   const ctx = full.getContext("2d");
-  drawContain(ctx, answer.canvas, { x: 20, y: 10, w: R.CANVAS_WIDTH - 40, h: R.CANVAS_HEIGHT - 20 });
+  drawPhotoTransformed(ctx, answer.canvas, UP_PHOTO_BOX, answer.transform);
   await finishPublish(slotNum, full, null, null); // static-only -- no dynamic layer, no daily redraw needed
 }
 
@@ -1320,9 +1584,19 @@ function openSingleSlotEdit(slotNum, display) {
   state.setupIndex = 0;
   state.setupAnswers = {};
   if (display.id === "countdown") {
+    const fontOpt = fontOptionFor(display.meta.fontKey);
     state.setupAnswers.countdown = {
       presetKey: "other", label: display.meta.label || "", date: display.meta.targetDate || nextOccurrenceOf(6, 21),
-      photoKind: null, photoCanvas: null, iconName: null
+      photoKind: null, photoCanvas: null, iconName: null, photoTransform: defaultPhotoTransform(),
+      // Restores the exact position/size/font they last picked (saved in
+      // the slot's own dynamicMeta) -- re-entering this step shouldn't
+      // reset a customization they already made. The photo itself isn't
+      // recoverable (never stored separately from the composited image),
+      // so that part alone starts over.
+      text: (typeof display.meta.x === "number" && typeof display.meta.y === "number" && typeof display.meta.size === "number")
+        ? { x: display.meta.x, y: display.meta.y, size: display.meta.size, fontKey: fontOpt.key, font: fontOpt.font, outline: !!display.meta.outline }
+        : null,
+      textHasPhotoAtCompute: false
     };
   } else if (display.id === "team") {
     state.setupAnswers.team = {
