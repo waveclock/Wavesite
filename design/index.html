@@ -3057,6 +3057,20 @@
   }
   clipartSearchInput.addEventListener("input", updateClipartSearchEnabled);
 
+  // The search API always returns "prefix:name" (colon-joined) icon ids,
+  // but Iconify's single-SVG endpoint has been seen to accept that same
+  // id with either a colon or a slash before the name -- and in practice
+  // every icon in a search can fail at once if the wrong one is being
+  // requested. Rather than commit to one, try colon first and fall back
+  // to slash on error, so a format mismatch degrades to one extra request
+  // instead of a broken-image glyph on every result.
+  function iconifySvgCandidates(iconId, suffix) {
+    return [
+      "https://api.iconify.design/" + iconId + ".svg" + (suffix || ""),
+      "https://api.iconify.design/" + iconId.replace(":", "/") + ".svg" + (suffix || "")
+    ];
+  }
+
   async function searchClipart() {
     const query = clipartSearchInput.value.trim();
     if (!query) return;
@@ -3077,9 +3091,17 @@
         btn.className = "clipart-result-btn";
         btn.title = iconId;
         const img = document.createElement("img");
-        img.src = "https://api.iconify.design/" + iconId + ".svg";
         img.alt = iconId;
         img.loading = "lazy";
+        const candidates = iconifySvgCandidates(iconId);
+        let attempt = 0;
+        img.onerror = () => {
+          attempt++;
+          if (attempt < candidates.length) { img.src = candidates[attempt]; return; }
+          btn.remove();
+          if (!clipartResults.children.length) setClipartStatus('Couldn\'t load icons for "' + query + '" right now — try searching again.');
+        };
+        img.src = candidates[0];
         btn.appendChild(img);
         btn.addEventListener("click", () => stageClipart(iconId));
         clipartResults.appendChild(btn);
@@ -3098,6 +3120,8 @@
   function stageClipart(iconId) {
     if (stagedObject) return;
     const size = 240;
+    const candidates = iconifySvgCandidates(iconId, "?height=" + size);
+    let attempt = 0;
     const img = new Image();
     img.crossOrigin = "anonymous";
     img.onload = () => {
@@ -3112,8 +3136,12 @@
       ctx.drawImage(img, pad, pad, drawSize, drawSize);
       stageDither(canvas, size, size, "atkinson");
     };
-    img.onerror = () => setClipartStatus("Couldn't load that icon — try another.");
-    img.src = "https://api.iconify.design/" + iconId + ".svg?height=" + size;
+    img.onerror = () => {
+      attempt++;
+      if (attempt < candidates.length) { img.src = candidates[attempt]; return; }
+      setClipartStatus("Couldn't load that icon — try another.");
+    };
+    img.src = candidates[0];
   }
 
   clipartSearchBtn.addEventListener("click", searchClipart);
