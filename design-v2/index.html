@@ -89,7 +89,12 @@
     background: var(--navy); color: #fff; display: flex; align-items: center; justify-content: center;
     font-size: 13px; font-weight: 800; border: 2px solid var(--sand);
   }
-  .pick-preview { background: #fff; border: 1.5px solid #1a1a1a; height: 58px; border-radius: 2px; overflow: hidden; }
+  /* aspect-ratio keeps this matched to the real panel's 792x272 shape
+     (2.9117:1) regardless of the card's own width, instead of a fixed
+     height stretching the thumbnail to whatever ratio that leaves --
+     width:100%/height:100% inside only works when the box ITSELF is
+     already the right shape. */
+  .pick-preview { background: #fff; border: 1.5px solid #1a1a1a; aspect-ratio: 792 / 272; border-radius: 2px; overflow: hidden; }
   .pick-preview canvas { display: block; width: 100%; height: 100%; }
   .pick-card-title { font-size: 14.5px; font-weight: 800; line-height: 1.2; }
   .pick-card-desc { font-size: 11.5px; color: var(--ink-soft); line-height: 1.3; min-height: 28px; }
@@ -222,7 +227,7 @@
   /* ---------- Gallery ---------- */
   .gallery-chip-row { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; padding-bottom: 2px; }
   .gallery-card { background: #fff; border: 1.5px solid var(--driftwood); border-radius: 16px; padding: 12px; margin-bottom: 12px; }
-  .gallery-card-preview { background: #fff; border: 1.5px solid #1a1a1a; height: 84px; margin-bottom: 10px; }
+  .gallery-card-preview { background: #fff; border: 1.5px solid #1a1a1a; aspect-ratio: 792 / 272; margin-bottom: 10px; }
   .gallery-card-preview canvas { display: block; width: 100%; height: 100%; }
   .gallery-card-row { display: flex; align-items: center; gap: 10px; }
   .gallery-card-text { flex: 1; min-width: 0; }
