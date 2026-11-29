@@ -183,7 +183,7 @@ const REGISTRY = [
   {
     id: "tideTimeline", name: "Sun, Moon & Tide", category: "sky",
     description: "Today's sunrise, moon phase & tides on one timeline",
-    needsSetup: false, availableIf: () => true,
+    needsSetup: true, setupKind: "tideTimeline", availableIf: () => true,
     thumb: imageThumb("tideTimeline")
   },
   {
@@ -450,6 +450,10 @@ function onPickNext() {
   if (state.pickSelections.length < 3) return;
   logFunnelEvent("pick_step_completed", { picks: state.pickSelections.slice() });
   state.setupQueue = state.pickSelections.filter((id) => registryById(id) && registryById(id).needsSetup);
+  // "Draw your own" always goes last: it hands off to its own standalone
+  // page rather than finishing inside this wizard (see renderExternalStep),
+  // so everything else should be set up and sent first.
+  state.setupQueue.sort((a, b) => (a === "drawOwn" ? 1 : 0) - (b === "drawOwn" ? 1 : 0));
   state.setupIndex = 0;
   state.setupAnswers = {};
   if (state.setupQueue.length === 0) {
@@ -919,6 +923,7 @@ function renderSetup() {
   if (entry.setupKind === "countdown") renderCountdownStep(body, entry, isLast);
   else if (entry.setupKind === "team") renderTeamStep(body, entry, isLast);
   else if (entry.setupKind === "uploadPhoto") renderUploadPhotoStep(body, entry, isLast);
+  else if (entry.setupKind === "tideTimeline") renderTideTimelineStep(body, entry, isLast);
   else renderExternalStep(body, entry, isLast);
 }
 
@@ -1274,6 +1279,201 @@ function escapeHtmlLocal(str) {
 }
 function escapeAttr(str) { return escapeHtmlLocal(str || ""); }
 
+// ---- Sun, Moon & Tide step ----
+// Same NOAA station list + Nominatim town search the original editor's
+// "timelinePanel" uses (see design/index.html's fetchAllTideStations /
+// haversineMilesClient), just without that panel's Leaflet map -- a plain
+// search + nearest-station list is enough for this quick wizard step.
+let TIDE_STATION_CACHE = null;
+async function fetchAllTideStationsClient() {
+  if (TIDE_STATION_CACHE) return TIDE_STATION_CACHE;
+  const resp = await fetch("https://api.tidesandcurrents.noaa.gov/mdapi/prod/webapi/stations.json?type=tidepredictions");
+  if (!resp.ok) throw new Error("NOAA station list request failed: " + resp.status);
+  const data = await resp.json();
+  TIDE_STATION_CACHE = data.stations || [];
+  return TIDE_STATION_CACHE;
+}
+function haversineMilesLocal(lat1, lon1, lat2, lon2) {
+  const radius = 3958.8;
+  const toRad = (d) => (d * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+  return radius * 2 * Math.asin(Math.sqrt(a));
+}
+
+function renderTideTimelineStep(body, entry, isLast) {
+  const answer = state.setupAnswers.tideTimeline || (state.setupAnswers.tideTimeline = {
+    useDeviceLocation: true, customLocation: null, townPick: null, stations: [], selectedStation: null
+  });
+
+  const deviceLocLabel = state.location && state.location.name ? state.location.name : (state.location ? "Your clock's saved location" : "Not set yet (see Manage)");
+
+  body.innerHTML = ''
+    + '<h1 class="v2-title" style="font-size:22px;">Sun, Moon &amp; Tide</h1>'
+    + '<p class="v2-subtitle">Today’s sunrise, moon phase &amp; tides on one timeline.</p>'
+    + '<div class="field-block">'
+    + '<label class="loc-choice-row' + (answer.useDeviceLocation ? " active" : "") + '" data-loc="device">'
+    + '<input type="radio" name="ttLoc" value="device"' + (answer.useDeviceLocation ? " checked" : "") + '>'
+    + '<span class="loc-choice-text">Use my clock’s location<span class="sub">' + escapeHtmlLocal(deviceLocLabel) + '</span></span>'
+    + '</label>'
+    + '<label class="loc-choice-row' + (!answer.useDeviceLocation ? " active" : "") + '" data-loc="custom">'
+    + '<input type="radio" name="ttLoc" value="custom"' + (!answer.useDeviceLocation ? " checked" : "") + '>'
+    + '<span class="loc-choice-text">Pick a different location<span class="sub">A favorite town, beach, or inlet</span></span>'
+    + '</label>'
+    + '</div>'
+    + '<div id="ttCustomPicker" style="display:' + (answer.useDeviceLocation ? "none" : "block") + ';">'
+    + '<div class="field-block"><input type="text" id="ttTownSearch" class="field-input" placeholder="Town, city, or zip code…" autocomplete="off" value="' + escapeAttr(answer.townPick ? answer.townPick.displayName : "") + '"></div>'
+    + '<div class="loc-search-results" id="ttSearchResults"></div>'
+    + '<div id="ttStationList"></div>'
+    + '</div>'
+    + '<span class="preview-label">Preview</span>'
+    + '<div class="live-preview-frame"><canvas id="ttPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + '<p class="setup-status" id="ttStatus"></p>'
+    + '<button type="button" class="big-btn" id="ttNextBtn" disabled>' + (isLast ? "Send to my clock ✓" : "Next →") + "</button>";
+
+  function ttEffectiveLocation() {
+    return answer.useDeviceLocation ? state.location : answer.customLocation;
+  }
+
+  let ttReqSeq = 0;
+  async function ttRedraw() {
+    const canvas = document.getElementById("ttPreviewCanvas");
+    const statusEl = document.getElementById("ttStatus");
+    const nextBtn = document.getElementById("ttNextBtn");
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+    const loc = ttEffectiveLocation();
+    if (!loc || typeof loc.lat !== "number" || !loc.stationId) {
+      statusEl.textContent = answer.useDeviceLocation
+        ? "Your clock doesn't have a saved location yet (see Manage) — try picking a different location instead."
+        : "Search for a town above, then pick the closest tide station.";
+      nextBtn.disabled = true;
+      return;
+    }
+    statusEl.textContent = "Loading sunrise, moon phase & tides for " + (loc.name || "this location") + "…";
+    nextBtn.disabled = true;
+    const seq = ++ttReqSeq;
+    try {
+      const data = await R.fetchTideTimelineDataClient(loc.lat, loc.lon, loc.stationId);
+      if (seq !== ttReqSeq) return;
+      R.drawTideTimelineCardClient(ctx, data);
+      statusEl.textContent = "This is the real card — it updates itself daily.";
+      nextBtn.disabled = false;
+    } catch (err) {
+      if (seq !== ttReqSeq) return;
+      console.error("Couldn't load Sun/Moon/Tide preview:", err);
+      statusEl.textContent = "Couldn't load tide data for this location right now — you can still send it; it'll catch up on its own daily schedule.";
+      nextBtn.disabled = false;
+    }
+  }
+  ttRedraw();
+
+  body.querySelectorAll("[data-loc]").forEach((row) => {
+    row.addEventListener("click", () => {
+      const useDevice = row.dataset.loc === "device";
+      if (useDevice === answer.useDeviceLocation) return;
+      answer.useDeviceLocation = useDevice;
+      renderTideTimelineStep(body, entry, isLast);
+    });
+  });
+
+  if (!answer.useDeviceLocation) {
+    const searchInput = document.getElementById("ttTownSearch");
+    const resultsEl = document.getElementById("ttSearchResults");
+    const stationListEl = document.getElementById("ttStationList");
+    let searchAbort = null;
+    let searchTimer = null;
+
+    function renderStationList() {
+      if (!answer.stations.length) { stationListEl.innerHTML = ""; return; }
+      stationListEl.innerHTML = answer.stations.map((s) =>
+        '<label class="loc-station-row' + (answer.selectedStation && answer.selectedStation.id === s.id ? " selected" : "") + '" data-station-id="' + escapeAttr(String(s.id)) + '">'
+        + '<input type="radio" name="ttStation"' + (answer.selectedStation && answer.selectedStation.id === s.id ? " checked" : "") + '>'
+        + '<span><span class="loc-station-name">' + escapeHtmlLocal(s.name) + '</span><span class="loc-station-meta">Station ' + escapeHtmlLocal(String(s.id)) + " · " + s.distance.toFixed(1) + " mi away</span></span>"
+        + "</label>"
+      ).join("");
+      stationListEl.querySelectorAll("[data-station-id]").forEach((row) => {
+        row.addEventListener("click", () => {
+          const s = answer.stations.find((st) => String(st.id) === row.dataset.stationId);
+          if (!s) return;
+          answer.selectedStation = s;
+          answer.customLocation = { lat: s.lat, lon: s.lon, stationId: s.id, name: (answer.townPick && answer.townPick.name) || s.name };
+          renderStationList();
+          ttRedraw();
+        });
+      });
+    }
+    renderStationList();
+
+    async function loadStationsFor(town) {
+      document.getElementById("ttStatus").textContent = "Finding nearby tide stations…";
+      try {
+        const all = await fetchAllTideStationsClient();
+        answer.stations = all
+          .map((s) => ({ id: s.id, name: s.name, lat: s.lat, lon: s.lng !== undefined ? s.lng : s.lon }))
+          .map((s) => Object.assign(s, { distance: haversineMilesLocal(town.lat, town.lon, s.lat, s.lon) }))
+          .filter((s) => s.distance <= 100)
+          .sort((a, b) => a.distance - b.distance)
+          .slice(0, 8);
+        answer.selectedStation = null;
+        answer.customLocation = null;
+        renderStationList();
+        document.getElementById("ttStatus").textContent = answer.stations.length ? "Pick the closest tide station." : "No tide stations found within 100 miles of that spot.";
+        ttRedraw();
+      } catch (err) {
+        console.error("Couldn't load nearby tide stations:", err);
+        document.getElementById("ttStatus").textContent = "Couldn't load nearby tide stations right now.";
+      }
+    }
+
+    searchInput.addEventListener("input", () => {
+      const q = searchInput.value.trim();
+      clearTimeout(searchTimer);
+      if (q.length < 3) { resultsEl.innerHTML = ""; return; }
+      searchTimer = setTimeout(() => runSearch(q), 350);
+    });
+
+    async function runSearch(q) {
+      if (searchAbort) searchAbort.abort();
+      searchAbort = new AbortController();
+      resultsEl.innerHTML = '<div class="loc-search-result-row">Searching…</div>';
+      try {
+        const resp = await fetch(
+          "https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=us&addressdetails=1&limit=6&q=" + encodeURIComponent(q),
+          { signal: searchAbort.signal }
+        );
+        const results = await resp.json();
+        resultsEl.innerHTML = "";
+        if (!results.length) { resultsEl.innerHTML = '<div class="loc-search-result-row">No matches</div>'; return; }
+        results.forEach((r) => {
+          const row = document.createElement("div");
+          row.className = "loc-search-result-row";
+          row.textContent = r.display_name;
+          row.addEventListener("click", () => {
+            resultsEl.innerHTML = "";
+            const name = (r.address && (r.address.city || r.address.town || r.address.village)) || r.name || r.display_name;
+            answer.townPick = { name, displayName: r.display_name, lat: parseFloat(r.lat), lon: parseFloat(r.lon) };
+            searchInput.value = r.display_name;
+            loadStationsFor(answer.townPick);
+          });
+          resultsEl.appendChild(row);
+        });
+      } catch (err) {
+        if (err.name === "AbortError") return;
+        console.error("Town search failed:", err);
+        resultsEl.innerHTML = '<div class="loc-search-result-row">Search failed — try again</div>';
+      }
+    }
+  }
+
+  document.getElementById("ttNextBtn").addEventListener("click", () => {
+    if (document.getElementById("ttNextBtn").disabled) return;
+    goToNextSetupStep();
+  });
+}
+
 // ---- Upload photo step ----
 function renderUploadPhotoStep(body, entry, isLast) {
   const answer = state.setupAnswers.uploadPhoto || (state.setupAnswers.uploadPhoto = { style: null, canvas: null, sourceImg: null, transform: defaultPhotoTransform() });
@@ -1351,18 +1551,32 @@ function renderUploadPhotoStep(body, entry, isLast) {
   });
 }
 
-// ---- External (Draw your own) interstitial ----
+// ---- Draw your own ----
+// Not an in-wizard form like Countdown/Team/Upload Photo -- it hands off
+// to draw.html, a standalone page (the same canvas editor as before,
+// native to design-v2 rather than a tab out to a different-feeling
+// site). Always the last queued step (see onPickNext's reordering), so
+// by the time someone reaches it every OTHER picked slot is set up;
+// this step's own job is just to send those now and then move on, same
+// as any other final step would.
 function renderExternalStep(body, entry, isLast) {
   const slotNum = currentSlotNumberForSetupId(entry.id);
-  const editorUrl = "../design/?id=" + encodeURIComponent(deviceId) + "&screen=" + slotNum;
+  const editorUrl = "./draw.html?id=" + encodeURIComponent(deviceId) + "&screen=" + slotNum;
   body.innerHTML = ''
     + '<h1 class="v2-title" style="font-size:22px;">Draw your own — slot ' + slotNum + "</h1>"
-    + '<p class="v2-subtitle">This opens the full drawing tool (pen, text, stickers, photo) in a new tab — the same editor as before, just for this slot. Publish there, then come back here and continue.</p>'
-    + '<a href="' + editorUrl + '" target="_blank" rel="noopener" class="big-btn secondary" style="margin-bottom:12px;">Open the editor →</a>'
-    + '<button type="button" class="big-btn" id="extContinueBtn">' + (isLast ? "Done" : "Continue →") + "</button>";
-  document.getElementById("extContinueBtn").addEventListener("click", () => {
-    state.setupAnswers[entry.id] = { handledExternally: true };
-    goToNextSetupStep();
+    + '<p class="v2-subtitle">Pen, text, stickers, photo &mdash; the full drawing tool, just for this slot.</p>'
+    + '<button type="button" class="big-btn" id="extContinueBtn">Continue to drawing tool →</button>';
+  document.getElementById("extContinueBtn").addEventListener("click", async () => {
+    const btn = document.getElementById("extContinueBtn");
+    btn.disabled = true;
+    btn.textContent = state.setupSingleSlot ? "One moment…" : "Sending your other screens…";
+    if (!state.setupSingleSlot) {
+      logFunnelEvent("setup_completed", { types: state.setupQueue.slice() });
+      await publishAllQueuedPicks();
+      logFunnelEvent("sent_to_clock");
+      await markHasCustomScreen();
+    }
+    window.location.href = editorUrl;
   });
 }
 
@@ -1370,6 +1584,23 @@ function currentSlotNumberForSetupId(id) {
   if (state.setupSingleSlot) return state.setupSingleSlot;
   const idx = state.pickSelections.indexOf(id);
   return idx === -1 ? 1 : idx + 1;
+}
+
+// Publishes every picked, non-"draw your own" slot from state.pickSelections
+// -- shared by finishSetupAndSend (the normal end of the wizard) and the
+// "Draw your own" step's own handoff (which publishes everything ELSE
+// before handing off to draw.html, since that page -- not this wizard --
+// is what finishes that one slot).
+async function publishAllQueuedPicks() {
+  for (let i = 0; i < state.pickSelections.length; i++) {
+    const id = state.pickSelections[i];
+    const entry = registryById(id);
+    const slotNum = i + 1;
+    if (entry.setupKind === "external") continue; // draw.html handles this slot itself
+    const answer = entry.needsSetup ? (state.setupAnswers[entry.setupKind] || state.setupAnswers[id]) : null;
+    try { await publishRegistryChoice(entry, slotNum, answer); }
+    catch (err) { console.error("Couldn't publish slot " + slotNum + ":", err); }
+  }
 }
 
 async function finishSetupAndSend() {
@@ -1384,15 +1615,7 @@ async function finishSetupAndSend() {
       catch (err) { console.error("Couldn't publish slot " + state.setupSingleSlot + ":", err); }
     }
   } else {
-    for (let i = 0; i < state.pickSelections.length; i++) {
-      const id = state.pickSelections[i];
-      const entry = registryById(id);
-      const slotNum = i + 1;
-      if (entry.setupKind === "external") continue; // handled by the editor tab itself
-      const answer = entry.needsSetup ? (state.setupAnswers[entry.setupKind] || state.setupAnswers[id]) : null;
-      try { await publishRegistryChoice(entry, slotNum, answer); }
-      catch (err) { console.error("Couldn't publish slot " + slotNum + ":", err); }
-    }
+    await publishAllQueuedPicks();
   }
 
   logFunnelEvent("sent_to_clock");
@@ -1409,7 +1632,7 @@ async function publishRegistryChoice(entry, slotNum, answer) {
   if (entry.id === "countdown") return publishCountdown(slotNum, answer);
   if (entry.id === "team") return publishTeam(slotNum, answer);
   if (entry.id === "ocnjEvents") return publishOcnjEvents(slotNum);
-  if (entry.id === "tideTimeline") return publishTideTimeline(slotNum);
+  if (entry.id === "tideTimeline") return publishTideTimeline(slotNum, answer);
   if (entry.id === "uploadPhoto") return publishUploadPhoto(slotNum, answer);
   // drawOwn: nothing to publish here -- the editor tab (or the person's
   // own next visit there) handles that slot's publish independently.
@@ -1531,18 +1754,21 @@ async function publishOcnjEvents(slotNum) {
   await finishPublish(slotNum, full, dynamicMeta, blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT));
 }
 
-async function publishTideTimeline(slotNum) {
+async function publishTideTimeline(slotNum, answer) {
   const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
   const ctx = full.getContext("2d");
-  const hasLoc = state.location && typeof state.location.lat === "number" && state.location.stationId;
+  const useCustom = !!(answer && answer.useDeviceLocation === false && answer.customLocation);
+  const loc = useCustom ? answer.customLocation : state.location;
+  const hasLoc = loc && typeof loc.lat === "number" && loc.stationId;
   const dynamicMeta = {
     type: "tideTimeline",
-    lat: hasLoc ? state.location.lat : null, lon: hasLoc ? state.location.lon : null, stationId: hasLoc ? state.location.stationId : null,
-    townName: (state.location && state.location.name) || "", x: R.CANVAS_WIDTH / 2, y: R.CANVAS_HEIGHT / 2, size: 64, fontKey: "serif", outline: false, inverted: false
+    lat: hasLoc ? loc.lat : null, lon: hasLoc ? loc.lon : null, stationId: hasLoc ? loc.stationId : null,
+    townName: (loc && loc.name) || "", customLocation: useCustom,
+    x: R.CANVAS_WIDTH / 2, y: R.CANVAS_HEIGHT / 2, size: 64, fontKey: "serif", outline: false, inverted: false
   };
   if (hasLoc) {
     try {
-      const data = await R.fetchTideTimelineDataClient(state.location.lat, state.location.lon, state.location.stationId);
+      const data = await R.fetchTideTimelineDataClient(loc.lat, loc.lon, loc.stationId);
       R.drawTideTimelineCardClient(ctx, data);
     } catch (err) {
       console.error("Couldn't load Sun/Moon/Tide for the initial card:", err);
@@ -1585,9 +1811,9 @@ function renderHome() {
     + '<h1 class="v2-title">My WaveClock</h1>'
     + '<p class="v2-subtitle">Everything here updates itself once it’s set up.</p>'
     + cardsHtml
-    + '<a href="../design/?id=' + encodeURIComponent(deviceId) + '&screen=1" target="_blank" rel="noopener" class="draw-own-card">'
+    + '<a href="./draw.html?id=' + encodeURIComponent(deviceId) + '&screen=1" class="draw-own-card">'
     + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg>'
-    + '<div><div class="draw-own-title">Or draw your own screen</div><div class="draw-own-desc">Opens the full pen/text/sticker/photo editor in a new tab.</div></div>'
+    + '<div><div class="draw-own-title">Or draw your own screen</div><div class="draw-own-desc">The full pen/text/sticker/photo editor, for slot 1.</div></div>'
     + "</a>"
     + '<div class="sticky-bar"><span class="sticky-bar-note">✓ Saved automatically · On your clock within ~5 min</span>'
     + '<div class="sticky-bar-row"><button type="button" class="big-btn secondary" id="sendNowBtn">Send now</button></div></div>';
@@ -1628,7 +1854,7 @@ function renderSlotCardHtml(slotNum) {
   let editActionHtml = "";
   if (display.kind === "registry" && display.id === "countdown") editActionHtml = '<button type="button" class="slot-action-btn filled" id="slotEditBtn' + slotNum + '">Edit date &amp; photo</button>';
   else if (display.kind === "registry" && display.id === "team") editActionHtml = '<button type="button" class="slot-action-btn filled" id="slotEditBtn' + slotNum + '">Team: ' + escapeHtmlLocal(display.meta.teamName || "change") + " ▾</button>";
-  else if (display.kind === "custom") editActionHtml = '<a href="../design/?id=' + encodeURIComponent(deviceId) + "&screen=" + slotNum + '" target="_blank" rel="noopener" class="slot-action-btn filled">Edit drawing</a>';
+  else if (display.kind === "custom") editActionHtml = '<a href="./draw.html?id=' + encodeURIComponent(deviceId) + "&screen=" + slotNum + '" class="slot-action-btn filled">Edit drawing</a>';
 
   return ''
     + '<div class="slot-card">'
@@ -1650,6 +1876,23 @@ async function onSlotToggle(slotNum, checked) {
     const toggle = document.getElementById("slotToggle" + slotNum);
     if (toggle) toggle.checked = !checked;
   }
+}
+
+// Reconstructs a tideTimeline setup answer from a slot's saved dynamicMeta
+// -- shared by openSingleSlotEdit (re-entering the wizard) and onSendNow
+// (re-publishing without the wizard), so neither one silently resets a
+// previously-picked custom location back to the device's own.
+function tideTimelineAnswerFromMeta(meta) {
+  const isCustom = !!meta.customLocation;
+  const hasLoc = isCustom && typeof meta.lat === "number" && meta.stationId;
+  const loc = hasLoc ? { lat: meta.lat, lon: meta.lon, stationId: meta.stationId, name: meta.townName || "" } : null;
+  return {
+    useDeviceLocation: !isCustom,
+    customLocation: loc,
+    townPick: loc ? { name: loc.name, displayName: loc.name } : null,
+    stations: loc ? [{ id: loc.stationId, name: loc.name || ("Station " + loc.stationId), lat: loc.lat, lon: loc.lon, distance: 0 }] : [],
+    selectedStation: loc ? { id: loc.stationId, name: loc.name || ("Station " + loc.stationId), lat: loc.lat, lon: loc.lon, distance: 0 } : null
+  };
 }
 
 function openSingleSlotEdit(slotNum, display) {
@@ -1678,6 +1921,8 @@ function openSingleSlotEdit(slotNum, display) {
       league: display.meta.sport + "/" + display.meta.league, teamId: display.meta.teamId, teamName: display.meta.teamName,
       card: null, offSeasonCard: null, previewContent: null, loading: false
     };
+  } else if (display.id === "tideTimeline") {
+    state.setupAnswers.tideTimeline = tideTimelineAnswerFromMeta(display.meta);
   }
   setView("setup");
 }
@@ -1703,6 +1948,7 @@ async function onSendNow() {
         await publishCountdown(slotNum, { label: display.meta.label, date: display.meta.targetDate, photoCanvas: null, iconName: null, text });
       }
       else if (entry.id === "team") await publishTeam(slotNum, { sport: display.meta.sport, league: display.meta.league, teamId: display.meta.teamId, teamName: display.meta.teamName, card: null, offSeasonCard: null });
+      else if (entry.id === "tideTimeline") await publishTideTimeline(slotNum, tideTimelineAnswerFromMeta(display.meta));
       else await publishRegistryChoice(entry, slotNum, null);
     } catch (err) {
       console.error("Send now failed for slot " + slotNum + ":", err);
@@ -1749,9 +1995,9 @@ function renderGallery() {
   const cardsHtml = pickable.map((entry) => {
     if (entry.id === "drawOwn") {
       const targetSlot = slotNum || 1;
-      return '<a href="../design/?id=' + encodeURIComponent(deviceId) + "&screen=" + targetSlot + '" target="_blank" rel="noopener" class="draw-own-card">'
+      return '<a href="./draw.html?id=' + encodeURIComponent(deviceId) + "&screen=" + targetSlot + '" class="draw-own-card">'
         + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg>'
-        + '<div><div class="draw-own-title">Draw your own</div><div class="draw-own-desc">Opens the full pen/text/sticker/photo editor in a new tab.</div></div></a>';
+        + '<div><div class="draw-own-title">Draw your own</div><div class="draw-own-desc">The full pen/text/sticker/photo editor, for slot ' + targetSlot + '.</div></div></a>';
     }
     return '<div class="gallery-card"><div class="gallery-card-preview"><canvas data-thumb="' + entry.id + '" width="300" height="103"></canvas></div>'
       + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">' + entry.name + '</div><div class="gallery-card-desc">' + entry.description + "</div></div>"

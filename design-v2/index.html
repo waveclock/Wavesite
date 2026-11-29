@@ -179,6 +179,29 @@
   }
   .style-btn.active { background: var(--navy); border-color: var(--navy); color: #fff; }
 
+  .loc-choice-row {
+    display: flex; align-items: flex-start; gap: 10px; border: 1.5px solid var(--driftwood); border-radius: 12px;
+    padding: 12px; margin-bottom: 8px; cursor: pointer; background: #fff;
+  }
+  .loc-choice-row.active { border-color: var(--navy); border-width: 2px; background: var(--foam); }
+  .loc-choice-row input { margin-top: 3px; flex-shrink: 0; }
+  .loc-choice-text { font-size: 14px; font-weight: 800; }
+  .loc-choice-text .sub { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); margin-top: 2px; }
+  .loc-search-results { margin-bottom: 8px; }
+  .loc-search-result-row {
+    padding: 10px 12px; border: 1.5px solid var(--driftwood); border-radius: 10px; background: #fff;
+    font-size: 13.5px; font-weight: 600; cursor: pointer; margin-bottom: 6px;
+  }
+  .loc-search-result-row:hover { border-color: var(--navy); }
+  .loc-station-row {
+    display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1.5px solid var(--driftwood);
+    border-radius: 10px; background: #fff; cursor: pointer; margin-bottom: 6px;
+  }
+  .loc-station-row.selected { border-color: var(--navy); border-width: 2px; background: var(--foam); }
+  .loc-station-row input { flex-shrink: 0; }
+  .loc-station-name { font-size: 13.5px; font-weight: 800; display: block; }
+  .loc-station-meta { font-size: 12px; color: var(--ink-soft); font-weight: 600; }
+
   .preview-label { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 900; color: var(--ink-soft); display: block; margin-bottom: 6px; }
   .live-preview-frame { background: #fff; border: 1.5px solid #1a1a1a; margin-bottom: 18px; }
   .live-preview-frame canvas { display: block; width: 100%; height: auto; }
