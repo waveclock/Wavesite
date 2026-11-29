@@ -2034,19 +2034,14 @@ function openGallery(slotNum, filter) {
 
 const GALLERY_FILTERS = [
   { key: "recommended", label: "Recommended" },
-  { key: "sports", label: "Sports" },
-  { key: "local", label: "Local" },
-  { key: "sky", label: "Sky & Tide" },
-  { key: "draw", label: "Draw your own" }
+  { key: "other", label: "Other" }
 ];
 
+// Just two, non-overlapping groups -- every entry's own `category` is
+// either "recommended" or something else, so this covers the whole
+// registry between the two chips with nothing appearing in both.
 function galleryMatchesFilter(entry, filter) {
-  if (filter === "recommended") return entry.id !== "drawOwn";
-  if (filter === "sports") return entry.id === "team";
-  if (filter === "local") return entry.id === "ocnjEvents";
-  if (filter === "sky") return entry.id === "tideTimeline";
-  if (filter === "draw") return entry.id === "drawOwn";
-  return true;
+  return filter === "recommended" ? entry.category === "recommended" : entry.category !== "recommended";
 }
 
 function renderGallery() {
@@ -2059,18 +2054,12 @@ function renderGallery() {
   ).join("");
 
   const cardsHtml = pickable.map((entry) => {
-    if (entry.id === "drawOwn") {
-      const targetSlot = slotNum || 1;
-      return '<a href="./draw.html?id=' + encodeURIComponent(deviceId) + "&screen=" + targetSlot + '" class="draw-own-card">'
-        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg>'
-        + '<div><div class="draw-own-title">Draw your own</div><div class="draw-own-desc">The full pen/text/sticker/photo editor, for slot ' + targetSlot + '.</div></div></a>';
-    }
     return '<div class="gallery-card"><div class="gallery-card-preview"><canvas data-thumb="' + entry.id + '" width="300" height="103"></canvas></div>'
       + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">' + entry.name + '</div><div class="gallery-card-desc">' + entry.description + "</div></div>"
       + '<button type="button" class="gallery-use-btn" data-use="' + entry.id + '">Use this</button></div></div>';
   }).join("");
 
-  const localExtraHtml = state.galleryFilter === "local"
+  const localExtraHtml = state.galleryFilter === "other"
     ? '<a href="../design/local-info-gallery.html?id=' + encodeURIComponent(deviceId) + (slotNum ? "&screen=" + slotNum : "") + '" class="see-all-link">See more local screens (beach flags, live music, hurricane tracker, street water, beach day) &rarr;</a>'
     : "";
 
