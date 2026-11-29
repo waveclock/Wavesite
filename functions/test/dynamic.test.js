@@ -496,6 +496,48 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
     assert.strictEqual(result.binBuffer.length, 26928);
   });
 
+  console.log("renderDynamicDesign (type: countdown, meta.wrap -- design-v2's \"Multiple lines\" option)");
+  await test("a long label still renders cleanly when wrap is on, same dimensions/byte length", async () => {
+    const base = whiteCanvas(CANVAS_WIDTH, CANVAS_HEIGHT).toBuffer("image/png");
+    const now = new Date(Date.UTC(2026, 5, 1));
+    const meta = {
+      type: "countdown", targetDate: "2026-06-15", label: "Our Big Once In A Lifetime Caribbean Vacation",
+      x: 396, y: 136, size: 48, fontKey: "block", outline: true, inverted: false,
+      wrap: true, wrapMaxWidth: 500
+    };
+    const result = await renderDynamicDesign(base, meta, now);
+    assert.ok(result);
+    assert.strictEqual(result.binBuffer.length, 26928);
+    assert.ok(result.binBuffer.some((b) => b !== 0), "expected some black pixels from the wrapped text");
+    const decoded = await loadImage(result.pngBuffer);
+    assert.strictEqual(decoded.width, CANVAS_WIDTH);
+    assert.strictEqual(decoded.height, CANVAS_HEIGHT);
+  });
+  await test("wrapped and unwrapped renders of the same long label produce different pixels", async () => {
+    const base = whiteCanvas(CANVAS_WIDTH, CANVAS_HEIGHT).toBuffer("image/png");
+    const now = new Date(Date.UTC(2026, 5, 1));
+    const sharedMeta = { type: "countdown", targetDate: "2026-06-15", label: "Our Big Once In A Lifetime Caribbean Vacation", x: 396, y: 136, size: 48, fontKey: "block", outline: true, inverted: false };
+    const wrapped = await renderDynamicDesign(base, Object.assign({}, sharedMeta, { wrap: true, wrapMaxWidth: 500 }), now);
+    const unwrapped = await renderDynamicDesign(base, sharedMeta, now);
+    assert.notDeepStrictEqual(wrapped.binBuffer, unwrapped.binBuffer, "wrap:true should lay the text out differently than the single-line default");
+  });
+  await test("wrap with no wrapMaxWidth falls back to a sane default instead of throwing", async () => {
+    const base = whiteCanvas(CANVAS_WIDTH, CANVAS_HEIGHT).toBuffer("image/png");
+    const now = new Date(Date.UTC(2026, 5, 1));
+    const meta = { type: "countdown", targetDate: "2026-06-15", label: "A Reasonably Long Label Here", x: 396, y: 136, size: 40, fontKey: "serif", outline: false, inverted: false, wrap: true };
+    const result = await renderDynamicDesign(base, meta, now);
+    assert.ok(result);
+    assert.ok(result.binBuffer.some((b) => b !== 0));
+  });
+  await test("a short label with wrap on still renders fine (fits on one line anyway)", async () => {
+    const base = whiteCanvas(CANVAS_WIDTH, CANVAS_HEIGHT).toBuffer("image/png");
+    const now = new Date(Date.UTC(2026, 5, 1));
+    const meta = { type: "countdown", targetDate: "2026-06-15", label: "Trip", x: 396, y: 136, size: 48, fontKey: "block", outline: true, inverted: false, wrap: true, wrapMaxWidth: 500 };
+    const result = await renderDynamicDesign(base, meta, now);
+    assert.strictEqual(result.content, "14 DAYS TO TRIP");
+    assert.ok(result.binBuffer.some((b) => b !== 0));
+  });
+
   console.log("renderDynamicDesign (type: team)");
   await test("renders the next game using an injected fetch (never touches the real network)", async () => {
     const base = whiteCanvas(CANVAS_WIDTH, CANVAS_HEIGHT).toBuffer("image/png");

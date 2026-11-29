@@ -816,18 +816,48 @@ function invertedCopy(canvas) {
   return out;
 }
 
+// `meta.wrap`/`meta.wrapMaxWidth` are only ever set by design-v2's
+// Countdown step (its "Multiple lines" toggle) -- a design made in the
+// original editor, or any other dynamic-layer type that reuses this
+// same drawer (e.g. the News fallback text), never sets them, so this
+// stays byte-for-byte the original single-line behavior for those.
 function drawDynamicText(ctx, content, meta) {
   const family = FONT_FAMILY[meta.fontKey] || FONT_FAMILY.serif;
   ctx.font = "bold " + meta.size + "px \"" + family + "\"";
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  if (meta.outline) {
-    ctx.strokeStyle = "#000";
-    ctx.lineWidth = Math.max(1, meta.size * 0.07);
-    ctx.strokeText(content, meta.x, meta.y);
-  } else {
-    ctx.fillStyle = "#000";
-    ctx.fillText(content, meta.x, meta.y);
+
+  if (!meta.wrap) {
+    if (meta.outline) {
+      ctx.strokeStyle = "#000";
+      ctx.lineWidth = Math.max(1, meta.size * 0.07);
+      ctx.strokeText(content, meta.x, meta.y);
+    } else {
+      ctx.fillStyle = "#000";
+      ctx.fillText(content, meta.x, meta.y);
+    }
+    return;
+  }
+
+  const maxWidth = meta.wrapMaxWidth || (CANVAS_WIDTH - 80);
+  // Reuses the same word-wrap the News card's headlines already use
+  // (see wrapToLines's own comment) -- capped at 3 lines, which a
+  // countdown's font sizes comfortably fit on this panel; anything
+  // left over folds into that last line with an ellipsis, the same
+  // graceful degradation wrapToLines already gives News.
+  const lines = wrapToLines(ctx, content, maxWidth, 3);
+  const lineHeight = meta.size * 1.15;
+  let y = meta.y - (lineHeight * (lines.length - 1)) / 2;
+  for (const line of lines) {
+    if (meta.outline) {
+      ctx.strokeStyle = "#000";
+      ctx.lineWidth = Math.max(1, meta.size * 0.07);
+      ctx.strokeText(line, meta.x, y);
+    } else {
+      ctx.fillStyle = "#000";
+      ctx.fillText(line, meta.x, y);
+    }
+    y += lineHeight;
   }
 }
 
