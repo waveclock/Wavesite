@@ -165,16 +165,7 @@ const REGISTRY = [
     id: "countdown", name: "Big day countdown", category: "recommended",
     description: "Summer, a trip, a birthday — with your own photo",
     needsSetup: true, setupKind: "countdown", availableIf: () => true,
-    thumb: (ctx, w, h) => {
-      ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]);
-      ctx.strokeRect(w * 0.06, h * 0.14, w * 0.26, h * 0.72);
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#000"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "900 " + Math.round(h * 0.42) + "px 'Bungee', sans-serif";
-      ctx.fillText(String(204), w * 0.64, h * 0.42);
-      ctx.font = "800 " + Math.round(h * 0.13) + "px 'Work Sans', sans-serif";
-      ctx.fillText("DAYS TO SUMMER", w * 0.64, h * 0.78);
-    }
+    thumb: imageThumb("countdown")
   },
   {
     id: "team", name: "Your team's next game", category: "sports",
@@ -307,7 +298,8 @@ async function boot() {
     preloadPreviewImage("beachBuddy", "./previews/beach-buddy.png"),
     preloadPreviewImage("team", "./previews/team.png"),
     preloadPreviewImage("tideTimeline", "./previews/tide-timeline.png"),
-    preloadPreviewImage("uploadPhoto", "./previews/upload-photo.png")
+    preloadPreviewImage("uploadPhoto", "./previews/upload-photo.png"),
+    preloadPreviewImage("countdown", "./previews/countdown.png")
   ]);
   state.location = location;
   state.settings = settings;
