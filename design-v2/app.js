@@ -2034,19 +2034,14 @@ function openGallery(slotNum, filter) {
 
 const GALLERY_FILTERS = [
   { key: "recommended", label: "Recommended" },
-  { key: "sports", label: "Sports" },
-  { key: "local", label: "Local" },
-  { key: "sky", label: "Sky & Tide" },
-  { key: "draw", label: "Draw your own" }
+  { key: "other", label: "Other" }
 ];
 
+// Just two, non-overlapping groups -- every entry's own `category` is
+// either "recommended" or something else, so this covers the whole
+// registry between the two chips with nothing appearing in both.
 function galleryMatchesFilter(entry, filter) {
-  if (filter === "recommended") return true;
-  if (filter === "sports") return entry.id === "team";
-  if (filter === "local") return entry.id === "ocnjEvents";
-  if (filter === "sky") return entry.id === "tideTimeline";
-  if (filter === "draw") return entry.id === "drawOwn";
-  return true;
+  return filter === "recommended" ? entry.category === "recommended" : entry.category !== "recommended";
 }
 
 function renderGallery() {
@@ -2064,7 +2059,7 @@ function renderGallery() {
       + '<button type="button" class="gallery-use-btn" data-use="' + entry.id + '">Use this</button></div></div>';
   }).join("");
 
-  const localExtraHtml = state.galleryFilter === "local"
+  const localExtraHtml = state.galleryFilter === "other"
     ? '<a href="../design/local-info-gallery.html?id=' + encodeURIComponent(deviceId) + (slotNum ? "&screen=" + slotNum : "") + '" class="see-all-link">See more local screens (beach flags, live music, hurricane tracker, street water, beach day) &rarr;</a>'
     : "";
 
