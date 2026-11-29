@@ -208,15 +208,7 @@ const REGISTRY = [
     id: "uploadPhoto", name: "Upload a photo", category: "recommended",
     description: "Turn a photo into line art for the display",
     needsSetup: true, setupKind: "uploadPhoto", availableIf: () => true,
-    thumb: (ctx, w, h) => {
-      ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]);
-      ctx.strokeRect(w * 0.22, h * 0.14, w * 0.56, h * 0.72);
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#000"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "800 " + Math.round(h * 0.1) + "px 'Work Sans', sans-serif";
-      ctx.fillText("YOUR PHOTO", w / 2, h * 0.46);
-      ctx.fillText("AS LINE ART", w / 2, h * 0.6);
-    }
+    thumb: imageThumb("uploadPhoto")
   },
   {
     id: "drawOwn", name: "Draw your own", category: "draw",
@@ -314,7 +306,8 @@ async function boot() {
     loadSlotState(1), loadSlotState(2), loadSlotState(3),
     preloadPreviewImage("beachBuddy", "./previews/beach-buddy.png"),
     preloadPreviewImage("team", "./previews/team.png"),
-    preloadPreviewImage("tideTimeline", "./previews/tide-timeline.png")
+    preloadPreviewImage("tideTimeline", "./previews/tide-timeline.png"),
+    preloadPreviewImage("uploadPhoto", "./previews/upload-photo.png")
   ]);
   state.location = location;
   state.settings = settings;
@@ -544,6 +537,97 @@ function drawContain(ctx, srcCanvas, box) {
   ctx.drawImage(srcCanvas, x, y, w, h);
 }
 
+function opaqueCopy(canvas) {
+  const out = blankCanvas(canvas.width, canvas.height);
+  out.getContext("2d").drawImage(canvas, 0, 0);
+  return out;
+}
+
+// Both styles are pure/instant (no network) -- safe to compute eagerly
+// for the style-picker modal the moment a photo is selected.
+function computeNormalStyle(work, workW, workH) {
+  const imgData = work.getContext("2d").getImageData(0, 0, workW, workH).data;
+  const gray = R.toGrayscale(imgData, workW, workH);
+  const bits = R.ditherAtkinson(gray, workW, workH);
+  return opaqueCopy(R.ditherToCanvas(bits, workW, workH));
+}
+
+function computeSketchStyle(work, workW, workH) {
+  const imgData = work.getContext("2d").getImageData(0, 0, workW, workH).data;
+  const gray = R.toGrayscale(imgData, workW, workH);
+  const blurred = R.gaussianBlur(gray, workW, workH);
+  const { magnitude, direction } = R.sobelGradients(blurred, workW, workH);
+  const suppressed = R.nonMaxSuppression(magnitude, direction, workW, workH);
+  const sortedValues = R.sortedEdgeStrengths(suppressed);
+  const { high, low } = R.thresholdsForSensitivity(sortedValues, 50);
+  const edges = R.dilateEdges(R.hysteresis(suppressed, workW, workH, high, low), workW, workH);
+  return opaqueCopy(R.edgesToCanvas(edges, workW, workH));
+}
+
+// Costs a real Imagen call -- only ever fired once per selected photo
+// (from the style-picker modal below), never pre-fetched speculatively.
+async function computeInkBlotStyle(work) {
+  const dataUrl = work.toDataURL("image/png");
+  const blob = await R.fetchInkBlotArt(dataUrl);
+  const aiImg = await R.loadImageFromBlob(blob);
+  const { canvas: aiWork, workW: aiW, workH: aiH } = R.drawToWorkingCanvas(aiImg);
+  const imgData = aiWork.getContext("2d").getImageData(0, 0, aiW, aiH).data;
+  const gray = R.toGrayscale(imgData, aiW, aiH);
+  const bits = R.ditherAtkinson(gray, aiW, aiH);
+  return opaqueCopy(R.ditherToCanvas(bits, aiW, aiH));
+}
+
+// ================= Photo style-picker modal =================
+// Shown right after a photo is chosen (Upload Photo step, and
+// Countdown's optional photo) so the person picks a style by actually
+// seeing it applied to THEIR photo, left to right: Normal, AI Ink Blot,
+// Sketch -- rather than guessing from a style name beforehand.
+function openPhotoStyleModal(img, onChoose) {
+  const { canvas: work, workW, workH } = R.drawToWorkingCanvas(img);
+  const normalCanvas = computeNormalStyle(work, workW, workH);
+  const sketchCanvas = computeSketchStyle(work, workW, workH);
+
+  const overlay = document.createElement("div");
+  overlay.className = "photo-style-overlay";
+  overlay.innerHTML = ''
+    + '<div class="photo-style-modal">'
+    + '<h2 class="photo-style-title">Choose a style</h2>'
+    + '<p class="photo-style-sub">Tap the one you like — this is your actual photo.</p>'
+    + '<div class="photo-style-grid">'
+    + '<button type="button" class="photo-style-option ready" data-style="normal"><canvas width="' + workW + '" height="' + workH + '"></canvas><span class="name">Normal</span></button>'
+    + '<button type="button" class="photo-style-option" data-style="inkblot" disabled><canvas width="' + workW + '" height="' + workH + '"></canvas><span class="name">AI Ink Blot</span><span class="spinner">Generating…</span></button>'
+    + '<button type="button" class="photo-style-option ready" data-style="sketch"><canvas width="' + workW + '" height="' + workH + '"></canvas><span class="name">Sketch</span></button>'
+    + "</div>"
+    + '<button type="button" class="ghost-btn photo-style-cancel" id="photoStyleCancelBtn">Cancel</button>'
+    + "</div>";
+  document.body.appendChild(overlay);
+
+  const panels = {};
+  overlay.querySelectorAll(".photo-style-option").forEach((btn) => { panels[btn.dataset.style] = btn; });
+  panels.normal.querySelector("canvas").getContext("2d").drawImage(normalCanvas, 0, 0);
+  panels.sketch.querySelector("canvas").getContext("2d").drawImage(sketchCanvas, 0, 0);
+
+  function close() { overlay.remove(); }
+
+  panels.normal.addEventListener("click", () => { onChoose(normalCanvas, "normal"); close(); });
+  panels.sketch.addEventListener("click", () => { onChoose(sketchCanvas, "sketch"); close(); });
+  overlay.querySelector("#photoStyleCancelBtn").addEventListener("click", close);
+  overlay.addEventListener("click", (evt) => { if (evt.target === overlay) close(); });
+
+  computeInkBlotStyle(work).then((inkCanvas) => {
+    if (!overlay.isConnected) return; // modal already closed/choice made
+    panels.inkblot.querySelector("canvas").getContext("2d").drawImage(inkCanvas, 0, 0);
+    panels.inkblot.disabled = false;
+    panels.inkblot.classList.add("ready");
+    panels.inkblot.querySelector(".spinner").textContent = "";
+    panels.inkblot.addEventListener("click", () => { onChoose(inkCanvas, "inkblot"); close(); });
+  }).catch((err) => {
+    console.error("Couldn't generate ink blot art:", err);
+    if (!overlay.isConnected) return;
+    panels.inkblot.querySelector(".spinner").textContent = "Couldn't generate — try again later";
+  });
+}
+
 // ================= Setup wizard =================
 const CD_PHOTO_BOX = { x: 40, y: 26, w: 210, h: 220 };
 const CD_FONT = "'Bungee', sans-serif";
@@ -634,9 +718,10 @@ function renderCountdownStep(body, entry, isLast) {
     + '<input type="date" id="cdDateInput" class="field-input" value="' + escapeAttr(answer.date || "") + '"></div>'
     + '<div class="field-block"><span class="field-label">Photo (optional)</span>'
     + '<div class="photo-row">'
-    + '<button type="button" class="photo-choice-btn dashed" id="cdAddPhotoBtn">\u{1F4F7} Add a photo</button>'
+    + '<button type="button" class="photo-choice-btn dashed" id="cdAddPhotoBtn">\u{1F4F7} ' + (answer.photoCanvas ? "Change photo" : "Add a photo") + "</button>"
     + '<button type="button" class="photo-choice-btn solid" id="cdUseIconBtn">Use a beach icon</button>'
     + "</div>"
+    + (answer.photoCanvas ? '<button type="button" class="ghost-btn" id="cdChangeStyleBtn" style="margin-top:8px;">Try a different style</button>' : "")
     + '<input type="file" accept="image/*" id="cdPhotoInput" style="display:none;">'
     + '<div class="icon-pick-row" id="cdIconRow" style="display:' + (answer.photoKind === "icon" ? "flex" : "none") + ';">' + iconRowHtml + "</div>"
     + '<span class="field-help">We turn your photo into black-and-white line art for the display.</span>'
@@ -679,6 +764,14 @@ function renderCountdownStep(body, entry, isLast) {
     redraw();
   }));
   document.getElementById("cdAddPhotoBtn").addEventListener("click", () => document.getElementById("cdPhotoInput").click());
+  const cdChangeStyleBtn = document.getElementById("cdChangeStyleBtn");
+  if (cdChangeStyleBtn) cdChangeStyleBtn.addEventListener("click", () => {
+    if (!answer.sourceImg) return;
+    openPhotoStyleModal(answer.sourceImg, (canvas, style) => {
+      answer.photoKind = "photo"; answer.photoCanvas = canvas; answer.photoStyle = style; answer.iconName = null;
+      redraw();
+    });
+  });
   document.getElementById("cdUseIconBtn").addEventListener("click", () => {
     answer.photoKind = "icon";
     if (!answer.iconName) answer.iconName = "sun";
@@ -694,32 +787,19 @@ function renderCountdownStep(body, entry, isLast) {
   document.getElementById("cdPhotoInput").addEventListener("change", (evt) => {
     const file = evt.target.files[0];
     if (!file) return;
-    const statusEl = document.getElementById("cdStatus");
-    statusEl.textContent = "Turning your photo into line art…";
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
       img.onload = () => {
-        const { canvas: work, workW, workH } = R.drawToWorkingCanvas(img);
-        const imgData = work.getContext("2d").getImageData(0, 0, workW, workH).data;
-        const gray = R.toGrayscale(imgData, workW, workH);
-        const blurred = R.gaussianBlur(gray, workW, workH);
-        const { magnitude, direction } = R.sobelGradients(blurred, workW, workH);
-        const suppressed = R.nonMaxSuppression(magnitude, direction, workW, workH);
-        const sortedValues = R.sortedEdgeStrengths(suppressed);
-        const { high, low } = R.thresholdsForSensitivity(sortedValues, 50);
-        const edges = R.dilateEdges(R.hysteresis(suppressed, workW, workH, high, low), workW, workH);
-        const lineArt = R.edgesToCanvas(edges, workW, workH);
-        // Line art is transparent-background; composite onto white so the
-        // preview/publish box reads correctly against the panel.
-        const opaque = blankCanvas(workW, workH);
-        opaque.getContext("2d").drawImage(lineArt, 0, 0);
-        answer.photoKind = "photo";
-        answer.photoCanvas = opaque;
-        answer.iconName = null;
-        document.getElementById("cdIconRow").style.display = "none";
-        statusEl.textContent = "";
-        redraw();
+        answer.sourceImg = img;
+        openPhotoStyleModal(img, (canvas, style) => {
+          answer.photoKind = "photo";
+          answer.photoCanvas = canvas;
+          answer.photoStyle = style;
+          answer.iconName = null;
+          document.getElementById("cdIconRow").style.display = "none";
+          renderCountdownStep(body, entry, isLast); // re-render so the "Try a different style" link appears
+        });
       };
       img.src = e.target.result;
     };
@@ -892,18 +972,14 @@ function escapeAttr(str) { return escapeHtmlLocal(str || ""); }
 
 // ---- Upload photo step ----
 function renderUploadPhotoStep(body, entry, isLast) {
-  const answer = state.setupAnswers.uploadPhoto || (state.setupAnswers.uploadPhoto = { style: "sketch", canvas: null });
+  const answer = state.setupAnswers.uploadPhoto || (state.setupAnswers.uploadPhoto = { style: null, canvas: null, sourceImg: null });
 
   body.innerHTML = ''
     + '<h1 class="v2-title" style="font-size:22px;">Upload a photo</h1>'
-    + '<p class="v2-subtitle">We turn it into black-and-white art for the display.</p>'
-    + '<div class="style-row">'
-    + '<button type="button" class="style-btn' + (answer.style === "sketch" ? " active" : "") + '" data-style="sketch">Sketch</button>'
-    + '<button type="button" class="style-btn' + (answer.style === "normal" ? " active" : "") + '" data-style="normal">Normal</button>'
-    + '<button type="button" class="style-btn' + (answer.style === "inkblot" ? " active" : "") + '" data-style="inkblot">AI Ink Blot</button>'
-    + "</div>"
+    + '<p class="v2-subtitle">Pick a photo, then pick a style — we show you all three on your actual photo.</p>'
     + '<input type="file" accept="image/*" id="upPhotoInput" style="display:none;">'
-    + '<button type="button" class="big-btn secondary" id="upPickBtn" style="margin-bottom:16px;">' + (answer.canvas ? "Choose a different photo" : "Choose a photo") + "</button>"
+    + '<button type="button" class="big-btn secondary" id="upPickBtn" style="margin-bottom:8px;">' + (answer.canvas ? "Choose a different photo" : "Choose a photo") + "</button>"
+    + (answer.canvas ? '<button type="button" class="ghost-btn" id="upChangeStyleBtn" style="display:block;margin:0 auto 16px;">Try a different style</button>' : "")
     + '<span class="preview-label">Preview</span>'
     + '<div class="live-preview-frame"><canvas id="upPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
     + '<p class="setup-status" id="upStatus"></p>'
@@ -917,65 +993,26 @@ function renderUploadPhotoStep(body, entry, isLast) {
   }
   redraw();
 
-  body.querySelectorAll("[data-style]").forEach((btn) => btn.addEventListener("click", () => {
-    answer.style = btn.dataset.style;
-    body.querySelectorAll("[data-style]").forEach((b) => b.classList.toggle("active", b === btn));
-  }));
+  function choosePhoto(canvas, style) {
+    answer.canvas = canvas;
+    answer.style = style;
+    renderUploadPhotoStep(body, entry, isLast); // re-render so the Next button + "try a different style" link update
+  }
 
   document.getElementById("upPickBtn").addEventListener("click", () => document.getElementById("upPhotoInput").click());
+  const upChangeStyleBtn = document.getElementById("upChangeStyleBtn");
+  if (upChangeStyleBtn) upChangeStyleBtn.addEventListener("click", () => {
+    if (answer.sourceImg) openPhotoStyleModal(answer.sourceImg, choosePhoto);
+  });
   document.getElementById("upPhotoInput").addEventListener("change", (evt) => {
     const file = evt.target.files[0];
     if (!file) return;
-    const statusEl = document.getElementById("upStatus");
     const reader = new FileReader();
     reader.onload = (e) => {
       const img = new Image();
-      img.onload = async () => {
-        const { canvas: work, workW, workH } = R.drawToWorkingCanvas(img);
-        if (answer.style === "normal") {
-          const imgData = work.getContext("2d").getImageData(0, 0, workW, workH).data;
-          const gray = R.toGrayscale(imgData, workW, workH);
-          const bits = R.ditherAtkinson(gray, workW, workH);
-          answer.canvas = R.ditherToCanvas(bits, workW, workH);
-          redraw();
-        } else if (answer.style === "sketch") {
-          const imgData = work.getContext("2d").getImageData(0, 0, workW, workH).data;
-          const gray = R.toGrayscale(imgData, workW, workH);
-          const blurred = R.gaussianBlur(gray, workW, workH);
-          const { magnitude, direction } = R.sobelGradients(blurred, workW, workH);
-          const suppressed = R.nonMaxSuppression(magnitude, direction, workW, workH);
-          const sortedValues = R.sortedEdgeStrengths(suppressed);
-          const { high, low } = R.thresholdsForSensitivity(sortedValues, 50);
-          const edges = R.dilateEdges(R.hysteresis(suppressed, workW, workH, high, low), workW, workH);
-          answer.canvas = R.edgesToCanvas(edges, workW, workH);
-          redraw();
-        } else {
-          statusEl.textContent = "Turning your photo into ink blot art… this can take a few seconds.";
-          try {
-            const dataUrl = work.toDataURL("image/png");
-            const blob = await R.fetchInkBlotArt(dataUrl);
-            const aiImg = await R.loadImageFromBlob(blob);
-            const { canvas: aiWork, workW: aiW, workH: aiH } = R.drawToWorkingCanvas(aiImg);
-            const imgData = aiWork.getContext("2d").getImageData(0, 0, aiW, aiH).data;
-            const gray = R.toGrayscale(imgData, aiW, aiH);
-            const bits = R.ditherAtkinson(gray, aiW, aiH);
-            answer.canvas = R.ditherToCanvas(bits, aiW, aiH);
-            statusEl.textContent = "";
-            redraw();
-          } catch (err) {
-            console.error(err);
-            statusEl.textContent = "Couldn't generate ink blot art right now — try again in a moment.";
-            return;
-          }
-        }
-        // Composite onto white (the dither/edge canvases are transparent-
-        // background) so what's staged for publish matches the preview.
-        const opaque = blankCanvas(answer.canvas.width, answer.canvas.height);
-        opaque.getContext("2d").drawImage(answer.canvas, 0, 0);
-        answer.canvas = opaque;
-        document.getElementById("upNextBtn").disabled = false;
-        document.getElementById("upPickBtn").textContent = "Choose a different photo";
-        redraw();
+      img.onload = () => {
+        answer.sourceImg = img;
+        openPhotoStyleModal(img, choosePhoto);
       };
       img.src = e.target.result;
     };
