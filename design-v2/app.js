@@ -505,7 +505,14 @@ function drawTextObj(ctx, content, obj) {
 // Greedy word-wrap at `maxWidth`, measured at `font`/`size`. A single
 // word wider than maxWidth on its own still gets its own line (never
 // split mid-word).
-function wrapTextLines(ctx, text, font, size, maxWidth) {
+// Mirrors functions/lib/dynamic.js's own wrapToLines exactly (greedy
+// word-wrap, folding anything past `maxLines` into that last line with
+// an ellipsis via R.truncateToFitClient) -- this is the live preview
+// for what the daily backend regen will redraw the same way every day
+// from the `wrap`/`wrapMaxWidth` this publishes into dynamicMeta, so
+// the two must stay in lockstep or the preview would lie about what
+// tomorrow's auto-refresh actually looks like.
+function wrapTextLines(ctx, text, font, size, maxWidth, maxLines) {
   ctx.font = "bold " + size + "px " + font;
   const words = text.split(" ");
   const lines = [];
@@ -520,7 +527,11 @@ function wrapTextLines(ctx, text, font, size, maxWidth) {
     }
   }
   if (current) lines.push(current);
-  return lines;
+  if (lines.length <= maxLines) return lines;
+  const kept = lines.slice(0, maxLines - 1);
+  const rest = lines.slice(maxLines - 1).join(" ");
+  kept.push(R.truncateToFitClient(ctx, rest, maxWidth));
+  return kept;
 }
 
 // Draws the countdown's text either as one line (obj.wrap falsy -- the
@@ -529,7 +540,7 @@ function wrapTextLines(ctx, text, font, size, maxWidth) {
 // in wrap mode.
 function drawCountdownText(ctx, content, obj, wrapMaxWidth) {
   if (!obj.wrap) { drawTextObj(ctx, content, obj); return; }
-  const lines = wrapTextLines(ctx, content, obj.font, obj.size, wrapMaxWidth);
+  const lines = wrapTextLines(ctx, content, obj.font, obj.size, wrapMaxWidth, 3);
   const lineHeight = obj.size * 1.15;
   let y = obj.y - (lineHeight * (lines.length - 1)) / 2;
   for (const line of lines) {
@@ -548,7 +559,7 @@ function countdownTextBounds(ctx, content, obj, wrapMaxWidth) {
     const w = ctx.measureText(content).width;
     return { x: obj.x - w / 2 - pad, y: obj.y - obj.size / 2 - pad, w: w + pad * 2, h: obj.size + pad * 2 };
   }
-  const lines = wrapTextLines(ctx, content, obj.font, obj.size, wrapMaxWidth);
+  const lines = wrapTextLines(ctx, content, obj.font, obj.size, wrapMaxWidth, 3);
   const lineHeight = obj.size * 1.15;
   const totalHeight = lineHeight * lines.length;
   const maxLineWidth = Math.max.apply(null, lines.map((l) => ctx.measureText(l).width));
@@ -1481,20 +1492,17 @@ async function publishCountdown(slotNum, answer) {
   const textState = answer.text || defaultCountdownTextState(fullCtx, answer, null, false);
   const text = R.formatCountdownText(R.daysUntil(answer.date), answer.label);
   const hasPhoto = !!(answer.photoCanvas || answer.iconName);
-  drawCountdownText(fullCtx, text, textState, countdownTextLayout(hasPhoto).maxWidth);
+  const wrapMaxWidth = countdownTextLayout(hasPhoto).maxWidth;
+  drawCountdownText(fullCtx, text, textState, wrapMaxWidth);
   const dynamicMeta = {
     type: "countdown", targetDate: answer.date, label: answer.label || "",
-    x: textState.x, y: textState.y, size: textState.size, fontKey: textState.fontKey, outline: textState.outline, inverted: false
-    // NOTE: `wrap` is deliberately NOT included here. The daily Cloud
-    // Function regen job (functions/lib/dynamic.js) redraws this text
-    // fresh every day from a single-line formatCountdownText+fillText,
-    // the same as design/index.html's own countdown layer -- it has no
-    // concept of wrapping. A "Multiple lines" countdown therefore
-    // renders correctly today (this publish draws it directly), but
-    // TOMORROW's auto-refresh will fall back to one line at this same
-    // font size. Flagged to the user rather than silently shipping a
-    // look that quietly reverts after a day; proper fix is a backend
-    // change outside design-v2's own files.
+    x: textState.x, y: textState.y, size: textState.size, fontKey: textState.fontKey, outline: textState.outline, inverted: false,
+    // The daily Cloud Function regen job (functions/lib/dynamic.js)
+    // reads these two to redraw this text wrapped the same way every
+    // day -- it mirrors this file's own wrapTextLines/drawCountdownText
+    // exactly, so a "Multiple lines" countdown keeps wrapping correctly
+    // on every auto-refresh, not just the moment it's first sent.
+    wrap: !!textState.wrap, wrapMaxWidth
   };
   await finishPublish(slotNum, full, dynamicMeta, base);
 }
@@ -1669,7 +1677,7 @@ function openSingleSlotEdit(slotNum, display) {
       // recoverable (never stored separately from the composited image),
       // so that part alone starts over.
       text: (typeof display.meta.x === "number" && typeof display.meta.y === "number" && typeof display.meta.size === "number")
-        ? { x: display.meta.x, y: display.meta.y, size: display.meta.size, fontKey: fontOpt.key, font: fontOpt.font, outline: !!display.meta.outline }
+        ? { x: display.meta.x, y: display.meta.y, size: display.meta.size, fontKey: fontOpt.key, font: fontOpt.font, outline: !!display.meta.outline, wrap: !!display.meta.wrap }
         : null,
       textHasPhotoAtCompute: false
     };
@@ -1690,7 +1698,18 @@ async function onSendNow() {
     if (display.kind !== "registry") continue;
     const entry = registryById(display.id);
     try {
-      if (entry.id === "countdown") await publishCountdown(slotNum, { label: display.meta.label, date: display.meta.targetDate, photoCanvas: null, iconName: null });
+      if (entry.id === "countdown") {
+        // Reconstructs the saved text layout from dynamicMeta (same as
+        // openSingleSlotEdit) so "Send now" doesn't quietly reset the
+        // position/size/font/wrap choice back to the auto default --
+        // only the photo can't be recovered this way (never stored
+        // separately from the composited image).
+        const fontOpt = fontOptionFor(display.meta.fontKey);
+        const text = (typeof display.meta.x === "number" && typeof display.meta.y === "number" && typeof display.meta.size === "number")
+          ? { x: display.meta.x, y: display.meta.y, size: display.meta.size, fontKey: fontOpt.key, font: fontOpt.font, outline: !!display.meta.outline, wrap: !!display.meta.wrap }
+          : null;
+        await publishCountdown(slotNum, { label: display.meta.label, date: display.meta.targetDate, photoCanvas: null, iconName: null, text });
+      }
       else if (entry.id === "team") await publishTeam(slotNum, { sport: display.meta.sport, league: display.meta.league, teamId: display.meta.teamId, teamName: display.meta.teamName, card: null, offSeasonCard: null });
       else await publishRegistryChoice(entry, slotNum, null);
     } catch (err) {
