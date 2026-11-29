@@ -2059,12 +2059,6 @@ function renderGallery() {
   ).join("");
 
   const cardsHtml = pickable.map((entry) => {
-    if (entry.id === "drawOwn") {
-      const targetSlot = slotNum || 1;
-      return '<a href="./draw.html?id=' + encodeURIComponent(deviceId) + "&screen=" + targetSlot + '" class="draw-own-card">'
-        + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg>'
-        + '<div><div class="draw-own-title">Draw your own</div><div class="draw-own-desc">The full pen/text/sticker/photo editor, for slot ' + targetSlot + '.</div></div></a>';
-    }
     return '<div class="gallery-card"><div class="gallery-card-preview"><canvas data-thumb="' + entry.id + '" width="300" height="103"></canvas></div>'
       + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">' + entry.name + '</div><div class="gallery-card-desc">' + entry.description + "</div></div>"
       + '<button type="button" class="gallery-use-btn" data-use="' + entry.id + '">Use this</button></div></div>';
