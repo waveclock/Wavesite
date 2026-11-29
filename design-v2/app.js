@@ -208,15 +208,7 @@ const REGISTRY = [
     id: "uploadPhoto", name: "Upload a photo", category: "recommended",
     description: "Turn a photo into line art for the display",
     needsSetup: true, setupKind: "uploadPhoto", availableIf: () => true,
-    thumb: (ctx, w, h) => {
-      ctx.strokeStyle = "#000"; ctx.lineWidth = 1.5; ctx.setLineDash([3, 2]);
-      ctx.strokeRect(w * 0.22, h * 0.14, w * 0.56, h * 0.72);
-      ctx.setLineDash([]);
-      ctx.fillStyle = "#000"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "800 " + Math.round(h * 0.1) + "px 'Work Sans', sans-serif";
-      ctx.fillText("YOUR PHOTO", w / 2, h * 0.46);
-      ctx.fillText("AS LINE ART", w / 2, h * 0.6);
-    }
+    thumb: imageThumb("uploadPhoto")
   },
   {
     id: "drawOwn", name: "Draw your own", category: "draw",
@@ -314,7 +306,8 @@ async function boot() {
     loadSlotState(1), loadSlotState(2), loadSlotState(3),
     preloadPreviewImage("beachBuddy", "./previews/beach-buddy.png"),
     preloadPreviewImage("team", "./previews/team.png"),
-    preloadPreviewImage("tideTimeline", "./previews/tide-timeline.png")
+    preloadPreviewImage("tideTimeline", "./previews/tide-timeline.png"),
+    preloadPreviewImage("uploadPhoto", "./previews/upload-photo.png")
   ]);
   state.location = location;
   state.settings = settings;
