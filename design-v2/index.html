@@ -9,6 +9,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Press+Start+2P&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <!--
   WORK IN PROGRESS -- "version 2" of the custom-screen flow (pick 3
   screens, then only set up the ones that need it, then done). Not linked
@@ -188,6 +190,19 @@
   .loc-choice-text { font-size: 14px; font-weight: 800; }
   .loc-choice-text .sub { display: block; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); margin-top: 2px; }
   .loc-search-results { margin-bottom: 8px; }
+  .loc-station-map {
+    display: none;
+    height: 180px;
+    border: 2px solid var(--ink);
+    border-radius: 8px;
+    margin-bottom: 10px;
+  }
+  .loc-town-marker svg { display: block; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+  .loc-station-marker span {
+    display: block; width: 100%; height: 100%; border-radius: 50%;
+    background: var(--navy); border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--ink);
+  }
+  .loc-station-marker.selected span { background: var(--coral); }
   .loc-search-result-row {
     padding: 10px 12px; border: 1.5px solid var(--driftwood); border-radius: 10px; background: #fff;
     font-size: 13.5px; font-weight: 600; cursor: pointer; margin-bottom: 6px;
