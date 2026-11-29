@@ -1037,7 +1037,10 @@ function renderCountdownStep(body, entry, isLast) {
   function ensureTextState() {
     const hasPhoto = hasPhotoOrIcon();
     if (!answer.text || answer.textHasPhotoAtCompute !== hasPhoto) {
-      answer.text = defaultCountdownTextState(cdPreviewCtx, answer, answer.text && answer.text.fontKey, answer.text && answer.text.wrap);
+      // Multiple lines is the default for a brand-new countdown (answer.text
+      // doesn't exist yet); a re-layout triggered by adding/removing a
+      // photo keeps whatever wrap choice they'd already made instead.
+      answer.text = defaultCountdownTextState(cdPreviewCtx, answer, answer.text && answer.text.fontKey, answer.text ? answer.text.wrap : true);
       answer.textHasPhotoAtCompute = hasPhoto;
     }
   }
@@ -1831,7 +1834,7 @@ async function publishCountdown(slotNum, answer) {
   // Home's "Send now", which re-publishes from saved dynamicMeta alone)
   // won't have one, so fall back to the same auto-placement the step
   // starts from.
-  const textState = answer.text || defaultCountdownTextState(fullCtx, answer, null, false);
+  const textState = answer.text || defaultCountdownTextState(fullCtx, answer, null, true);
   const text = R.formatCountdownText(R.daysUntil(answer.date), answer.label);
   // Keeps the same (narrower) text column a photo/icon already implied
   // even if existingBaseImage's fetch itself failed this one time
