@@ -2041,7 +2041,7 @@ const GALLERY_FILTERS = [
 ];
 
 function galleryMatchesFilter(entry, filter) {
-  if (filter === "recommended") return entry.id !== "drawOwn";
+  if (filter === "recommended") return true;
   if (filter === "sports") return entry.id === "team";
   if (filter === "local") return entry.id === "ocnjEvents";
   if (filter === "sky") return entry.id === "tideTimeline";
