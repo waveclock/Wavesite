@@ -159,12 +159,7 @@ const REGISTRY = [
     id: "beachBuddy", name: "Beach Buddy", category: "recommended",
     description: "A character that changes with the tide & weather",
     needsSetup: false, availableIf: () => true,
-    thumb: (ctx, w, h) => {
-      const u = h * 0.26;
-      R.drawStickFigure(ctx, w / 2, h * 0.82, u, "lounging");
-      R.drawBuddyProp(ctx, "wave", w / 2, h * 0.82 + u * 1.9, u * 1.6);
-      R.drawBuddyProp(ctx, "sun", w / 2 - u * 1.9, h * 0.82 - u * 2.6, u * 2.3);
-    }
+    thumb: imageThumb("beachBuddy")
   },
   {
     id: "countdown", name: "Big day countdown", category: "recommended",
@@ -185,15 +180,7 @@ const REGISTRY = [
     id: "team", name: "Your team's next game", category: "sports",
     description: "Days to kickoff or first pitch, then game details",
     needsSetup: true, setupKind: "team", availableIf: () => true,
-    thumb: (ctx, w, h) => {
-      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, h * 0.22);
-      ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.font = "900 " + Math.round(h * 0.14) + "px 'Bungee', sans-serif";
-      ctx.fillText("GAME DAY", w / 2, h * 0.11);
-      ctx.fillStyle = "#000";
-      ctx.font = "900 " + Math.round(h * 0.4) + "px 'Bungee', sans-serif";
-      ctx.fillText("12", w / 2, h * 0.63);
-    }
+    thumb: imageThumb("team")
   },
   {
     id: "ocnjEvents", name: "Ocean City this week", category: "local",
@@ -215,14 +202,7 @@ const REGISTRY = [
     id: "tideTimeline", name: "Sun, Moon & Tide", category: "sky",
     description: "Today's sunrise, moon phase & tides on one timeline",
     needsSetup: false, availableIf: () => true,
-    thumb: (ctx, w, h) => {
-      ctx.fillStyle = "#000"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-      ctx.font = "800 " + Math.round(h * 0.13) + "px 'Work Sans', sans-serif";
-      ctx.fillText("6A", w * 0.06, h * 0.3); ctx.fillText("NOON", w * 0.4, h * 0.3); ctx.fillText("6P", w * 0.72, h * 0.3);
-      ctx.strokeStyle = "#000"; ctx.lineWidth = 2;
-      ctx.strokeRect(w * 0.06, h * 0.45, w * 0.88, h * 0.18);
-      ctx.fillRect(w * 0.18, h * 0.45, w * 0.42, h * 0.18);
-    }
+    thumb: imageThumb("tideTimeline")
   },
   {
     id: "uploadPhoto", name: "Upload a photo", category: "recommended",
@@ -247,6 +227,27 @@ const REGISTRY = [
 ];
 
 function registryById(id) { return REGISTRY.find((r) => r.id === id) || null; }
+
+// ================= Real-screen preview images =================
+// Beach Buddy, Team, and Sun/Moon/Tide's grid thumbnails are actual
+// captured renders of those cards (792x272, same as the real panel) --
+// swapped in for the earlier hand-drawn placeholder icons so the pick
+// and swap-gallery grids show customers what they'll really get.
+const PREVIEW_IMAGES = {};
+function preloadPreviewImage(key, src) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => { PREVIEW_IMAGES[key] = img; resolve(); };
+    img.onerror = () => resolve(); // thumbnail just stays blank -- never blocks the page on a missing asset
+    img.src = src;
+  });
+}
+function imageThumb(key) {
+  return (ctx, w, h) => {
+    const img = PREVIEW_IMAGES[key];
+    if (img) ctx.drawImage(img, 0, 0, w, h);
+  };
+}
 
 function isOceanCityDevice(device) {
   const name = device && device.location && device.location.name;
@@ -310,7 +311,10 @@ async function boot() {
   const [location, settings, slot1, slot2, slot3] = await Promise.all([
     R.resolveTideLocation(deviceId).catch((err) => { console.error("Couldn't resolve device location:", err); return null; }),
     fetchSettings(),
-    loadSlotState(1), loadSlotState(2), loadSlotState(3)
+    loadSlotState(1), loadSlotState(2), loadSlotState(3),
+    preloadPreviewImage("beachBuddy", "./previews/beach-buddy.png"),
+    preloadPreviewImage("team", "./previews/team.png"),
+    preloadPreviewImage("tideTimeline", "./previews/tide-timeline.png")
   ]);
   state.location = location;
   state.settings = settings;
