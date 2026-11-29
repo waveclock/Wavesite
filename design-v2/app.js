@@ -2033,21 +2033,65 @@ function openGallery(slotNum, filter) {
 }
 
 const GALLERY_FILTERS = [
-  { key: "recommended", label: "Recommended" },
-  { key: "other", label: "Other" }
+  { key: "recommended", label: "Recommended" }
 ];
 
-// Just two, non-overlapping groups -- every entry's own `category` is
-// either "recommended" or something else, so this covers the whole
-// registry between the two chips with nothing appearing in both.
-function galleryMatchesFilter(entry, filter) {
-  return filter === "recommended" ? entry.category === "recommended" : entry.category !== "recommended";
+// Illustrative only (this card represents 5 different screens, not one
+// specific render to capture) -- a black banner matching the other
+// cards' title-bar look, then one small icon per local-info option.
+function drawLocalScreensThumb(ctx, w, h) {
+  const bannerH = 64;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, bannerH);
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.font = "26px 'Bungee', sans-serif";
+  ctx.fillText("LOCAL SCREENS", w / 2, bannerH / 2 + 9);
+
+  // No per-icon labels -- the card's own description text right below
+  // the thumbnail already spells out all 5 by name, and there isn't
+  // room in a column this narrow to do that legibly a second time.
+  const icons = [drawLocalFlagIcon, drawLocalMusicIcon, drawLocalStormIcon, drawLocalWaveIcon, (c, cx, cy) => R.drawTimelineSunIconClient(c, cx, cy, 14)];
+  const colW = w / icons.length;
+  const iconY = bannerH + (h - bannerH) / 2;
+  ctx.fillStyle = "#000";
+  ctx.strokeStyle = "#000";
+  icons.forEach((draw, i) => draw(ctx, colW * i + colW / 2, iconY));
+}
+function drawLocalFlagIcon(ctx, cx, cy) {
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(cx - 9, cy + 15); ctx.lineTo(cx - 9, cy - 15); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx - 9, cy - 15); ctx.lineTo(cx + 12, cy - 9); ctx.lineTo(cx - 9, cy - 3); ctx.closePath(); ctx.fill();
+}
+function drawLocalMusicIcon(ctx, cx, cy) {
+  ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.moveTo(cx + 3, cy + 10); ctx.lineTo(cx + 3, cy - 15); ctx.lineTo(cx + 12, cy - 12); ctx.stroke();
+  ctx.beginPath(); ctx.ellipse(cx - 4, cy + 11, 7, 5, -0.25, 0, Math.PI * 2); ctx.fill();
+}
+function drawLocalStormIcon(ctx, cx, cy) {
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  for (let t = 0; t <= 1; t += 0.02) {
+    const angle = t * Math.PI * 4.2;
+    const radius = t * 13;
+    const x = cx + Math.cos(angle) * radius, y = cy + Math.sin(angle) * radius;
+    if (t === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  }
+  ctx.stroke();
+}
+function drawLocalWaveIcon(ctx, cx, cy) {
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(cx - 15, cy + 6);
+  ctx.quadraticCurveTo(cx - 7, cy - 10, cx, cy + 6);
+  ctx.quadraticCurveTo(cx + 7, cy + 18, cx + 15, cy + 6);
+  ctx.stroke();
 }
 
 function renderGallery() {
   const device = deviceCtx();
   const slotNum = state.gallerySlot;
-  const pickable = REGISTRY.filter((r) => r.availableIf(device) && galleryMatchesFilter(r, state.galleryFilter));
+  const pickable = REGISTRY.filter((r) => r.availableIf(device));
 
   const chipsHtml = GALLERY_FILTERS.map((f) =>
     '<button type="button" class="chip' + (state.galleryFilter === f.key ? " active" : "") + '" data-filter="' + f.key + '" style="cursor:pointer;flex-shrink:0;">' + f.label + "</button>"
@@ -2059,9 +2103,16 @@ function renderGallery() {
       + '<button type="button" class="gallery-use-btn" data-use="' + entry.id + '">Use this</button></div></div>';
   }).join("");
 
-  const localExtraHtml = state.galleryFilter === "other"
-    ? '<a href="../design/local-info-gallery.html?id=' + encodeURIComponent(deviceId) + (slotNum ? "&screen=" + slotNum : "") + '" class="see-all-link">See more local screens (beach flags, live music, hurricane tracker, street water, beach day) &rarr;</a>'
-    : "";
+  // Not a REGISTRY entry -- it doesn't publish a screen itself, it hands
+  // off to local-info-gallery.html's own gallery of 5 further options
+  // (beach flags, live music, hurricane tracker, street water, beach
+  // day). Still styled as an ordinary gallery card (real thumbnail,
+  // title, description, button) rather than a plain text link, so it
+  // reads as one more option among the rest instead of an afterthought.
+  const localCardHtml = '<a href="../design/local-info-gallery.html?id=' + encodeURIComponent(deviceId) + (slotNum ? "&screen=" + slotNum : "") + '" class="gallery-card" style="display:block;text-decoration:none;color:inherit;">'
+    + '<div class="gallery-card-preview"><canvas id="localScreensThumb" width="300" height="103"></canvas></div>'
+    + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">More local screens</div><div class="gallery-card-desc">Beach flags, live music, hurricane tracker, street water, beach day</div></div>'
+    + '<span class="gallery-use-btn" style="display:inline-flex;align-items:center;justify-content:center;">Browse &rarr;</span></div></a>';
 
   const alreadyRows = [1, 2, 3].map((n) => {
     const d = resolveSlotDisplay(n);
@@ -2074,10 +2125,12 @@ function renderGallery() {
     + '<h1 class="v2-title" style="font-size:26px;">Pick a screen</h1>'
     + '<p class="v2-subtitle">' + (slotNum ? "Replacing <strong>slot " + slotNum + "</strong>. " : "") + "Every screen updates itself.</p>"
     + '<div class="gallery-chip-row">' + chipsHtml + "</div>"
-    + cardsHtml + localExtraHtml
+    + cardsHtml + localCardHtml
     + '<div class="already-on-label">Already on your clock</div>' + alreadyRows;
 
   paintAllThumbs(appEl);
+  const localThumbCanvas = document.getElementById("localScreensThumb");
+  if (localThumbCanvas) drawLocalScreensThumb(localThumbCanvas.getContext("2d"), localThumbCanvas.width, localThumbCanvas.height);
 
   document.getElementById("galleryBackLink").addEventListener("click", (evt) => {
     evt.preventDefault();
