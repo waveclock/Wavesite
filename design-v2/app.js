@@ -195,8 +195,8 @@ const REGISTRY = [
   {
     id: "drawOwn", name: "Draw your own", category: "draw",
     description: "Sketch, add text, or turn a photo into line art",
-    needsSetup: true, setupKind: "external", availableIf: () => true, dashed: true,
-    thumb: null
+    needsSetup: true, setupKind: "external", availableIf: () => true,
+    thumb: imageThumb("drawOwn")
   }
 ];
 
@@ -291,7 +291,8 @@ async function boot() {
     preloadPreviewImage("tideTimeline", "./previews/tide-timeline.png"),
     preloadPreviewImage("uploadPhoto", "./previews/upload-photo.png"),
     preloadPreviewImage("countdown", "./previews/countdown.png"),
-    preloadPreviewImage("ocnjEvents", "./previews/ocnj-events.png")
+    preloadPreviewImage("ocnjEvents", "./previews/ocnj-events.png"),
+    preloadPreviewImage("drawOwn", "./previews/draw-own.png")
   ]);
   state.location = location;
   state.settings = settings;
@@ -1811,10 +1812,6 @@ function renderHome() {
     + '<h1 class="v2-title">My WaveClock</h1>'
     + '<p class="v2-subtitle">Everything here updates itself once it’s set up.</p>'
     + cardsHtml
-    + '<a href="./draw.html?id=' + encodeURIComponent(deviceId) + '&screen=1" class="draw-own-card">'
-    + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1 11-11-3-3L5 16l-1 4z"/><path d="M14 7l3 3"/></svg>'
-    + '<div><div class="draw-own-title">Or draw your own screen</div><div class="draw-own-desc">The full pen/text/sticker/photo editor, for slot 1.</div></div>'
-    + "</a>"
     + '<div class="sticky-bar"><span class="sticky-bar-note">✓ Saved automatically · On your clock within ~5 min</span>'
     + '<div class="sticky-bar-row"><button type="button" class="big-btn secondary" id="sendNowBtn">Send now</button></div></div>';
 
