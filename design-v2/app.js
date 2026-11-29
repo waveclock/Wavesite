@@ -510,6 +510,59 @@ function drawTextObj(ctx, content, obj) {
   }
 }
 
+// Greedy word-wrap at `maxWidth`, measured at `font`/`size`. A single
+// word wider than maxWidth on its own still gets its own line (never
+// split mid-word).
+function wrapTextLines(ctx, text, font, size, maxWidth) {
+  ctx.font = "bold " + size + "px " + font;
+  const words = text.split(" ");
+  const lines = [];
+  let current = "";
+  for (const word of words) {
+    const test = current ? current + " " + word : word;
+    if (!current || ctx.measureText(test).width <= maxWidth) {
+      current = test;
+    } else {
+      lines.push(current);
+      current = word;
+    }
+  }
+  if (current) lines.push(current);
+  return lines;
+}
+
+// Draws the countdown's text either as one line (obj.wrap falsy -- the
+// original behavior) or word-wrapped across as many lines as it takes,
+// centered as a block around obj.x/obj.y. `wrapMaxWidth` is only used
+// in wrap mode.
+function drawCountdownText(ctx, content, obj, wrapMaxWidth) {
+  if (!obj.wrap) { drawTextObj(ctx, content, obj); return; }
+  const lines = wrapTextLines(ctx, content, obj.font, obj.size, wrapMaxWidth);
+  const lineHeight = obj.size * 1.15;
+  let y = obj.y - (lineHeight * (lines.length - 1)) / 2;
+  for (const line of lines) {
+    drawTextObj(ctx, line, Object.assign({}, obj, { y }));
+    y += lineHeight;
+  }
+}
+
+// The on-canvas bounding box of the countdown text as currently drawn
+// (single line or wrapped) -- used both to hit-test a drag/pinch
+// gesture and, in wrap mode, to know the tallest extent for that.
+function countdownTextBounds(ctx, content, obj, wrapMaxWidth) {
+  const pad = 14;
+  if (!obj.wrap) {
+    ctx.font = "bold " + obj.size + "px " + obj.font;
+    const w = ctx.measureText(content).width;
+    return { x: obj.x - w / 2 - pad, y: obj.y - obj.size / 2 - pad, w: w + pad * 2, h: obj.size + pad * 2 };
+  }
+  const lines = wrapTextLines(ctx, content, obj.font, obj.size, wrapMaxWidth);
+  const lineHeight = obj.size * 1.15;
+  const totalHeight = lineHeight * lines.length;
+  const maxLineWidth = Math.max.apply(null, lines.map((l) => ctx.measureText(l).width));
+  return { x: obj.x - maxLineWidth / 2 - pad, y: obj.y - totalHeight / 2 - pad, w: maxLineWidth + pad * 2, h: totalHeight + pad * 2 };
+}
+
 function fitFontSize(ctx, text, family, maxWidth, maxSize, minSize) {
   for (let size = maxSize; size > minSize; size -= 2) {
     ctx.font = "bold " + size + "px " + family;
@@ -545,22 +598,33 @@ function drawContain(ctx, srcCanvas, box) {
 // or zooming never spills content outside it.
 function defaultPhotoTransform() { return { scale: 1, offsetX: 0, offsetY: 0 }; }
 
-function drawPhotoTransformed(ctx, srcCanvas, box, transform) {
+// `box` only sets the DEFAULT placement (its height sets the default
+// fill-to-height scale, its center is where offsetX/offsetY=0 sits) --
+// it does not confine where the photo can be dragged to afterward.
+// Fits to the box's HEIGHT, not "contain": the default (scale 1) always
+// fills the box top to bottom with no vertical margin, cropping the
+// sides instead if the photo's wider than the box.
+function photoTransformedBounds(srcCanvas, box, transform) {
   const t = transform || defaultPhotoTransform();
-  // Fits to the box's HEIGHT, not "contain" -- the default (scale 1)
-  // always fills the box top to bottom with no vertical margin, cropping
-  // the sides instead if the photo's wider than the box. Dragging/
-  // resizing works the same either way, just starting from this fill.
   const fitScale = box.h / srcCanvas.height;
   const scale = fitScale * (t.scale || 1);
   const w = srcCanvas.width * scale, h = srcCanvas.height * scale;
   const cx = box.x + box.w / 2 + (t.offsetX || 0);
   const cy = box.y + box.h / 2 + (t.offsetY || 0);
+  return { x: cx - w / 2, y: cy - h / 2, w, h };
+}
+
+// `clipBox` (default: `box` itself) is only what gets clipped to when
+// DRAWING -- pass the full canvas here to let a photo be dragged
+// anywhere on the panel instead of being boxed into its starting spot.
+function drawPhotoTransformed(ctx, srcCanvas, box, transform, clipBox) {
+  const bounds = photoTransformedBounds(srcCanvas, box, transform);
+  const clip = clipBox || box;
   ctx.save();
   ctx.beginPath();
-  ctx.rect(box.x, box.y, box.w, box.h);
+  ctx.rect(clip.x, clip.y, clip.w, clip.h);
   ctx.clip();
-  ctx.drawImage(srcCanvas, cx - w / 2, cy - h / 2, w, h);
+  ctx.drawImage(srcCanvas, bounds.x, bounds.y, bounds.w, bounds.h);
   ctx.restore();
 }
 
@@ -781,6 +845,7 @@ function openPhotoStyleModal(img, onChoose) {
 // ================= Setup wizard =================
 const CD_PHOTO_BOX = { x: 40, y: 26, w: 210, h: 220 };
 const UP_PHOTO_BOX = { x: 20, y: 10, w: R.CANVAS_WIDTH - 40, h: R.CANVAS_HEIGHT - 20 };
+const FULL_CANVAS_BOX = { x: 0, y: 0, w: R.CANVAS_WIDTH, h: R.CANVAS_HEIGHT };
 const CD_FONT = "'Bungee', sans-serif";
 const CD_FONT_KEY = "block";
 
@@ -806,13 +871,13 @@ function countdownTextLayout(hasPhoto) {
 // available space) but otherwise left exactly where the person drags
 // or resizes it to. `existingFontKey`, when given, keeps their chosen
 // font across a re-layout instead of resetting it to the default.
-function defaultCountdownTextState(ctx, answer, existingFontKey) {
+function defaultCountdownTextState(ctx, answer, existingFontKey, existingWrap) {
   const hasPhoto = !!(answer.photoCanvas || answer.iconName);
   const layout = countdownTextLayout(hasPhoto);
   const fontOpt = fontOptionFor(existingFontKey || CD_FONT_KEY);
   const text = R.formatCountdownText(R.daysUntil(answer.date || nextOccurrenceOf(6, 21)), answer.label);
   const size = fitFontSize(ctx, text, fontOpt.font, layout.maxWidth, 64, 22);
-  return { x: layout.x, y: layout.y, size, fontKey: fontOpt.key, font: fontOpt.font, outline: fontOpt.outline };
+  return { x: layout.x, y: layout.y, size, fontKey: fontOpt.key, font: fontOpt.font, outline: fontOpt.outline, wrap: !!existingWrap };
 }
 
 const COUNTDOWN_PRESETS = [
@@ -905,9 +970,13 @@ function renderCountdownStep(body, entry, isLast) {
     + "</div>"
     + '<div class="field-block"><span class="field-label">Text style</span>'
     + '<div class="style-row" id="cdFontRow">' + FONT_OPTIONS.map((f) => '<button type="button" class="style-btn" data-font-key="' + f.key + '">' + f.label + "</button>").join("") + "</div>"
+    + '<div class="style-row" id="cdWrapRow">'
+    + '<button type="button" class="style-btn" data-wrap="false">One line</button>'
+    + '<button type="button" class="style-btn" data-wrap="true">Multiple lines</button>'
+    + "</div>"
     + "</div>"
     + '<span class="preview-label">Preview</span>'
-    + '<p class="reposition-hint">Drag the photo or the text to reposition them, or use a slider to resize.</p>'
+    + '<p class="reposition-hint">Drag the photo or the text anywhere to reposition them, or use a slider to resize.</p>'
     + '<div class="live-preview-frame draggable"><canvas id="cdPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
     + (answer.photoCanvas
       ? '<div class="resize-row"><span class="resize-label">Photo size</span><input type="range" id="cdSizeSlider" min="40" max="300" value="' + Math.round((answer.photoTransform.scale || 1) * 100) + '"><button type="button" class="ghost-btn" id="cdResetBtn">Reset</button></div>'
@@ -922,24 +991,22 @@ function renderCountdownStep(body, entry, isLast) {
   function ensureTextState() {
     const hasPhoto = !!(answer.photoCanvas || answer.iconName);
     if (!answer.text || answer.textHasPhotoAtCompute !== hasPhoto) {
-      answer.text = defaultCountdownTextState(cdPreviewCtx, answer, answer.text && answer.text.fontKey);
+      answer.text = defaultCountdownTextState(cdPreviewCtx, answer, answer.text && answer.text.fontKey, answer.text && answer.text.wrap);
       answer.textHasPhotoAtCompute = hasPhoto;
     }
   }
 
-  function textHitBox() {
-    const text = R.formatCountdownText(R.daysUntil(answer.date || nextOccurrenceOf(6, 21)), answer.label);
-    cdPreviewCtx.font = "bold " + answer.text.size + "px " + answer.text.font;
-    const w = cdPreviewCtx.measureText(text).width;
-    const pad = 14;
-    return { x: answer.text.x - w / 2 - pad, y: answer.text.y - answer.text.size / 2 - pad, w: w + pad * 2, h: answer.text.size + pad * 2 };
-  }
+  function currentText() { return R.formatCountdownText(R.daysUntil(answer.date || nextOccurrenceOf(6, 21)), answer.label); }
+  function wrapMaxWidth() { return countdownTextLayout(!!(answer.photoCanvas || answer.iconName)).maxWidth; }
 
   function redraw() {
     ensureTextState();
     cdPreviewCtx.fillStyle = "#fff"; cdPreviewCtx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
     if (answer.photoCanvas) {
-      drawPhotoTransformed(cdPreviewCtx, answer.photoCanvas, CD_PHOTO_BOX, answer.photoTransform);
+      // Clipped to the FULL canvas, not CD_PHOTO_BOX -- the box only
+      // sets where the photo starts by default; once placed it can be
+      // dragged anywhere on the panel, not just within that starting spot.
+      drawPhotoTransformed(cdPreviewCtx, answer.photoCanvas, CD_PHOTO_BOX, answer.photoTransform, FULL_CANVAS_BOX);
     } else if (answer.iconName) {
       cdPreviewCtx.strokeStyle = "#000"; cdPreviewCtx.lineWidth = 2; cdPreviewCtx.setLineDash([6, 4]);
       cdPreviewCtx.strokeRect(CD_PHOTO_BOX.x, CD_PHOTO_BOX.y, CD_PHOTO_BOX.w, CD_PHOTO_BOX.h);
@@ -947,26 +1014,31 @@ function renderCountdownStep(body, entry, isLast) {
       cdPreviewCtx.fillStyle = "#000"; cdPreviewCtx.strokeStyle = "#000";
       R.ICONS[answer.iconName](cdPreviewCtx, CD_PHOTO_BOX.x + CD_PHOTO_BOX.w / 2, CD_PHOTO_BOX.y + CD_PHOTO_BOX.h / 2, Math.min(CD_PHOTO_BOX.w, CD_PHOTO_BOX.h) * 0.7);
     }
-    const text = R.formatCountdownText(R.daysUntil(answer.date || nextOccurrenceOf(6, 21)), answer.label);
-    drawTextObj(cdPreviewCtx, text, answer.text);
+    drawCountdownText(cdPreviewCtx, currentText(), answer.text, wrapMaxWidth());
 
     const photoSlider = document.getElementById("cdSizeSlider");
     if (photoSlider && answer.photoTransform) photoSlider.value = Math.round((answer.photoTransform.scale || 1) * 100);
     document.getElementById("cdTextSizeSlider").value = answer.text.size;
     document.querySelectorAll("#cdFontRow [data-font-key]").forEach((b) => b.classList.toggle("active", b.dataset.fontKey === answer.text.fontKey));
+    document.querySelectorAll("#cdWrapRow [data-wrap]").forEach((b) => b.classList.toggle("active", (b.dataset.wrap === "true") === !!answer.text.wrap));
   }
   redraw();
 
   attachTextDrag(cdPreviewCanvas, answer.text, (x, y) => {
-    const box = textHitBox();
+    const box = countdownTextBounds(cdPreviewCtx, currentText(), answer.text, wrapMaxWidth());
     return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
   }, redraw);
+
+  document.querySelectorAll("#cdWrapRow [data-wrap]").forEach((btn) => btn.addEventListener("click", () => {
+    answer.text.wrap = btn.dataset.wrap === "true";
+    redraw();
+  }));
   document.getElementById("cdTextSizeSlider").addEventListener("input", (evt) => {
     answer.text.size = parseInt(evt.target.value, 10);
     redraw();
   });
   document.getElementById("cdTextResetBtn").addEventListener("click", () => {
-    answer.text = defaultCountdownTextState(cdPreviewCtx, answer, answer.text.fontKey);
+    answer.text = defaultCountdownTextState(cdPreviewCtx, answer, answer.text.fontKey, answer.text.wrap);
     redraw();
   });
   document.querySelectorAll("#cdFontRow [data-font-key]").forEach((btn) => btn.addEventListener("click", () => {
@@ -976,7 +1048,7 @@ function renderCountdownStep(body, entry, isLast) {
   }));
 
   if (answer.photoCanvas) {
-    attachPhotoDrag(cdPreviewCanvas, answer.photoTransform, redraw, CD_PHOTO_BOX);
+    attachPhotoDrag(cdPreviewCanvas, answer.photoTransform, redraw, () => photoTransformedBounds(answer.photoCanvas, CD_PHOTO_BOX, answer.photoTransform));
     document.getElementById("cdSizeSlider").addEventListener("input", (evt) => {
       answer.photoTransform.scale = parseInt(evt.target.value, 10) / 100;
       redraw();
@@ -1401,7 +1473,7 @@ async function publishCountdown(slotNum, answer) {
   const base = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
   const baseCtx = base.getContext("2d");
   if (answer.photoCanvas) {
-    drawPhotoTransformed(baseCtx, answer.photoCanvas, CD_PHOTO_BOX, answer.photoTransform);
+    drawPhotoTransformed(baseCtx, answer.photoCanvas, CD_PHOTO_BOX, answer.photoTransform, FULL_CANVAS_BOX);
   } else if (answer.iconName) {
     baseCtx.fillStyle = "#000"; baseCtx.strokeStyle = "#000";
     R.ICONS[answer.iconName](baseCtx, CD_PHOTO_BOX.x + CD_PHOTO_BOX.w / 2, CD_PHOTO_BOX.y + CD_PHOTO_BOX.h / 2, Math.min(CD_PHOTO_BOX.w, CD_PHOTO_BOX.h) * 0.7);
@@ -1414,12 +1486,23 @@ async function publishCountdown(slotNum, answer) {
   // Home's "Send now", which re-publishes from saved dynamicMeta alone)
   // won't have one, so fall back to the same auto-placement the step
   // starts from.
-  const textState = answer.text || defaultCountdownTextState(fullCtx, answer, null);
+  const textState = answer.text || defaultCountdownTextState(fullCtx, answer, null, false);
   const text = R.formatCountdownText(R.daysUntil(answer.date), answer.label);
-  drawTextObj(fullCtx, text, textState);
+  const hasPhoto = !!(answer.photoCanvas || answer.iconName);
+  drawCountdownText(fullCtx, text, textState, countdownTextLayout(hasPhoto).maxWidth);
   const dynamicMeta = {
     type: "countdown", targetDate: answer.date, label: answer.label || "",
     x: textState.x, y: textState.y, size: textState.size, fontKey: textState.fontKey, outline: textState.outline, inverted: false
+    // NOTE: `wrap` is deliberately NOT included here. The daily Cloud
+    // Function regen job (functions/lib/dynamic.js) redraws this text
+    // fresh every day from a single-line formatCountdownText+fillText,
+    // the same as design/index.html's own countdown layer -- it has no
+    // concept of wrapping. A "Multiple lines" countdown therefore
+    // renders correctly today (this publish draws it directly), but
+    // TOMORROW's auto-refresh will fall back to one line at this same
+    // font size. Flagged to the user rather than silently shipping a
+    // look that quietly reverts after a day; proper fix is a backend
+    // change outside design-v2's own files.
   };
   await finishPublish(slotNum, full, dynamicMeta, base);
 }
