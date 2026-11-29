@@ -537,6 +537,69 @@ function drawContain(ctx, srcCanvas, box) {
   ctx.drawImage(srcCanvas, x, y, w, h);
 }
 
+// ================= Photo resize/reposition =================
+// A transform is {scale, offsetX, offsetY}: scale is a multiplier on
+// top of the box's own natural "contain" fit (1 = fits the box exactly,
+// 2 = twice that size), offsetX/offsetY are canvas-unit pixel shifts
+// from the box's center. Drawing always clips to the box, so dragging
+// or zooming never spills content outside it.
+function defaultPhotoTransform() { return { scale: 1, offsetX: 0, offsetY: 0 }; }
+
+function drawPhotoTransformed(ctx, srcCanvas, box, transform) {
+  const t = transform || defaultPhotoTransform();
+  const fitScale = Math.min(box.w / srcCanvas.width, box.h / srcCanvas.height);
+  const scale = fitScale * (t.scale || 1);
+  const w = srcCanvas.width * scale, h = srcCanvas.height * scale;
+  const cx = box.x + box.w / 2 + (t.offsetX || 0);
+  const cy = box.y + box.h / 2 + (t.offsetY || 0);
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(box.x, box.y, box.w, box.h);
+  ctx.clip();
+  ctx.drawImage(srcCanvas, cx - w / 2, cy - h / 2, w, h);
+  ctx.restore();
+}
+
+// Lets a person drag directly on the live-preview canvas to reposition
+// the photo within `box` -- pointer deltas are in on-screen CSS pixels,
+// so they're scaled up to canvas units by the canvas's own CSS-vs-
+// attribute size ratio (same conversion design/index.html's own
+// canvasPoint() uses for its pen/placement tools).
+// `hitBox`, when given, restricts where a drag can START to that
+// canvas-unit region -- used on the Countdown step, where the preview
+// canvas also shows the countdown text outside the photo box and
+// dragging there shouldn't move the photo.
+function attachPhotoDrag(canvas, transform, onChange, hitBox) {
+  let dragging = false, lastX = 0, lastY = 0;
+  canvas.style.touchAction = "none";
+  function down(evt) {
+    if (hitBox) {
+      const scaleFactor = canvas.width / canvas.getBoundingClientRect().width;
+      const rect = canvas.getBoundingClientRect();
+      const x = (evt.clientX - rect.left) * scaleFactor, y = (evt.clientY - rect.top) * scaleFactor;
+      if (x < hitBox.x || x > hitBox.x + hitBox.w || y < hitBox.y || y > hitBox.y + hitBox.h) return;
+    }
+    dragging = true; lastX = evt.clientX; lastY = evt.clientY;
+    canvas.setPointerCapture(evt.pointerId);
+  }
+  function move(evt) {
+    if (!dragging) return;
+    const scaleFactor = canvas.width / canvas.getBoundingClientRect().width;
+    transform.offsetX = (transform.offsetX || 0) + (evt.clientX - lastX) * scaleFactor;
+    transform.offsetY = (transform.offsetY || 0) + (evt.clientY - lastY) * scaleFactor;
+    lastX = evt.clientX; lastY = evt.clientY;
+    onChange();
+  }
+  function up(evt) {
+    dragging = false;
+    try { canvas.releasePointerCapture(evt.pointerId); } catch (err) { /* already released */ }
+  }
+  canvas.addEventListener("pointerdown", down);
+  canvas.addEventListener("pointermove", move);
+  canvas.addEventListener("pointerup", up);
+  canvas.addEventListener("pointercancel", up);
+}
+
 function opaqueCopy(canvas) {
   const out = blankCanvas(canvas.width, canvas.height);
   out.getContext("2d").drawImage(canvas, 0, 0);
@@ -630,6 +693,7 @@ function openPhotoStyleModal(img, onChoose) {
 
 // ================= Setup wizard =================
 const CD_PHOTO_BOX = { x: 40, y: 26, w: 210, h: 220 };
+const UP_PHOTO_BOX = { x: 20, y: 10, w: R.CANVAS_WIDTH - 40, h: R.CANVAS_HEIGHT - 20 };
 const CD_FONT = "'Bungee', sans-serif";
 const CD_FONT_KEY = "block";
 
@@ -698,8 +762,9 @@ function goToNextSetupStep() {
 // ---- Countdown step ----
 function renderCountdownStep(body, entry, isLast) {
   const answer = state.setupAnswers.countdown || (state.setupAnswers.countdown = {
-    presetKey: "summer", label: "Summer at the shore", date: nextOccurrenceOf(6, 21), photoKind: null, photoCanvas: null, iconName: null
+    presetKey: "summer", label: "Summer at the shore", date: nextOccurrenceOf(6, 21), photoKind: null, photoCanvas: null, iconName: null, photoTransform: defaultPhotoTransform()
   });
+  if (!answer.photoTransform) answer.photoTransform = defaultPhotoTransform();
 
   const chipsHtml = COUNTDOWN_PRESETS.map((p) =>
     '<button type="button" class="choice-chip' + (answer.presetKey === p.key ? " active" : "") + '" data-preset="' + p.key + '">' + p.label + "</button>"
@@ -727,7 +792,11 @@ function renderCountdownStep(body, entry, isLast) {
     + '<span class="field-help">We turn your photo into black-and-white line art for the display.</span>'
     + "</div>"
     + '<span class="preview-label">Preview</span>'
-    + '<div class="live-preview-frame"><canvas id="cdPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + (answer.photoCanvas ? '<p class="reposition-hint">Drag your photo to reposition it, or use the slider to resize.</p>' : "")
+    + '<div class="live-preview-frame' + (answer.photoCanvas ? " draggable" : "") + '"><canvas id="cdPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + (answer.photoCanvas
+      ? '<div class="resize-row"><span class="resize-label">Size</span><input type="range" id="cdSizeSlider" min="60" max="220" value="' + Math.round((answer.photoTransform.scale || 1) * 100) + '"><button type="button" class="ghost-btn" id="cdResetBtn">Reset</button></div>'
+      : "")
     + '<p class="setup-status" id="cdStatus"></p>'
     + '<button type="button" class="big-btn" id="cdNextBtn">' + (isLast ? "Send to my clock ✓" : "Next: your team →") + "</button>";
 
@@ -737,7 +806,7 @@ function renderCountdownStep(body, entry, isLast) {
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
     const hasPhoto = !!(answer.photoCanvas || answer.iconName);
     if (answer.photoCanvas) {
-      drawContain(ctx, answer.photoCanvas, CD_PHOTO_BOX);
+      drawPhotoTransformed(ctx, answer.photoCanvas, CD_PHOTO_BOX, answer.photoTransform);
     } else if (answer.iconName) {
       ctx.strokeStyle = "#000"; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
       ctx.strokeRect(CD_PHOTO_BOX.x, CD_PHOTO_BOX.y, CD_PHOTO_BOX.w, CD_PHOTO_BOX.h);
@@ -751,6 +820,19 @@ function renderCountdownStep(body, entry, isLast) {
     drawTextObj(ctx, text, { x: layout.x, y: layout.y, size, font: CD_FONT, outline: true });
   }
   redraw();
+
+  if (answer.photoCanvas) {
+    attachPhotoDrag(document.getElementById("cdPreviewCanvas"), answer.photoTransform, redraw, CD_PHOTO_BOX);
+    document.getElementById("cdSizeSlider").addEventListener("input", (evt) => {
+      answer.photoTransform.scale = parseInt(evt.target.value, 10) / 100;
+      redraw();
+    });
+    document.getElementById("cdResetBtn").addEventListener("click", () => {
+      answer.photoTransform = defaultPhotoTransform();
+      document.getElementById("cdSizeSlider").value = 100;
+      redraw();
+    });
+  }
 
   document.getElementById("cdLabelInput").addEventListener("input", (evt) => { answer.label = evt.target.value; redraw(); });
   document.getElementById("cdDateInput").addEventListener("input", (evt) => { answer.date = evt.target.value; redraw(); });
@@ -796,6 +878,7 @@ function renderCountdownStep(body, entry, isLast) {
           answer.photoKind = "photo";
           answer.photoCanvas = canvas;
           answer.photoStyle = style;
+          answer.photoTransform = defaultPhotoTransform();
           answer.iconName = null;
           document.getElementById("cdIconRow").style.display = "none";
           renderCountdownStep(body, entry, isLast); // re-render so the "Try a different style" link appears
@@ -972,7 +1055,8 @@ function escapeAttr(str) { return escapeHtmlLocal(str || ""); }
 
 // ---- Upload photo step ----
 function renderUploadPhotoStep(body, entry, isLast) {
-  const answer = state.setupAnswers.uploadPhoto || (state.setupAnswers.uploadPhoto = { style: null, canvas: null, sourceImg: null });
+  const answer = state.setupAnswers.uploadPhoto || (state.setupAnswers.uploadPhoto = { style: null, canvas: null, sourceImg: null, transform: defaultPhotoTransform() });
+  if (!answer.transform) answer.transform = defaultPhotoTransform();
 
   body.innerHTML = ''
     + '<h1 class="v2-title" style="font-size:22px;">Upload a photo</h1>'
@@ -981,7 +1065,11 @@ function renderUploadPhotoStep(body, entry, isLast) {
     + '<button type="button" class="big-btn secondary" id="upPickBtn" style="margin-bottom:8px;">' + (answer.canvas ? "Choose a different photo" : "Choose a photo") + "</button>"
     + (answer.canvas ? '<button type="button" class="ghost-btn" id="upChangeStyleBtn" style="display:block;margin:0 auto 16px;">Try a different style</button>' : "")
     + '<span class="preview-label">Preview</span>'
-    + '<div class="live-preview-frame"><canvas id="upPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + (answer.canvas ? '<p class="reposition-hint">Drag the photo to reposition it, or use the slider to resize.</p>' : "")
+    + '<div class="live-preview-frame' + (answer.canvas ? " draggable" : "") + '"><canvas id="upPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+    + (answer.canvas
+      ? '<div class="resize-row"><span class="resize-label">Size</span><input type="range" id="upSizeSlider" min="60" max="220" value="' + Math.round((answer.transform.scale || 1) * 100) + '"><button type="button" class="ghost-btn" id="upResetBtn">Reset</button></div>'
+      : "")
     + '<p class="setup-status" id="upStatus"></p>'
     + '<button type="button" class="big-btn" id="upNextBtn"' + (answer.canvas ? "" : " disabled") + '>' + (isLast ? "Send to my clock ✓" : "Next →") + "</button>";
 
@@ -989,14 +1077,28 @@ function renderUploadPhotoStep(body, entry, isLast) {
     const canvas = document.getElementById("upPreviewCanvas");
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
-    if (answer.canvas) drawContain(ctx, answer.canvas, { x: 20, y: 10, w: R.CANVAS_WIDTH - 40, h: R.CANVAS_HEIGHT - 20 });
+    if (answer.canvas) drawPhotoTransformed(ctx, answer.canvas, UP_PHOTO_BOX, answer.transform);
   }
   redraw();
+
+  if (answer.canvas) {
+    attachPhotoDrag(document.getElementById("upPreviewCanvas"), answer.transform, redraw);
+    document.getElementById("upSizeSlider").addEventListener("input", (evt) => {
+      answer.transform.scale = parseInt(evt.target.value, 10) / 100;
+      redraw();
+    });
+    document.getElementById("upResetBtn").addEventListener("click", () => {
+      answer.transform = defaultPhotoTransform();
+      document.getElementById("upSizeSlider").value = 100;
+      redraw();
+    });
+  }
 
   function choosePhoto(canvas, style) {
     answer.canvas = canvas;
     answer.style = style;
-    renderUploadPhotoStep(body, entry, isLast); // re-render so the Next button + "try a different style" link update
+    answer.transform = defaultPhotoTransform();
+    renderUploadPhotoStep(body, entry, isLast); // re-render so the Next button + resize controls appear
   }
 
   document.getElementById("upPickBtn").addEventListener("click", () => document.getElementById("upPhotoInput").click());
@@ -1144,7 +1246,7 @@ async function publishCountdown(slotNum, answer) {
   const baseCtx = base.getContext("2d");
   const hasPhoto = !!(answer.photoCanvas || answer.iconName);
   if (answer.photoCanvas) {
-    drawContain(baseCtx, answer.photoCanvas, CD_PHOTO_BOX);
+    drawPhotoTransformed(baseCtx, answer.photoCanvas, CD_PHOTO_BOX, answer.photoTransform);
   } else if (answer.iconName) {
     baseCtx.fillStyle = "#000"; baseCtx.strokeStyle = "#000";
     R.ICONS[answer.iconName](baseCtx, CD_PHOTO_BOX.x + CD_PHOTO_BOX.w / 2, CD_PHOTO_BOX.y + CD_PHOTO_BOX.h / 2, Math.min(CD_PHOTO_BOX.w, CD_PHOTO_BOX.h) * 0.7);
@@ -1218,7 +1320,7 @@ async function publishUploadPhoto(slotNum, answer) {
   if (!answer || !answer.canvas) throw new Error("Missing photo answer");
   const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
   const ctx = full.getContext("2d");
-  drawContain(ctx, answer.canvas, { x: 20, y: 10, w: R.CANVAS_WIDTH - 40, h: R.CANVAS_HEIGHT - 20 });
+  drawPhotoTransformed(ctx, answer.canvas, UP_PHOTO_BOX, answer.transform);
   await finishPublish(slotNum, full, null, null); // static-only -- no dynamic layer, no daily redraw needed
 }
 

@@ -238,6 +238,14 @@
     padding: 11px 14px; font-size: 14px; font-weight: 800; margin-bottom: 7px;
   }
 
+  /* ---------- Photo resize/reposition ---------- */
+  .resize-row { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; }
+  .resize-row span.resize-label { font-size: 13px; font-weight: 800; flex-shrink: 0; }
+  .resize-row input[type="range"] { flex: 1; accent-color: var(--navy); }
+  .reposition-hint { font-size: 12px; color: var(--ink-soft); font-weight: 600; margin: 0 0 6px; }
+  .live-preview-frame.draggable canvas { cursor: grab; touch-action: none; }
+  .live-preview-frame.draggable canvas:active { cursor: grabbing; }
+
   /* ---------- Photo style picker modal ---------- */
   .photo-style-overlay {
     position: fixed; inset: 0; background: rgba(31, 51, 71, 0.62); display: flex; align-items: center;
