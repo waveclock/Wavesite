@@ -547,7 +547,11 @@ function defaultPhotoTransform() { return { scale: 1, offsetX: 0, offsetY: 0 }; 
 
 function drawPhotoTransformed(ctx, srcCanvas, box, transform) {
   const t = transform || defaultPhotoTransform();
-  const fitScale = Math.min(box.w / srcCanvas.width, box.h / srcCanvas.height);
+  // Fits to the box's HEIGHT, not "contain" -- the default (scale 1)
+  // always fills the box top to bottom with no vertical margin, cropping
+  // the sides instead if the photo's wider than the box. Dragging/
+  // resizing works the same either way, just starting from this fill.
+  const fitScale = box.h / srcCanvas.height;
   const scale = fitScale * (t.scale || 1);
   const w = srcCanvas.width * scale, h = srcCanvas.height * scale;
   const cx = box.x + box.w / 2 + (t.offsetX || 0);
@@ -565,35 +569,81 @@ function drawPhotoTransformed(ctx, srcCanvas, box, transform) {
 // so they're scaled up to canvas units by the canvas's own CSS-vs-
 // attribute size ratio (same conversion design/index.html's own
 // canvasPoint() uses for its pen/placement tools).
-// `hitBox`, when given, restricts where a drag can START to that
-// canvas-unit region -- used on the Countdown step, where the preview
-// canvas also shows the countdown text outside the photo box and
-// dragging there shouldn't move the photo.
+// `hitBox`, when given, restricts where the FIRST finger/pointer down
+// can land to that canvas-unit region -- used on the Countdown step,
+// where the preview canvas also shows the countdown text outside the
+// photo box and dragging there shouldn't move the photo. A second
+// finger coming down anywhere switches to pinch-to-zoom (scales
+// `transform.scale`, clamped to the same 0.4-3x range the size slider
+// allows); dropping back to one finger resumes panning from wherever
+// that finger is.
 function attachPhotoDrag(canvas, transform, onChange, hitBox) {
-  let dragging = false, lastX = 0, lastY = 0;
+  const pointers = new Map(); // pointerId -> last {x, y} in CSS px
+  let mode = null; // "pan" | "pinch"
+  let panLastX = 0, panLastY = 0;
+  let pinchLastDist = 0;
   canvas.style.touchAction = "none";
+
+  function scaleFactor() { return canvas.width / canvas.getBoundingClientRect().width; }
+
+  function insideHitBox(clientX, clientY) {
+    if (!hitBox) return true;
+    const rect = canvas.getBoundingClientRect();
+    const sf = scaleFactor();
+    const x = (clientX - rect.left) * sf, y = (clientY - rect.top) * sf;
+    return x >= hitBox.x && x <= hitBox.x + hitBox.w && y >= hitBox.y && y <= hitBox.y + hitBox.h;
+  }
+
+  function pinchDistance() {
+    const pts = Array.from(pointers.values());
+    return Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+  }
+
   function down(evt) {
-    if (hitBox) {
-      const scaleFactor = canvas.width / canvas.getBoundingClientRect().width;
-      const rect = canvas.getBoundingClientRect();
-      const x = (evt.clientX - rect.left) * scaleFactor, y = (evt.clientY - rect.top) * scaleFactor;
-      if (x < hitBox.x || x > hitBox.x + hitBox.w || y < hitBox.y || y > hitBox.y + hitBox.h) return;
+    if (pointers.size === 0 && !insideHitBox(evt.clientX, evt.clientY)) return;
+    pointers.set(evt.pointerId, { x: evt.clientX, y: evt.clientY });
+    try { canvas.setPointerCapture(evt.pointerId); } catch (err) { /* not capturable -- still track the pointer */ }
+    if (pointers.size === 1) {
+      mode = "pan";
+      panLastX = evt.clientX; panLastY = evt.clientY;
+    } else if (pointers.size === 2) {
+      mode = "pinch";
+      pinchLastDist = pinchDistance();
     }
-    dragging = true; lastX = evt.clientX; lastY = evt.clientY;
-    canvas.setPointerCapture(evt.pointerId);
   }
+
   function move(evt) {
-    if (!dragging) return;
-    const scaleFactor = canvas.width / canvas.getBoundingClientRect().width;
-    transform.offsetX = (transform.offsetX || 0) + (evt.clientX - lastX) * scaleFactor;
-    transform.offsetY = (transform.offsetY || 0) + (evt.clientY - lastY) * scaleFactor;
-    lastX = evt.clientX; lastY = evt.clientY;
-    onChange();
+    if (!pointers.has(evt.pointerId)) return;
+    pointers.set(evt.pointerId, { x: evt.clientX, y: evt.clientY });
+    if (mode === "pan" && pointers.size === 1) {
+      const sf = scaleFactor();
+      transform.offsetX = (transform.offsetX || 0) + (evt.clientX - panLastX) * sf;
+      transform.offsetY = (transform.offsetY || 0) + (evt.clientY - panLastY) * sf;
+      panLastX = evt.clientX; panLastY = evt.clientY;
+      onChange();
+    } else if (mode === "pinch" && pointers.size === 2) {
+      const dist = pinchDistance();
+      if (pinchLastDist > 0) {
+        const ratio = dist / pinchLastDist;
+        transform.scale = Math.max(0.4, Math.min(3, (transform.scale || 1) * ratio));
+      }
+      pinchLastDist = dist;
+      onChange();
+    }
   }
+
   function up(evt) {
-    dragging = false;
+    pointers.delete(evt.pointerId);
     try { canvas.releasePointerCapture(evt.pointerId); } catch (err) { /* already released */ }
+    if (pointers.size === 1) {
+      mode = "pan";
+      const remaining = Array.from(pointers.values())[0];
+      panLastX = remaining.x; panLastY = remaining.y;
+    } else if (pointers.size === 0) {
+      mode = null;
+    }
   }
+
   canvas.addEventListener("pointerdown", down);
   canvas.addEventListener("pointermove", move);
   canvas.addEventListener("pointerup", up);
@@ -795,7 +845,7 @@ function renderCountdownStep(body, entry, isLast) {
     + (answer.photoCanvas ? '<p class="reposition-hint">Drag your photo to reposition it, or use the slider to resize.</p>' : "")
     + '<div class="live-preview-frame' + (answer.photoCanvas ? " draggable" : "") + '"><canvas id="cdPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
     + (answer.photoCanvas
-      ? '<div class="resize-row"><span class="resize-label">Size</span><input type="range" id="cdSizeSlider" min="60" max="220" value="' + Math.round((answer.photoTransform.scale || 1) * 100) + '"><button type="button" class="ghost-btn" id="cdResetBtn">Reset</button></div>'
+      ? '<div class="resize-row"><span class="resize-label">Size</span><input type="range" id="cdSizeSlider" min="40" max="300" value="' + Math.round((answer.photoTransform.scale || 1) * 100) + '"><button type="button" class="ghost-btn" id="cdResetBtn">Reset</button></div>'
       : "")
     + '<p class="setup-status" id="cdStatus"></p>'
     + '<button type="button" class="big-btn" id="cdNextBtn">' + (isLast ? "Send to my clock ✓" : "Next: your team →") + "</button>";
@@ -818,6 +868,8 @@ function renderCountdownStep(body, entry, isLast) {
     const text = R.formatCountdownText(R.daysUntil(answer.date || nextOccurrenceOf(6, 21)), answer.label);
     const size = fitFontSize(ctx, text, CD_FONT, layout.maxWidth, 64, 22);
     drawTextObj(ctx, text, { x: layout.x, y: layout.y, size, font: CD_FONT, outline: true });
+    const slider = document.getElementById("cdSizeSlider");
+    if (slider && answer.photoTransform) slider.value = Math.round((answer.photoTransform.scale || 1) * 100);
   }
   redraw();
 
@@ -1068,7 +1120,7 @@ function renderUploadPhotoStep(body, entry, isLast) {
     + (answer.canvas ? '<p class="reposition-hint">Drag the photo to reposition it, or use the slider to resize.</p>' : "")
     + '<div class="live-preview-frame' + (answer.canvas ? " draggable" : "") + '"><canvas id="upPreviewCanvas" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
     + (answer.canvas
-      ? '<div class="resize-row"><span class="resize-label">Size</span><input type="range" id="upSizeSlider" min="60" max="220" value="' + Math.round((answer.transform.scale || 1) * 100) + '"><button type="button" class="ghost-btn" id="upResetBtn">Reset</button></div>'
+      ? '<div class="resize-row"><span class="resize-label">Size</span><input type="range" id="upSizeSlider" min="40" max="300" value="' + Math.round((answer.transform.scale || 1) * 100) + '"><button type="button" class="ghost-btn" id="upResetBtn">Reset</button></div>'
       : "")
     + '<p class="setup-status" id="upStatus"></p>'
     + '<button type="button" class="big-btn" id="upNextBtn"' + (answer.canvas ? "" : " disabled") + '>' + (isLast ? "Send to my clock ✓" : "Next →") + "</button>";
@@ -1078,6 +1130,8 @@ function renderUploadPhotoStep(body, entry, isLast) {
     const ctx = canvas.getContext("2d");
     ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
     if (answer.canvas) drawPhotoTransformed(ctx, answer.canvas, UP_PHOTO_BOX, answer.transform);
+    const slider = document.getElementById("upSizeSlider");
+    if (slider && answer.transform) slider.value = Math.round((answer.transform.scale || 1) * 100);
   }
   redraw();
 
