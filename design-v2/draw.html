@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>Draw Your Own — My WaveClock</title>
+<title>Draw Your Own — My 3 Custom Screens</title>
 <!--
   Part of design-v2 (see index.html's own top comment) -- this is the
   SAME canvas editor as ../design/index.html, hand-copied here verbatim
@@ -1211,7 +1211,7 @@
     noDeviceMsg.style.display = "block";
     editor.style.display = "none";
   } else {
-    deviceTag.textContent = "Designing for " + deviceId + " — Screen " + screen;
+    deviceTag.textContent = "Screen " + screen;
     publishBtn.textContent = "Select as screen " + screen;
     if (backToManageLink) backToManageLink.href = "../manage/?id=" + encodeURIComponent(deviceId);
     if (backToMyScreensLink) backToMyScreensLink.href = "./index.html?id=" + encodeURIComponent(deviceId);
@@ -7800,7 +7800,7 @@
       // Nothing is uploaded here anymore -- this hands the finished
       // drawing back to index.html, which stages it (same as every other
       // screen type) so it only actually goes to the clock once the
-      // customer hits Save on "My WaveClock" there.
+      // customer hits Save on "My 3 Custom Screens" there.
       const composite = getCompositeCanvas();
       const previewCanvas = getPublishPreviewCanvas(composite);
       const previewDataUrl = previewCanvas.toDataURL("image/png");
