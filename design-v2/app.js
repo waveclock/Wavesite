@@ -223,7 +223,7 @@ const REGISTRY = [
     thumb: imageThumb("tideTimeline")
   },
   {
-    id: "uploadPhoto", name: "Upload a photo", category: "recommended",
+    id: "uploadPhoto", name: "Upload a photo", category: "photos",
     description: "Turn a photo into line art for the display",
     needsSetup: true, setupKind: "uploadPhoto", availableIf: () => true,
     thumb: imageThumb("uploadPhoto")
@@ -280,7 +280,7 @@ const state = {
   setupIndex: 0,
   setupAnswers: {}, // id -> answer data
   gallerySlot: null, // which slot number the gallery is replacing
-  galleryFilter: "recommended",
+  galleryFilter: "all",
   // Replacing or editing ONE slot (Swap screen / Edit) no longer writes
   // to the server the moment that flow finishes -- it computes the new
   // design and stashes it here instead, so Home can show it as a
@@ -541,7 +541,7 @@ function renderPick() {
   const seeAllLink = document.getElementById("seeAllLink");
   if (seeAllLink) seeAllLink.addEventListener("click", (evt) => {
     evt.preventDefault();
-    openGallery(null, "recommended");
+    openGallery(null, "all");
   });
 }
 
@@ -2230,7 +2230,7 @@ function renderHome() {
     const toggle = document.getElementById("slotToggle" + slotNum);
     if (toggle) toggle.addEventListener("change", () => onSlotToggle(slotNum, toggle.checked));
     const swapBtn = document.getElementById("slotSwapBtn" + slotNum);
-    if (swapBtn) swapBtn.addEventListener("click", () => openGallery(slotNum, "recommended"));
+    if (swapBtn) swapBtn.addEventListener("click", () => openGallery(slotNum, "all"));
     const editBtn = document.getElementById("slotEditBtn" + slotNum);
     if (editBtn) editBtn.addEventListener("click", () => openSingleSlotEdit(slotNum, display));
   });
@@ -2377,12 +2377,16 @@ function openSingleSlotEdit(slotNum, display) {
 // ================= Swap gallery =================
 function openGallery(slotNum, filter) {
   state.gallerySlot = slotNum;
-  state.galleryFilter = filter || "recommended";
+  state.galleryFilter = filter || "all";
   setView("gallery");
 }
 
 const GALLERY_FILTERS = [
-  { key: "recommended", label: "Recommended" }
+  { key: "all", label: "All" },
+  { key: "photos", label: "Photos" },
+  { key: "sky", label: "Sky & Tides" },
+  { key: "sports", label: "Sports" },
+  { key: "local", label: "Local" }
 ];
 
 // Illustrative only (this card represents 5 different screens, not one
@@ -2440,7 +2444,8 @@ function drawLocalWaveIcon(ctx, cx, cy) {
 function renderGallery() {
   const device = deviceCtx();
   const slotNum = state.gallerySlot;
-  const pickable = REGISTRY.filter((r) => r.availableIf(device));
+  const pickable = REGISTRY.filter((r) => r.availableIf(device))
+    .filter((r) => state.galleryFilter === "all" || r.category === state.galleryFilter);
 
   const chipsHtml = GALLERY_FILTERS.map((f) =>
     '<button type="button" class="chip' + (state.galleryFilter === f.key ? " active" : "") + '" data-filter="' + f.key + '" style="cursor:pointer;flex-shrink:0;">' + f.label + "</button>"
@@ -2460,7 +2465,8 @@ function renderGallery() {
   // styled as an ordinary gallery card (real thumbnail, title,
   // description, button) rather than a plain text link, so it reads as
   // one more option among the rest instead of an afterthought.
-  const localCardHtml = '<a href="./local-info-gallery.html?id=' + encodeURIComponent(deviceId) + (slotNum ? "&screen=" + slotNum : "") + '" class="gallery-card" style="display:block;text-decoration:none;color:inherit;">'
+  const showLocalCard = state.galleryFilter === "all" || state.galleryFilter === "local";
+  const localCardHtml = !showLocalCard ? "" : '<a href="./local-info-gallery.html?id=' + encodeURIComponent(deviceId) + (slotNum ? "&screen=" + slotNum : "") + '" class="gallery-card" style="display:block;text-decoration:none;color:inherit;">'
     + '<div class="gallery-card-preview"><canvas id="localScreensThumb" width="300" height="103"></canvas></div>'
     + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">More local screens</div><div class="gallery-card-desc">Beach flags, live music, hurricane tracker, street water, beach day</div></div>'
     + '<span class="gallery-use-btn" style="display:inline-flex;align-items:center;justify-content:center;">Browse &rarr;</span></div></a>';
@@ -2472,14 +2478,15 @@ function renderGallery() {
   }).join("");
 
   const titleHtml = slotNum
-    ? "Pick a screen for slot " + '<span class="slot-number-badge">' + slotNum + "</span>"
+    ? "Pick a screen for slot " + '<span class="slot-number-badge small">' + slotNum + "</span>"
     : "Pick a screen";
 
   appEl.innerHTML = ''
-    + '<a href="#" class="back-link" id="galleryBackLink" style="display:block;margin-bottom:10px;">← Back to my screens</a>'
-    + '<h1 class="v2-title" style="font-size:26px;">' + titleHtml + '</h1>'
-    + '<p class="v2-subtitle">Every screen updates itself.</p>'
+    + '<div class="gallery-sticky-head">'
+    + '<div class="gallery-sticky-top-row"><a href="#" class="back-link" id="galleryBackLink">← Back</a>'
+    + '<h1 class="v2-title gallery-slot-title">' + titleHtml + '</h1></div>'
     + '<div class="gallery-chip-row">' + chipsHtml + "</div>"
+    + '</div>'
     + cardsHtml + localCardHtml
     + '<div class="already-on-label">Already on your clock</div>' + alreadyRows;
 

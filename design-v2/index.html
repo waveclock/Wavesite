@@ -75,6 +75,18 @@
     width: 36px; height: 36px; border-radius: 50%; background: var(--coral); color: var(--foam);
     font-size: 20px; font-weight: 800; vertical-align: middle; margin-left: 2px;
   }
+  .slot-number-badge.small { width: 26px; height: 26px; font-size: 15px; margin-left: 0; }
+
+  /* ---------- Swap gallery's sticky head -- Back, slot title, and
+     filter chips stay pinned while the cards below scroll, so you can
+     switch filters or back out without scrolling up first. ---------- */
+  .gallery-sticky-head {
+    position: sticky; top: 0; z-index: 20; background: var(--sand);
+    margin: 0 -18px; padding: 14px 18px 10px; border-bottom: 1.5px solid var(--driftwood);
+  }
+  .gallery-sticky-top-row { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+  h1.gallery-slot-title { font-size: 19px; margin: 0; line-height: 1.2; }
+  .gallery-sticky-head + .gallery-card { margin-top: 14px; }
   p.v2-subtitle { margin: 0 0 14px; font-size: 14.5px; color: var(--ink-soft); }
 
   .loc-row { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 700; color: var(--ink); margin-bottom: 16px; }
@@ -262,7 +274,7 @@
   .slot-action-btn.filled { border: 1.5px solid var(--navy); background: var(--navy); color: #fff; }
 
   /* ---------- Gallery ---------- */
-  .gallery-chip-row { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; padding-bottom: 2px; }
+  .gallery-chip-row { display: flex; gap: 8px; margin-bottom: 0; overflow-x: auto; padding-bottom: 2px; }
   .gallery-card { background: #fff; border: 1.5px solid var(--driftwood); border-radius: 16px; padding: 12px; margin-bottom: 12px; }
   .gallery-card-preview { background: #fff; border: 1.5px solid #1a1a1a; aspect-ratio: 792 / 272; margin-bottom: 10px; }
   .gallery-card-preview canvas { display: block; width: 100%; height: 100%; }
