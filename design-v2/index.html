@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>My WaveClock</title>
+<title>My 3 Custom Screens</title>
 <link rel="icon" type="image/png" href="../favicon.png">
 <link rel="apple-touch-icon" href="../apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -60,18 +60,21 @@
   .brand-mark { width: 36px; height: 36px; display: block; flex-shrink: 0; }
   .brand-row span { font-family: var(--body); font-weight: 700; font-size: 15px; color: var(--ink); }
 
-  .chips { display: flex; gap: 6px; align-items: center; font-size: 11px; font-weight: 700; letter-spacing: 0.02em; }
   .chip {
     border-radius: 999px; padding: 4px 10px; border: 1.5px solid var(--driftwood); color: var(--ink-soft);
     background: #fff; white-space: nowrap;
   }
   .chip.active { background: var(--navy); border-color: var(--navy); color: #fff; }
-  .chip.done { background: var(--good); border-color: var(--good); color: #fff; }
 
   .device-tag { text-align: center; font-size: 12px; color: var(--ink-soft); margin: 0 0 16px; }
   .device-tag.error { color: var(--coral-dark); }
 
   h1.v2-title { font-family: var(--heading); font-weight: 700; font-size: 26px; margin: 0 0 4px; line-height: 1.15; }
+  .slot-number-badge {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; border-radius: 50%; background: var(--coral); color: var(--foam);
+    font-size: 20px; font-weight: 800; vertical-align: middle; margin-left: 2px;
+  }
   p.v2-subtitle { margin: 0 0 14px; font-size: 14.5px; color: var(--ink-soft); }
 
   .loc-row { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 700; color: var(--ink); margin-bottom: 16px; }
@@ -308,7 +311,15 @@
   .status-msg { text-align: center; font-size: 13.5px; color: var(--ink-soft); padding: 40px 10px; }
   .status-msg.error { color: var(--coral-dark); }
   footer.v2-footer { text-align: center; font-size: 12px; color: var(--ink-soft); margin: 30px 0 10px; }
-  footer.v2-footer a { color: var(--ink-soft); }
+  footer.v2-footer p.manage-link-row { margin: 0 0 14px; }
+  .manage-link-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    padding: 14px 30px; border: 2px solid var(--driftwood); border-radius: 999px;
+    background: #fff; color: var(--ink); font-family: var(--body); font-weight: 700; font-size: 15px;
+    text-decoration: none;
+  }
+  .manage-link-btn:hover { background: var(--foam); }
+  .manage-link-btn:active { background: var(--sand); }
 </style>
 </head>
 <body>
@@ -316,14 +327,13 @@
   <div class="v2-header">
     <div class="brand-row">
       <img src="../logo.png" alt="WaveClock.net logo" class="brand-mark">
-      <span>My WaveClock</span>
+      <span>My 3 Custom Screens</span>
     </div>
-    <div class="chips" id="progressChips"></div>
   </div>
   <p class="device-tag" id="deviceTag"></p>
   <div id="app"></div>
   <footer class="v2-footer">
-    <p><a href="../manage/?id=" id="backToManageLink">Back to device menu</a></p>
+    <p class="manage-link-row"><a href="../manage/?id=" id="backToManageLink" class="manage-link-btn">Back to device menu</a></p>
     <p>waveclock.net &middot; v2 preview &mdash; not yet live</p>
   </footer>
 </div>

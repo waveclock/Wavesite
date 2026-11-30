@@ -30,7 +30,6 @@ const deviceId = params.get("id");
 const deviceTagEl = document.getElementById("deviceTag");
 const backToManageLink = document.getElementById("backToManageLink");
 const appEl = document.getElementById("app");
-const progressChipsEl = document.getElementById("progressChips");
 
 if (backToManageLink) backToManageLink.href = "../manage/?id=" + encodeURIComponent(deviceId || "");
 
@@ -389,7 +388,6 @@ async function boot() {
     appEl.innerHTML = '<p class="status-msg error">This link is missing your device ID &mdash; scan the QR code on your Wave Clock to get a working link.</p>';
     return;
   }
-  deviceTagEl.textContent = "Designing for " + deviceId;
   appEl.innerHTML = '<p class="status-msg">Loading your clock&rsquo;s screens&hellip;</p>';
 
   const [location, settings, slot1, slot2, slot3] = await Promise.all([
@@ -424,36 +422,13 @@ async function boot() {
   }
 }
 
-// ================= Router / progress chips =================
+// ================= Router =================
 function setView(view) {
   state.view = view;
   render();
 }
 
-function renderChips() {
-  const steps = [
-    { key: "pick", label: "1 PICK" },
-    { key: "setup", label: "2 SET UP" },
-    { key: "home", label: "3 DONE" }
-  ];
-  const order = ["pick", "setup", "home", "gallery"];
-  const activeIdx = state.view === "gallery" ? order.indexOf("home") : order.indexOf(state.view);
-  progressChipsEl.innerHTML = steps.map((s, i) => {
-    const stepIdx = order.indexOf(s.key);
-    // "DONE" is the last step, so it never gets to be "done" by the
-    // stepIdx < activeIdx rule below (nothing comes after it) -- being
-    // ON it (Home, or the Swap gallery reached from Home) already means
-    // the flow is finished, so it goes straight to the completed/green
-    // look instead of the same "active" blue the mid-flow steps use.
-    const cls = s.key === "home"
-      ? (stepIdx <= activeIdx ? "done" : "")
-      : (stepIdx === activeIdx ? "active" : (stepIdx < activeIdx ? "done" : ""));
-    return '<span class="chip ' + cls + '">' + s.label + "</span>";
-  }).join("");
-}
-
 function render() {
-  renderChips();
   if (state.view === "pick") return renderPick();
   if (state.view === "setup") return renderSetup();
   if (state.view === "home") return renderHome();
@@ -2189,7 +2164,7 @@ async function publishUploadPhoto(slotNum, answer) {
   await finishPublish(slotNum, full, null, null); // static-only -- no dynamic layer, no daily redraw needed
 }
 
-// ================= Home ("My WaveClock") =================
+// ================= Home ("My 3 Custom Screens") =================
 const DYNAMIC_REGISTRY_IDS = ["countdown", "team", "beachBuddy", "tideTimeline", "ocnjEvents"];
 
 function resolveSlotDisplay(slotNum) {
@@ -2227,7 +2202,7 @@ function renderHome() {
   const cardsHtml = [1, 2, 3].map((slotNum) => renderSlotCardHtml(slotNum)).join("");
   const pending = hasPendingChanges();
   appEl.innerHTML = ''
-    + '<h1 class="v2-title">My WaveClock</h1>'
+    + '<h1 class="v2-title">My 3 Custom Screens</h1>'
     + '<p class="v2-subtitle">Everything here updates itself once it’s set up.</p>'
     + cardsHtml
     + '<div class="sticky-bar"><span class="sticky-bar-note" id="homeSaveNote">' + (pending ? "You have changes not sent to your clock yet" : "✓ All set — on your clock within ~5 min") + '</span>'
@@ -2490,10 +2465,14 @@ function renderGallery() {
     return '<div class="already-row"><span>' + escapeHtmlLocal(label) + '</span><span>Slot ' + n + (d.kind === "empty" ? "" : " ✓") + "</span></div>";
   }).join("");
 
+  const titleHtml = slotNum
+    ? "Pick a screen for slot " + '<span class="slot-number-badge">' + slotNum + "</span>"
+    : "Pick a screen";
+
   appEl.innerHTML = ''
     + '<a href="#" class="back-link" id="galleryBackLink" style="display:block;margin-bottom:10px;">← Back to my screens</a>'
-    + '<h1 class="v2-title" style="font-size:26px;">Pick a screen</h1>'
-    + '<p class="v2-subtitle">' + (slotNum ? "Replacing <strong>slot " + slotNum + "</strong>. " : "") + "Every screen updates itself.</p>"
+    + '<h1 class="v2-title" style="font-size:26px;">' + titleHtml + '</h1>'
+    + '<p class="v2-subtitle">Every screen updates itself.</p>'
     + '<div class="gallery-chip-row">' + chipsHtml + "</div>"
     + cardsHtml + localCardHtml
     + '<div class="already-on-label">Already on your clock</div>' + alreadyRows;
