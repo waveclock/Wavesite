@@ -1,12 +1,13 @@
 // ============================================================================
-// design-v2 "pick -> set up -> done" flow. See index.html's top comment:
-// this is a review-only build, not linked anywhere live yet. It reads and
-// writes the exact same Storage paths design/index.html uses, and reuses
-// design/index.html's own rendering code via ./renderers.js (hand-copied
-// there, not imported, since this codebase has no shared build step and
-// design/index.html itself must stay untouched during this review).
-// "Draw your own" deliberately does NOT reimplement the canvas editor --
-// it just opens the real, unmodified design/index.html editor in a new tab.
+// The "pick -> set up -> done" custom-screen flow. See index.html's top
+// comment for how this replaced the original single-page editor (now
+// archived at ../design-v1-archive/index.html). Reads and writes the
+// exact same Storage paths the original editor used, and reuses its
+// rendering code via ./renderers.js (hand-copied here, not imported,
+// since this codebase has no shared build step between static pages).
+// "Draw your own" doesn't reimplement the canvas editor either -- it's
+// its own hand-copied standalone page, draw.html, rather than a tab out
+// to the archived original.
 // ============================================================================
 
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -35,7 +36,7 @@ const appEl = document.getElementById("app");
 if (backToManageLink) backToManageLink.href = "../manage/?id=" + encodeURIComponent(deviceId || "");
 
 // ================= Generic Storage helpers (same paths/shapes as
-// design/index.html -- see screenDesignPaths there for the full
+// design-v1-archive/index.html -- see screenDesignPaths there for the full
 // reasoning on why screen 1 dual-writes a legacy unsuffixed path). =====
 
 function screenDesignPaths(screenNum, suffix) {
@@ -105,7 +106,7 @@ function countdownHadPhotoOrIcon(meta) {
 }
 
 // Mirrors settings/index.html's own defaults exactly -- see
-// design/index.html's identical SETTINGS_DEFAULTS for why every one of
+// design-v1-archive/index.html's identical SETTINGS_DEFAULTS for why every one of
 // these fields must always be present (the firmware's parser rejects the
 // WHOLE payload otherwise, not just whatever's missing).
 const SETTINGS_DEFAULTS = {
@@ -647,7 +648,7 @@ async function sendAllPicksToClock() {
 
 // ================= Shared small drawing helper (not worth a round trip
 // to the fork for one 10-line function -- copied verbatim from
-// design/index.html's own drawText). =================
+// design-v1-archive/index.html's own drawText). =================
 function drawTextObj(ctx, content, obj) {
   ctx.font = "bold " + obj.size + "px " + obj.font;
   ctx.textAlign = "center";
@@ -1012,7 +1013,7 @@ const FULL_CANVAS_BOX = { x: 0, y: 0, w: R.CANVAS_WIDTH, h: R.CANVAS_HEIGHT };
 const CD_FONT = "'Bungee', sans-serif";
 const CD_FONT_KEY = "block";
 
-// Mirrors design/index.html's own Serif/Block/Pixel countdown font
+// Mirrors design-v1-archive/index.html's own Serif/Block/Pixel countdown font
 // buttons exactly (same font families and outline-vs-fill choice per
 // style) so a countdown made here looks the same as one made in the
 // full editor.
@@ -1476,7 +1477,7 @@ function escapeAttr(str) { return escapeHtmlLocal(str || ""); }
 
 // ---- Sun, Moon & Tide step ----
 // Same NOAA station list + Nominatim town search the original editor's
-// "timelinePanel" uses (see design/index.html's fetchAllTideStations /
+// "timelinePanel" uses (see design-v1-archive/index.html's fetchAllTideStations /
 // haversineMilesClient), just without that panel's Leaflet map -- a plain
 // search + nearest-station list is enough for this quick wizard step.
 let TIDE_STATION_CACHE = null;
@@ -1500,7 +1501,7 @@ function formatLongDateClient(date, timeZone) {
   if (!date) return null;
   return new Intl.DateTimeFormat("en-US", { month: "long", day: "numeric", year: "numeric", timeZone }).format(date);
 }
-// Mirrors design/index.html's loadTimelineLayer: fetchTideTimelineDataClient
+// Mirrors design-v1-archive/index.html's loadTimelineLayer: fetchTideTimelineDataClient
 // returns the raw tide/sun/moon data only -- townName and dateLabel (the
 // card's own top banner) are computed here and merged in before drawing,
 // same as the original editor's own live preview does.
@@ -1606,7 +1607,7 @@ function renderTideTimelineStep(body, entry, isLast) {
     }
 
     // Same NOAA-station-map idea as the original editor's Timeline/Fishing
-    // Spot pickers (design/index.html's renderTimelineStationMap) -- a
+    // Spot pickers (design-v1-archive/index.html's renderTimelineStationMap) -- a
     // town marker plus one marker per nearby station, clickable either
     // here or in the list below.
     function renderStationMap() {
@@ -1963,7 +1964,7 @@ function renderUploadPhotoStep(body, entry, isLast) {
 // ---- Draw your own ----
 // Not an in-wizard form like Countdown/Team/Upload Photo -- it hands off
 // to draw.html, a standalone page (the same canvas editor as before,
-// native to design-v2 rather than a tab out to a different-feeling
+// native to this flow rather than a tab out to a different-feeling
 // site). Always the last queued step (see onPickNext's reordering), so
 // by the time someone reaches it every OTHER picked slot is set up;
 // this step's own job is just to send those now and then move on, same

@@ -1,9 +1,9 @@
-// Hand-copied verbatim from design/index.html (2026-11-29), not imported --
+// Hand-copied verbatim from the original editor (2026-11-29), now
+// archived at ../design-v1-archive/index.html -- not imported, since
 // this codebase has no shared build step between static HTML pages
-// (local-info-gallery.html already duplicates renderer code the same way
-// rather than sharing one), and production (design/index.html) must stay
-// untouched while design-v2/ is in review. If one changes, check whether
-// the other needs to match.
+// (local-info-gallery.html duplicates renderer code the same way rather
+// than sharing one). If the archived original is ever consulted for
+// reference, check whether anything here needs to match it.
 
 export const STORAGE_BUCKET = "waveclock.firebasestorage.app";
 
@@ -2083,7 +2083,7 @@ export function loadImageFromBlob(blob) {
 
 // Adapted from source: the original reads a bare module-scope `inverted`
 // variable (the canvas editor's invert-colors toggle) instead of taking
-// it as a parameter -- design-v2 has no such global, so it's threaded
+// it as a parameter -- this module has no such global, so it's threaded
 // through explicitly here (default false). No other logic changed.
 export function packTo1Bit(sourceCanvas, inverted) {
   const width = sourceCanvas.width;

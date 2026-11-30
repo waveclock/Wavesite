@@ -1,7 +1,7 @@
 // ================= Local Info cards =================
-// Shared between design-v2/local-info-gallery.html (draw.html's own
-// "Browse Local Info options" entry point) and design-v2/app.js (the
-// main Swap gallery's "Local" filter, which shows these cards inline
+// Shared between local-info-gallery.html (draw.html's own "Browse
+// Local Info options" entry point) and app.js (the main Swap gallery's
+// "Local" filter, which shows these cards inline
 // instead of sending you to a separate page). This is a deliberate
 // exception to this codebase's usual "duplicate everything per file, no
 // shared modules" convention -- these two surfaces now show the exact
@@ -1415,8 +1415,8 @@ function drawHurricaneTrackerCardClient(ctx, data) {
   hurricaneDrawMapPanel(ctx, mapPanel, data);
 }
 
-// Each entry is one Local Info option shown on both design-v2's main
-// Swap gallery (under its Local filter) and local-info-gallery.html.
+// Each entry is one Local Info option shown on both the main Swap
+// gallery (under its Local filter) and local-info-gallery.html.
 // subType must match what functions/lib/dynamic.js expects on the
 // layer (meta.subType). badgeExtra, when set, is a hard geographic
 // restriction worth calling out boldly:

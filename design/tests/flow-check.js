@@ -1,11 +1,11 @@
-// Lightweight Playwright smoke test for the design-v2 flow logic --
+// Lightweight Playwright smoke test for the custom-screen flow logic --
 // NOT wired into a test runner, because this repo doesn't have one for
 // the website yet (no playwright.config.js / package.json here; only
 // functions/test is a real suite, for the Cloud Functions). Run directly:
 //
-//   node design-v2/tests/flow-check.js
+//   node design/tests/flow-check.js
 //
-// It serves design-v2/ over plain HTTP with the Firebase SDK imports
+// It serves design/ over plain HTTP with the Firebase SDK imports
 // swapped for local no-op stubs (gstatic.com is unreachable in some
 // sandboxes, and these checks don't need a real backend), then drives
 // the UI with Playwright and asserts on the 3-pick limit, the 4th-tap
