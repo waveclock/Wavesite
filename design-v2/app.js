@@ -524,7 +524,10 @@ function renderPick() {
     + '<p class="v2-subtitle">They take turns on the display and update themselves.</p>'
     + '<div class="loc-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>' + locationLine + "</div>"
     + '<div class="pick-grid">' + cardsHtml + "</div>"
-    + '<a href="#" class="see-all-link" id="seeAllLink">See all screens (headlines, more sports&hellip;)</a>'
+    + '<button type="button" class="browse-all-card" id="seeAllLink">'
+    + '<span class="browse-all-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg></span>'
+    + '<span class="browse-all-text"><span class="browse-all-title">Browse all screens</span><span class="browse-all-desc">Headlines, more sports, local info &amp; more &mdash; same picker you get from Swap screen</span></span>'
+    + "</button>"
     + '<div class="sticky-bar">'
     + '<span class="sticky-bar-note">' + nextLabel + "</span>"
     + '<div class="sticky-bar-row"><button type="button" class="big-btn" id="pickNextBtn"' + (pickedCount < 3 ? " disabled" : "") + ">"

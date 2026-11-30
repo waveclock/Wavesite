@@ -1419,11 +1419,55 @@ function drawHurricaneTrackerCardClient(ctx, data) {
 // Swap gallery (under its Local filter) and local-info-gallery.html.
 // subType must match what functions/lib/dynamic.js expects on the
 // layer (meta.subType). badgeExtra, when set, is a hard geographic
-// restriction worth calling out boldly -- these three really only work
-// for a 30A, FL clock, no fallback. The others adapt to the device's
-// own saved location (or a preview-only fallback town when none is
-// set), so they're not geo-locked and get no badge.
-export const LOCAL_INFO_CARDS = [
+// restriction worth calling out boldly:
+// - beachFlag/liveMusic/liveMusicMore really only work for a 30A, FL
+//   clock, no fallback.
+// - streetWater is NOT "works anywhere" despite adapting to the
+//   device's saved location the way hurricaneTracker/beachDay do --
+//   functions/lib/streetWater.js's own STREET_WATER_TOWNS mapping only
+//   covers a fixed handful of NJ/DE shore towns (Ocean City NJ,
+//   Margate, Ventnor, Sea Isle City, Avalon, North Wildwood, Bethany
+//   Beach DE, South Bethany DE) within a 12-mile radius; anywhere else
+//   it explicitly reports "not available for your area yet" rather
+//   than a real reading, so this needs the same bold callout.
+// - hurricaneTracker (NHC storms within 1200 miles of any lat/lon) and
+//   beachDay (Open-Meteo weather/marine + NOAA tide, global) genuinely
+//   have no such restriction -- their FL/NJ defaults are preview-only
+//   fallbacks when no device location is set -- so they get no badge.
+//
+// Order here is also the display order: least-restrictive/most
+// broadly useful first, the 30A-only trio last (least popular, per
+// customer feedback). beachDay is hidden (not exported below) --
+// it's too similar to Beach Buddy's own tide/weather character card to
+// justify both as separate picks; kept here, not deleted, in case
+// that changes.
+const ALL_LOCAL_INFO_CARDS = [
+  {
+    subType: "hurricaneTracker",
+    title: "Hurricane Tracker",
+    shortDescription: "Nearest active storm, tracked from your location",
+    needsLocation: true,
+    load: (location) => fetchHurricaneTrackerCardDataClient(location),
+    draw: drawHurricaneTrackerCardClient
+  },
+  {
+    subType: "streetWater",
+    title: "Street Water",
+    shortDescription: "Flood alerts & water levels for your town",
+    badgeExtra: "NJ/DE shore towns only",
+    needsLocation: true,
+    load: (location) => fetchStreetWaterCardDataClient(location),
+    draw: drawStreetWaterCardClient
+  },
+  {
+    subType: "beachDay",
+    title: "Beach Day",
+    shortDescription: "Today's rip risk, tide, waves & weather at the beach",
+    needsLocation: true,
+    load: (location) => fetchBeachDayCardDataClient(location),
+    draw: drawBeachDayCardClient,
+    hidden: true
+  },
   {
     subType: "beachFlag",
     title: "Beach Flags",
@@ -1450,29 +1494,7 @@ export const LOCAL_INFO_CARDS = [
     needsLocation: false,
     load: () => fetchMusicEventsCardDataClient(1),
     draw: drawMusicCardClient
-  },
-  {
-    subType: "hurricaneTracker",
-    title: "Hurricane Tracker",
-    shortDescription: "Nearest active storm, tracked from your location",
-    needsLocation: true,
-    load: (location) => fetchHurricaneTrackerCardDataClient(location),
-    draw: drawHurricaneTrackerCardClient
-  },
-  {
-    subType: "streetWater",
-    title: "Street Water",
-    shortDescription: "Flood alerts & water levels for your town",
-    needsLocation: true,
-    load: (location) => fetchStreetWaterCardDataClient(location),
-    draw: drawStreetWaterCardClient
-  },
-  {
-    subType: "beachDay",
-    title: "Beach Day",
-    shortDescription: "Today's rip risk, tide, waves & weather at the beach",
-    needsLocation: true,
-    load: (location) => fetchBeachDayCardDataClient(location),
-    draw: drawBeachDayCardClient
   }
 ];
+
+export const LOCAL_INFO_CARDS = ALL_LOCAL_INFO_CARDS.filter((card) => !card.hidden);
