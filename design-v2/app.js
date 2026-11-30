@@ -332,6 +332,56 @@ async function loadSlotState(screenNum) {
   return slot;
 }
 
+// ================= draw.html handoff =================
+// draw.html's own "Select as screen N" button stages its result the same
+// way everything else here does, but it's a separate page load with no
+// shared in-memory state -- it hands its result off via sessionStorage
+// instead (one tab, one trip, never meant to outlive this visit) and this
+// page picks it up on the next boot().
+function drawHandoffKey(slotNum) {
+  return "wc_draw_stage_" + deviceId + "_" + slotNum;
+}
+
+function loadImageToCanvas(dataUrl) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+      canvas.getContext("2d").drawImage(img, 0, 0);
+      resolve(canvas);
+    };
+    img.onerror = reject;
+    img.src = dataUrl;
+  });
+}
+
+async function consumeDrawHandoffs() {
+  for (const slotNum of [1, 2, 3]) {
+    const key = drawHandoffKey(slotNum);
+    const raw = sessionStorage.getItem(key);
+    if (!raw) continue;
+    sessionStorage.removeItem(key);
+    try {
+      const payload = JSON.parse(raw);
+      const full = await loadImageToCanvas(payload.previewDataUrl);
+      // previewDataUrl already has any inversion baked into its pixels for
+      // display -- but packing needs the RAW canvas plus an explicit
+      // inverted flag (see finishPublish's packSource comment), so only
+      // when actually inverted is a second, non-flipped copy sent along;
+      // otherwise the two are pixel-identical and `full` doubles as both.
+      const packSourceCanvas = payload.packSourceDataUrl ? await loadImageToCanvas(payload.packSourceDataUrl) : full;
+      const base = payload.baseDataUrl ? await loadImageToCanvas(payload.baseDataUrl) : null;
+      state.stagedSlots[slotNum] = {
+        entryId: null, dynamicMeta: payload.dynamicMeta || null, full, base,
+        packSource: { canvas: packSourceCanvas, inverted: !!payload.inverted }
+      };
+      state.stagedSettings[rotationField(slotNum)] = true;
+    } catch (err) {
+      console.error("Couldn't load the drawing just finished for slot " + slotNum + ":", err);
+    }
+  }
+}
+
 async function boot() {
   if (!deviceId) {
     deviceTagEl.textContent = "No device ID found in link";
@@ -357,6 +407,7 @@ async function boot() {
   state.location = location;
   state.settings = settings;
   state.slots = [null, slot1, slot2, slot3];
+  await consumeDrawHandoffs();
 
   logFunnelEvent("page_opened");
 
@@ -1875,12 +1926,13 @@ function renderExternalStep(body, entry, isLast) {
   const editorUrl = "./draw.html?id=" + encodeURIComponent(deviceId) + "&screen=" + slotNum;
   body.innerHTML = ''
     + '<h1 class="v2-title" style="font-size:22px;">Draw your own — slot ' + slotNum + "</h1>"
-    + '<p class="v2-subtitle">Pen, text, stickers, photo &mdash; the full drawing tool, just for this slot.</p>'
-    + '<button type="button" class="big-btn" id="extContinueBtn">Continue to drawing tool →</button>';
-  document.getElementById("extContinueBtn").addEventListener("click", async () => {
-    const btn = document.getElementById("extContinueBtn");
-    btn.disabled = true;
-    btn.textContent = state.setupSingleSlot ? "One moment…" : "Sending your other screens…";
+    + '<p class="v2-subtitle">Opening the drawing tool&hellip;</p>';
+  // No "Continue" click needed -- this step has nothing left to confirm,
+  // so it heads straight into the editor itself. In the full wizard,
+  // draw-your-own is always sorted to the LAST setup step (see setupQueue's
+  // sort in boot()), so every other slot's answers are already collected
+  // and safe to send now, before the page navigates away to draw.html.
+  (async () => {
     if (!state.setupSingleSlot) {
       logFunnelEvent("setup_completed", { types: state.setupQueue.slice() });
       await publishAllQueuedPicks();
@@ -1888,7 +1940,7 @@ function renderExternalStep(body, entry, isLast) {
       await markHasCustomScreen();
     }
     window.location.href = editorUrl;
-  });
+  })();
 }
 
 function currentSlotNumberForSetupId(id) {
@@ -1959,17 +2011,24 @@ async function publishRegistryChoice(entry, slotNum, answer) {
   // own next visit there) handles that slot's publish independently.
 }
 
-async function finishPublish(slotNum, fullCanvas, dynamicMeta, baseCanvasForDynamic) {
+async function finishPublish(slotNum, fullCanvas, dynamicMeta, baseCanvasForDynamic, packSource) {
   if (state.stagingMode) {
     // A single-slot Swap/Edit -- stash the computed design instead of
     // uploading it; Home's own Save action is what actually writes any
     // of this, via the exact same finishPublish call (just without
     // stagingMode set), reusing these same in-memory canvases.
-    state.stagedSlots[slotNum] = { entryId: state.stagingEntryId, dynamicMeta, full: fullCanvas, base: baseCanvasForDynamic };
+    state.stagedSlots[slotNum] = { entryId: state.stagingEntryId, dynamicMeta, full: fullCanvas, base: baseCanvasForDynamic, packSource };
     state.stagedSettings[rotationField(slotNum)] = true;
     return;
   }
-  const packed = R.packTo1Bit(fullCanvas);
+  // packSource lets a caller (draw.html's handoff) pack a DIFFERENT,
+  // non-inverted canvas with an explicit inverted flag -- R.packTo1Bit's
+  // inverted-mode threshold isn't just "normal threshold on CSS-flipped
+  // pixels" (it compares against the same cutoff with the opposite
+  // operator, not the complementary cutoff), so baking a CSS-style
+  // invert into fullCanvas first and packing it "normally" would pack
+  // the wrong bits for any non-near-binary (midtone) pixel.
+  const packed = packSource ? R.packTo1Bit(packSource.canvas, packSource.inverted) : R.packTo1Bit(fullCanvas);
   const binBlob = new Blob([packed], { type: "application/octet-stream" });
   await uploadToScreenPaths(slotNum, ".bin", binBlob);
   const pngBlob = await new Promise((resolve) => fullCanvas.toBlob(resolve, "image/png"));
@@ -2131,15 +2190,28 @@ async function publishUploadPhoto(slotNum, answer) {
 }
 
 // ================= Home ("My WaveClock") =================
+const DYNAMIC_REGISTRY_IDS = ["countdown", "team", "beachBuddy", "tideTimeline", "ocnjEvents"];
+
 function resolveSlotDisplay(slotNum) {
   const staged = state.stagedSlots[slotNum];
-  if (staged) return { kind: "registry", id: staged.entryId, meta: staged.dynamicMeta || {}, staged: true, stagedFullCanvas: staged.full };
+  if (staged) {
+    // A registry setup step (Countdown, Team, Upload Photo, ...) always
+    // knows its own entryId when it stages. draw.html's handoff doesn't --
+    // it hands off whatever dynamic layer (or none) the drawing had, which
+    // can be a type outside this registry entirely (news/tide/localInfo),
+    // so it's classified the same way an already-published slot with that
+    // same dynamicMeta would be (see the fallback below).
+    if (staged.entryId) return { kind: "registry", id: staged.entryId, meta: staged.dynamicMeta || {}, staged: true, stagedFullCanvas: staged.full };
+    const meta = staged.dynamicMeta;
+    if (!meta) return { kind: "custom", staged: true, stagedFullCanvas: staged.full };
+    if (DYNAMIC_REGISTRY_IDS.includes(meta.type)) return { kind: "registry", id: meta.type, meta, staged: true, stagedFullCanvas: staged.full };
+    return { kind: "otherDynamic", type: meta.type, meta, staged: true, stagedFullCanvas: staged.full };
+  }
   const slot = state.slots[slotNum];
   if (!slot || !slot.hasPng) return { kind: "empty" };
   const meta = slot.dynamicMeta;
   if (!meta) return { kind: "custom" };
-  const knownIds = ["countdown", "team", "beachBuddy", "tideTimeline", "ocnjEvents"];
-  if (knownIds.includes(meta.type)) return { kind: "registry", id: meta.type, meta };
+  if (DYNAMIC_REGISTRY_IDS.includes(meta.type)) return { kind: "registry", id: meta.type, meta };
   return { kind: "otherDynamic", type: meta.type, meta };
 }
 
@@ -2230,7 +2302,7 @@ async function onSaveChanges() {
   for (const key of Object.keys(state.stagedSlots)) {
     const slotNum = Number(key);
     const staged = state.stagedSlots[key];
-    try { await finishPublish(slotNum, staged.full, staged.dynamicMeta, staged.base); }
+    try { await finishPublish(slotNum, staged.full, staged.dynamicMeta, staged.base, staged.packSource); }
     catch (err) { console.error("Couldn't save slot " + slotNum + ":", err); }
   }
   const settingsFields = Object.keys(state.stagedSettings);
