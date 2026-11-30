@@ -235,6 +235,37 @@
   const CANVAS_HEIGHT = 272;
   const BANNER_HEIGHT = 48;
 
+  function blankCanvas(w, h) {
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const ctx = c.getContext("2d");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    return c;
+  }
+
+  // Same dynamicMeta shape draw.html's own loadLocalInfoLayer builds for
+  // a "localInfo" layer. x/y/size/fontKey/outline/inverted are vestigial
+  // for these full-card types -- functions/lib/dynamic.js's
+  // compositeAndPack only ever reads meta.inverted for them -- kept only
+  // so every dynamicMeta object has the same shape.
+  async function buildLocalInfoMeta(subType) {
+    const location = await resolveTideLocation().catch(() => null);
+    const hasLocation = location && typeof location.lat === "number" && typeof location.lon === "number";
+    return {
+      type: subType,
+      lat: hasLocation ? location.lat : null,
+      lon: hasLocation ? location.lon : null,
+      stationId: hasLocation ? (location.stationId || null) : null,
+      townName: hasLocation ? (location.name || null) : null,
+      srfZone: hasLocation ? (location.srfZone || null) : null,
+      srfOffice: hasLocation ? (location.srfOffice || null) : null,
+      srfProductPrefix: hasLocation ? (location.srfProductPrefix || null) : null,
+      coastFacingDirection: hasLocation ? (location.coastFacingDirection || null) : null,
+      x: CANVAS_WIDTH / 2, y: CANVAS_HEIGHT / 2, size: 64, fontKey: "serif", outline: false, inverted: false
+    };
+  }
+
   function fitBannerFontSize(ctx, text, maxWidth, family, maxSize, minSize) {
     for (let size = maxSize; size > minSize; size--) {
       ctx.font = size + "px " + family;
@@ -1791,14 +1822,16 @@
     status.textContent = "Loading a live preview…";
     card.appendChild(status);
 
-    const useBtn = document.createElement("a");
+    // A button, not a link to draw.html -- this card IS the finished
+    // screen (same as Beach Buddy or OCNJ Events from the main gallery),
+    // so "Use This" stages it directly and goes straight back to "My
+    // WaveClock," the same way everything else there now works, instead
+    // of detouring through the full drawing editor for something that
+    // needs no drawing.
+    const useBtn = document.createElement("button");
+    useBtn.type = "button";
     useBtn.className = "use-this-btn";
     useBtn.textContent = "Use This";
-    const target = new URLSearchParams();
-    if (deviceId) target.set("id", deviceId);
-    target.set("screen", String(screen));
-    target.set("localInfoChoice", opt.subType);
-    useBtn.href = "draw.html?" + target.toString();
     card.appendChild(useBtn);
 
     optionList.appendChild(card);
@@ -1813,6 +1846,30 @@
       console.error("Couldn't load preview for " + opt.subType + ":", err);
       drawLoadingCard(ctx, "Couldn't load a live preview right now");
       status.textContent = "Couldn't load a live preview right now (" + err.message + "), but you can still pick this option.";
+    });
+
+    useBtn.addEventListener("click", async () => {
+      if (!deviceId) { window.location.href = "index.html"; return; }
+      useBtn.disabled = true;
+      useBtn.textContent = "Adding…";
+      try {
+        // Whatever's on the canvas right now -- the live card once it's
+        // loaded, or the loading/error placeholder if it hasn't (or
+        // couldn't) -- same as picking Beach Buddy before its own first
+        // real data fetch resolves: the server's own next scheduled run
+        // redraws it for real regardless of what this snapshot shows.
+        const dynamicMeta = await buildLocalInfoMeta(opt.subType);
+        const previewDataUrl = canvas.toDataURL("image/png");
+        const baseDataUrl = blankCanvas(CANVAS_WIDTH, CANVAS_HEIGHT).toDataURL("image/png");
+        sessionStorage.setItem("wc_draw_stage_" + deviceId + "_" + screen, JSON.stringify({
+          previewDataUrl, packSourceDataUrl: null, inverted: false, baseDataUrl, dynamicMeta
+        }));
+        window.location.href = "index.html?id=" + encodeURIComponent(deviceId);
+      } catch (err) {
+        console.error("Couldn't add this screen:", err);
+        useBtn.disabled = false;
+        useBtn.textContent = "Use This";
+      }
     });
   });
 </script>
