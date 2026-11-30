@@ -234,10 +234,20 @@ const REGISTRY = [
     description: "Sketch, add text, or turn a photo into line art",
     needsSetup: true, setupKind: "external", availableIf: () => true,
     thumb: imageThumb("drawOwn")
+  },
+  {
+    id: "browseMore", name: "Other screen options",
+    description: "Headlines, local info, more sports & more",
+    needsSetup: true, setupKind: "browseGallery", availableIf: () => true,
+    thumb: drawOtherScreensThumb
   }
 ];
 
 function registryById(id) { return REGISTRY.find((r) => r.id === id) || null; }
+
+// Setup kinds that hand off elsewhere instead of finishing inside the
+// wizard itself -- always sorted to the end of setupQueue (see onPickNext).
+const LAST_SETUP_IDS = ["drawOwn", "browseMore"];
 
 // ================= Real-screen preview images =================
 // Beach Buddy, Team, and Sun/Moon/Tide's grid thumbnails are actual
@@ -258,6 +268,64 @@ function imageThumb(key) {
     const img = PREVIEW_IMAGES[key];
     if (img) ctx.drawImage(img, 0, 0, w, h);
   };
+}
+
+// "Other screen options" represents the whole gallery (headlines, local
+// info, more sports...), not one specific screen -- a banner + a handful
+// of small representative icons instead of a captured real-screen render.
+function drawOtherScreensThumb(ctx, w, h) {
+  const bannerH = Math.round(h * 0.42);
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, bannerH);
+  ctx.fillStyle = "#fff";
+  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+  ctx.font = Math.round(h * 0.16) + "px 'Bungee', sans-serif";
+  ctx.fillText("MORE SCREENS", w / 2, bannerH / 2 + Math.round(h * 0.055));
+
+  const icons = [drawOtherScreensNewsIcon, drawOtherScreensBallIcon, drawOtherScreensFlagIcon, drawOtherScreensWaveIcon];
+  const colW = w / icons.length;
+  const iconY = bannerH + (h - bannerH) / 2;
+  ctx.fillStyle = "#000";
+  ctx.strokeStyle = "#000";
+  icons.forEach((draw, i) => draw(ctx, colW * i + colW / 2, iconY, h));
+}
+function drawOtherScreensNewsIcon(ctx, cx, cy, h) {
+  const s = h * 0.1;
+  ctx.lineWidth = Math.max(1.5, h * 0.02);
+  ctx.strokeRect(cx - s, cy - s * 0.8, s * 2, s * 1.6);
+  [-0.35, 0, 0.35].forEach((f) => {
+    ctx.beginPath();
+    ctx.moveTo(cx - s * 0.6, cy + s * f);
+    ctx.lineTo(cx + s * 0.6, cy + s * f);
+    ctx.stroke();
+  });
+}
+function drawOtherScreensBallIcon(ctx, cx, cy, h) {
+  const r = h * 0.11;
+  ctx.lineWidth = Math.max(1.5, h * 0.018);
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r); ctx.stroke();
+}
+function drawOtherScreensFlagIcon(ctx, cx, cy, h) {
+  const w = h * 0.16, fh = h * 0.12;
+  ctx.lineWidth = Math.max(1.5, h * 0.018);
+  ctx.beginPath(); ctx.moveTo(cx - w / 2, cy - fh); ctx.lineTo(cx - w / 2, cy + fh); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx - w / 2, cy - fh);
+  ctx.lineTo(cx + w / 2, cy - fh * 0.6);
+  ctx.lineTo(cx - w / 2, cy - fh * 0.2);
+  ctx.closePath();
+  ctx.fill();
+}
+function drawOtherScreensWaveIcon(ctx, cx, cy, h) {
+  const w = h * 0.22;
+  ctx.lineWidth = Math.max(1.5, h * 0.02);
+  ctx.beginPath();
+  ctx.moveTo(cx - w / 2, cy + h * 0.03);
+  ctx.quadraticCurveTo(cx - w / 4, cy - h * 0.06, cx, cy + h * 0.03);
+  ctx.quadraticCurveTo(cx + w / 4, cy + h * 0.1, cx + w / 2, cy + h * 0.03);
+  ctx.stroke();
 }
 
 function isOceanCityDevice(device) {
@@ -524,7 +592,6 @@ function renderPick() {
     + '<p class="v2-subtitle">They take turns on the display and update themselves.</p>'
     + '<div class="loc-row"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>' + locationLine + "</div>"
     + '<div class="pick-grid">' + cardsHtml + "</div>"
-    + '<a href="#" class="see-all-link" id="seeAllLink">See all screens (headlines, more sports&hellip;)</a>'
     + '<div class="sticky-bar">'
     + '<span class="sticky-bar-note">' + nextLabel + "</span>"
     + '<div class="sticky-bar-row"><button type="button" class="big-btn" id="pickNextBtn"' + (pickedCount < 3 ? " disabled" : "") + ">"
@@ -539,21 +606,18 @@ function renderPick() {
   });
   const nextBtn = document.getElementById("pickNextBtn");
   if (nextBtn) nextBtn.addEventListener("click", onPickNext);
-  const seeAllLink = document.getElementById("seeAllLink");
-  if (seeAllLink) seeAllLink.addEventListener("click", (evt) => {
-    evt.preventDefault();
-    openGallery(null, "all");
-  });
 }
 
 function onPickNext() {
   if (state.pickSelections.length < 3) return;
   logFunnelEvent("pick_step_completed", { picks: state.pickSelections.slice() });
   state.setupQueue = state.pickSelections.filter((id) => registryById(id) && registryById(id).needsSetup);
-  // "Draw your own" always goes last: it hands off to its own standalone
-  // page rather than finishing inside this wizard (see renderExternalStep),
-  // so everything else should be set up and sent first.
-  state.setupQueue.sort((a, b) => (a === "drawOwn" ? 1 : 0) - (b === "drawOwn" ? 1 : 0));
+  // "Draw your own" and "Other screen options" always go last: neither
+  // finishes inside this wizard the normal way (one hands off to its own
+  // standalone page, see renderExternalStep; the other opens the gallery
+  // itself, see renderBrowseGalleryStep), so everything else should be
+  // set up and sent first.
+  state.setupQueue.sort((a, b) => (LAST_SETUP_IDS.includes(a) ? 1 : 0) - (LAST_SETUP_IDS.includes(b) ? 1 : 0));
   state.setupIndex = 0;
   state.setupAnswers = {};
   if (state.setupQueue.length === 0) {
@@ -1037,6 +1101,7 @@ function renderSetup() {
   else if (entry.setupKind === "team") renderTeamStep(body, entry, isLast);
   else if (entry.setupKind === "uploadPhoto") renderUploadPhotoStep(body, entry, isLast);
   else if (entry.setupKind === "tideTimeline") renderTideTimelineStep(body, entry, isLast);
+  else if (entry.setupKind === "browseGallery") renderBrowseGalleryStep(body, entry, isLast);
   else renderExternalStep(body, entry, isLast);
 }
 
@@ -1925,6 +1990,30 @@ function renderExternalStep(body, entry, isLast) {
   })();
 }
 
+// "Other screen options" is a 7th pick-card that lets one of the 3
+// slots be "figure this out in the full picker" instead of a fixed
+// type -- reusing the exact same gallery (and its existing single-slot
+// staging via onGalleryUse/onLocalInfoCardUse) that Home's own Swap
+// screen already opens, rather than building a second picker. Always
+// sorted to the LAST setup step (see onPickNext), so every other
+// slot's answers are already collected and safe to send now, before
+// handing off to the gallery.
+function renderBrowseGalleryStep(body, entry, isLast) {
+  const slotNum = currentSlotNumberForSetupId(entry.id);
+  body.innerHTML = ''
+    + '<h1 class="v2-title" style="font-size:22px;">Other screen options — slot ' + slotNum + "</h1>"
+    + '<p class="v2-subtitle">Opening the picker&hellip;</p>';
+  (async () => {
+    if (!state.setupSingleSlot) {
+      logFunnelEvent("setup_completed", { types: state.setupQueue.slice() });
+      await publishAllQueuedPicks();
+      logFunnelEvent("sent_to_clock");
+      await markHasCustomScreen();
+    }
+    openGallery(slotNum, "all");
+  })();
+}
+
 function currentSlotNumberForSetupId(id) {
   if (state.setupSingleSlot) return state.setupSingleSlot;
   const idx = state.pickSelections.indexOf(id);
@@ -1941,7 +2030,7 @@ async function publishAllQueuedPicks() {
     const id = state.pickSelections[i];
     const entry = registryById(id);
     const slotNum = i + 1;
-    if (entry.setupKind === "external") continue; // draw.html handles this slot itself
+    if (entry.setupKind === "external" || entry.setupKind === "browseGallery") continue; // handled separately -- draw.html, or the gallery itself, finishes this slot
     const answer = entry.needsSetup ? (state.setupAnswers[entry.setupKind] || state.setupAnswers[id]) : null;
     try { await publishRegistryChoice(entry, slotNum, answer); }
     catch (err) { console.error("Couldn't publish slot " + slotNum + ":", err); }
@@ -2394,7 +2483,10 @@ const GALLERY_FILTERS = [
 function renderGallery() {
   const device = deviceCtx();
   const slotNum = state.gallerySlot;
-  const pickable = REGISTRY.filter((r) => r.availableIf(device))
+  // "Other screen options" (browseMore) only exists to hand off to THIS
+  // gallery from the Pick view's own grid -- showing it again once
+  // you're already here would be a pointless recursive card.
+  const pickable = REGISTRY.filter((r) => r.availableIf(device) && r.id !== "browseMore")
     .filter((r) => state.galleryFilter === "all" || r.category === state.galleryFilter);
 
   const chipsHtml = GALLERY_FILTERS.map((f) =>
