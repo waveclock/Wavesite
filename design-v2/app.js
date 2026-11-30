@@ -429,6 +429,11 @@ function setView(view) {
 }
 
 function render() {
+  // Setup is the only view tied to one specific slot -- its own
+  // renderSetup() fills this back in with which one. Cleared here first
+  // so it doesn't linger from a previous Setup step after navigating
+  // away from it.
+  deviceTagEl.textContent = "";
   if (state.view === "pick") return renderPick();
   if (state.view === "setup") return renderSetup();
   if (state.view === "home") return renderHome();
@@ -1012,6 +1017,7 @@ function renderSetup() {
   const total = state.setupQueue.length;
   const stepNum = state.setupIndex + 1;
   const isLast = stepNum === total;
+  deviceTagEl.textContent = "Slot " + currentSlotNumberForSetupId(entry.id);
 
   appEl.innerHTML = ''
     + '<div class="setup-head"><a href="#" class="back-link" id="setupBackLink">← Back</a><span class="setup-step-label">SETUP ' + stepNum + " OF " + total + "</span></div>"
