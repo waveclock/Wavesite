@@ -12,6 +12,7 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getStorage, ref, uploadBytes, deleteObject } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
 import * as R from "./renderers.js";
+import { LOCAL_INFO_CARDS, buildLocalInfoMeta, drawLoadingCard as drawLocalInfoLoadingCard } from "./local-info-cards.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyCm6S3mhAmLobxa5ID3uW6IUJTBcwK_zwM",
@@ -192,13 +193,13 @@ async function markHasCustomScreen() {
 // entry here, per the handoff doc's own ask.
 const REGISTRY = [
   {
-    id: "beachBuddy", name: "Beach Buddy", category: "recommended",
+    id: "beachBuddy", name: "Beach Buddy", category: "sky",
     description: "A character that changes with the tide & weather",
     needsSetup: false, availableIf: () => true,
     thumb: imageThumb("beachBuddy")
   },
   {
-    id: "countdown", name: "Big day countdown", category: "recommended",
+    id: "countdown", name: "Big day countdown", category: "photos",
     description: "Summer, a trip, a birthday — with your own photo",
     needsSetup: true, setupKind: "countdown", availableIf: () => true,
     thumb: imageThumb("countdown")
@@ -229,7 +230,7 @@ const REGISTRY = [
     thumb: imageThumb("uploadPhoto")
   },
   {
-    id: "drawOwn", name: "Draw your own", category: "draw",
+    id: "drawOwn", name: "Draw your own", category: "photos",
     description: "Sketch, add text, or turn a photo into line art",
     needsSetup: true, setupKind: "external", availableIf: () => true,
     thumb: imageThumb("drawOwn")
@@ -2389,57 +2390,6 @@ const GALLERY_FILTERS = [
   { key: "local", label: "Local" }
 ];
 
-// Illustrative only (this card represents 5 different screens, not one
-// specific render to capture) -- a black banner matching the other
-// cards' title-bar look, then one small icon per local-info option.
-function drawLocalScreensThumb(ctx, w, h) {
-  const bannerH = 64;
-  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
-  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, w, bannerH);
-  ctx.fillStyle = "#fff";
-  ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-  ctx.font = "26px 'Bungee', sans-serif";
-  ctx.fillText("LOCAL SCREENS", w / 2, bannerH / 2 + 9);
-
-  // No per-icon labels -- the card's own description text right below
-  // the thumbnail already spells out all 5 by name, and there isn't
-  // room in a column this narrow to do that legibly a second time.
-  const icons = [drawLocalFlagIcon, drawLocalMusicIcon, drawLocalStormIcon, drawLocalWaveIcon, (c, cx, cy) => R.drawTimelineSunIconClient(c, cx, cy, 14)];
-  const colW = w / icons.length;
-  const iconY = bannerH + (h - bannerH) / 2;
-  ctx.fillStyle = "#000";
-  ctx.strokeStyle = "#000";
-  icons.forEach((draw, i) => draw(ctx, colW * i + colW / 2, iconY));
-}
-function drawLocalFlagIcon(ctx, cx, cy) {
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(cx - 9, cy + 15); ctx.lineTo(cx - 9, cy - 15); ctx.stroke();
-  ctx.beginPath(); ctx.moveTo(cx - 9, cy - 15); ctx.lineTo(cx + 12, cy - 9); ctx.lineTo(cx - 9, cy - 3); ctx.closePath(); ctx.fill();
-}
-function drawLocalMusicIcon(ctx, cx, cy) {
-  ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.moveTo(cx + 3, cy + 10); ctx.lineTo(cx + 3, cy - 15); ctx.lineTo(cx + 12, cy - 12); ctx.stroke();
-  ctx.beginPath(); ctx.ellipse(cx - 4, cy + 11, 7, 5, -0.25, 0, Math.PI * 2); ctx.fill();
-}
-function drawLocalStormIcon(ctx, cx, cy) {
-  ctx.lineWidth = 2.5;
-  ctx.beginPath();
-  for (let t = 0; t <= 1; t += 0.02) {
-    const angle = t * Math.PI * 4.2;
-    const radius = t * 13;
-    const x = cx + Math.cos(angle) * radius, y = cy + Math.sin(angle) * radius;
-    if (t === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-  }
-  ctx.stroke();
-}
-function drawLocalWaveIcon(ctx, cx, cy) {
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(cx - 15, cy + 6);
-  ctx.quadraticCurveTo(cx - 7, cy - 10, cx, cy + 6);
-  ctx.quadraticCurveTo(cx + 7, cy + 18, cx + 15, cy + 6);
-  ctx.stroke();
-}
 
 function renderGallery() {
   const device = deviceCtx();
@@ -2452,24 +2402,29 @@ function renderGallery() {
   ).join("");
 
   const cardsHtml = pickable.map((entry) => {
+    const badgeHtml = entry.badgeExtra ? '<span class="gallery-card-badge">' + entry.badgeExtra + "</span>" : "";
     return '<div class="gallery-card"><div class="gallery-card-preview"><canvas data-thumb="' + entry.id + '" width="300" height="103"></canvas></div>'
-      + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">' + entry.name + '</div><div class="gallery-card-desc">' + entry.description + "</div></div>"
+      + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">' + entry.name + "</div>" + badgeHtml
+      + '<div class="gallery-card-desc">' + entry.description + "</div></div>"
       + '<button type="button" class="gallery-use-btn" data-use="' + entry.id + '">Use this</button></div></div>';
   }).join("");
 
-  // Not a REGISTRY entry -- it doesn't publish a screen itself, it hands
-  // off to local-info-gallery.html's own gallery of 5 further options
-  // (beach flags, live music, hurricane tracker, street water, beach
-  // day) -- design-v2's own copy of that page, which lands you in
-  // draw.html (not v1's all-in-one editor) once you pick one. Still
-  // styled as an ordinary gallery card (real thumbnail, title,
-  // description, button) rather than a plain text link, so it reads as
-  // one more option among the rest instead of an afterthought.
-  const showLocalCard = state.galleryFilter === "all" || state.galleryFilter === "local";
-  const localCardHtml = !showLocalCard ? "" : '<a href="./local-info-gallery.html?id=' + encodeURIComponent(deviceId) + (slotNum ? "&screen=" + slotNum : "") + '" class="gallery-card" style="display:block;text-decoration:none;color:inherit;">'
-    + '<div class="gallery-card-preview"><canvas id="localScreensThumb" width="300" height="103"></canvas></div>'
-    + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">More local screens</div><div class="gallery-card-desc">Beach flags, live music, hurricane tracker, street water, beach day</div></div>'
-    + '<span class="gallery-use-btn" style="display:inline-flex;align-items:center;justify-content:center;">Browse &rarr;</span></div></a>';
+  // Local Info cards (Beach Flags, Live Music, Hurricane Tracker, Street
+  // Water, Beach Day) used to live on a separate page
+  // (local-info-gallery.html) reached only via a "More local screens"
+  // bridge card -- they now show inline here, same card style as every
+  // other option, so picking one is no slower than picking Beach Buddy.
+  // That separate page still exists for draw.html's own "Browse Local
+  // Info options" link; both pull their card list from the same shared
+  // ./local-info-cards.js module.
+  const showLocalCards = state.galleryFilter === "all" || state.galleryFilter === "local";
+  const localCardsHtml = !showLocalCards ? "" : LOCAL_INFO_CARDS.map((card) => {
+    const badgeHtml = card.badgeExtra ? '<span class="gallery-card-badge">' + card.badgeExtra + "</span>" : "";
+    return '<div class="gallery-card"><div class="gallery-card-preview"><canvas id="localInfoThumb-' + card.subType + '" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas></div>'
+      + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">' + card.title + "</div>" + badgeHtml
+      + '<div class="gallery-card-desc">' + card.shortDescription + "</div></div>"
+      + '<button type="button" class="gallery-use-btn" data-local-use="' + card.subType + '">Use this</button></div></div>';
+  }).join("");
 
   const alreadyRows = [1, 2, 3].map((n) => {
     const d = resolveSlotDisplay(n);
@@ -2487,12 +2442,26 @@ function renderGallery() {
     + '<h1 class="v2-title gallery-slot-title">' + titleHtml + '</h1></div>'
     + '<div class="gallery-chip-row">' + chipsHtml + "</div>"
     + '</div>'
-    + cardsHtml + localCardHtml
+    + cardsHtml + localCardsHtml
     + '<div class="already-on-label">Already on your clock</div>' + alreadyRows;
 
   paintAllThumbs(appEl);
-  const localThumbCanvas = document.getElementById("localScreensThumb");
-  if (localThumbCanvas) drawLocalScreensThumb(localThumbCanvas.getContext("2d"), localThumbCanvas.width, localThumbCanvas.height);
+  if (showLocalCards) {
+    LOCAL_INFO_CARDS.forEach((card) => {
+      const canvas = document.getElementById("localInfoThumb-" + card.subType);
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      drawLocalInfoLoadingCard(ctx, "Loading a live preview…");
+      // state.location is already resolved once at boot() -- no need for
+      // each card to resolve it again itself.
+      Promise.resolve(card.load(state.location)).then((data) => {
+        card.draw(ctx, data);
+      }).catch((err) => {
+        console.error("Couldn't load preview for " + card.subType + ":", err);
+        drawLocalInfoLoadingCard(ctx, "Couldn't load a live preview right now");
+      });
+    });
+  }
 
   document.getElementById("galleryBackLink").addEventListener("click", (evt) => {
     evt.preventDefault();
@@ -2503,6 +2472,7 @@ function renderGallery() {
     renderGallery();
   }));
   appEl.querySelectorAll("[data-use]").forEach((btn) => btn.addEventListener("click", () => onGalleryUse(btn.dataset.use)));
+  appEl.querySelectorAll("[data-local-use]").forEach((btn) => btn.addEventListener("click", () => onLocalInfoCardUse(btn.dataset.localUse)));
 }
 
 async function onGalleryUse(id) {
@@ -2535,6 +2505,40 @@ async function onGalleryUse(id) {
   }
   state.stagingMode = false;
   state.stagingEntryId = null;
+  setView("home");
+}
+
+async function onLocalInfoCardUse(subType) {
+  const card = LOCAL_INFO_CARDS.find((c) => c.subType === subType);
+  if (!card) return;
+  // Reached from the Pick view's "See all screens" link defaults to slot
+  // 1 -- local-info cards aren't REGISTRY entries, so there's no
+  // "add to my 3 picks, set up later" step the way onGalleryUse has for
+  // those; this mirrors how local-info-gallery.html's own "Use This"
+  // already defaults to screen 1 with no slot in its URL.
+  const slotNum = state.gallerySlot || 1;
+  appEl.innerHTML = '<p class="status-msg">Preparing your screen…</p>';
+  state.stagingMode = true;
+  state.stagingEntryId = null; // not a REGISTRY id -- resolveSlotDisplay classifies staged entries by dynamicMeta.type instead
+  try {
+    const dynamicMeta = buildLocalInfoMeta(subType, state.location);
+    const full = blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT);
+    const ctx = full.getContext("2d");
+    try {
+      const data = await card.load(state.location);
+      card.draw(ctx, data);
+    } catch (err) {
+      // The server's own next scheduled run redraws this for real --
+      // same reasoning as Beach Buddy's own fetch-failure fallback.
+      console.error("Couldn't load live data for " + subType + " (staging a placeholder; it'll catch up on its own schedule):", err);
+      drawLocalInfoLoadingCard(ctx, "Couldn't load a live preview right now");
+    }
+    await finishPublish(slotNum, full, dynamicMeta, blankCanvas(R.CANVAS_WIDTH, R.CANVAS_HEIGHT));
+    logFunnelEvent("setup_completed", { types: [subType] });
+  } catch (err) {
+    console.error("Couldn't prepare slot " + slotNum + ":", err);
+  }
+  state.stagingMode = false;
   setView("home");
 }
 
