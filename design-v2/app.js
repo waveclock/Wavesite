@@ -2478,14 +2478,15 @@ function renderGallery() {
   }).join("");
 
   const titleHtml = slotNum
-    ? "Pick a screen for slot " + '<span class="slot-number-badge">' + slotNum + "</span>"
+    ? "Pick a screen for slot " + '<span class="slot-number-badge small">' + slotNum + "</span>"
     : "Pick a screen";
 
   appEl.innerHTML = ''
-    + '<a href="#" class="back-link" id="galleryBackLink" style="display:block;margin-bottom:10px;">← Back to my screens</a>'
-    + '<h1 class="v2-title" style="font-size:26px;">' + titleHtml + '</h1>'
-    + '<p class="v2-subtitle">Every screen updates itself.</p>'
+    + '<div class="gallery-sticky-head">'
+    + '<div class="gallery-sticky-top-row"><a href="#" class="back-link" id="galleryBackLink">← Back</a>'
+    + '<h1 class="v2-title gallery-slot-title">' + titleHtml + '</h1></div>'
     + '<div class="gallery-chip-row">' + chipsHtml + "</div>"
+    + '</div>'
     + cardsHtml + localCardHtml
     + '<div class="already-on-label">Already on your clock</div>' + alreadyRows;
 
