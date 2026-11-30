@@ -192,13 +192,13 @@ async function markHasCustomScreen() {
 // entry here, per the handoff doc's own ask.
 const REGISTRY = [
   {
-    id: "beachBuddy", name: "Beach Buddy", category: "recommended",
+    id: "beachBuddy", name: "Beach Buddy", category: "sky",
     description: "A character that changes with the tide & weather",
     needsSetup: false, availableIf: () => true,
     thumb: imageThumb("beachBuddy")
   },
   {
-    id: "countdown", name: "Big day countdown", category: "recommended",
+    id: "countdown", name: "Big day countdown", category: "photos",
     description: "Summer, a trip, a birthday — with your own photo",
     needsSetup: true, setupKind: "countdown", availableIf: () => true,
     thumb: imageThumb("countdown")
@@ -229,7 +229,7 @@ const REGISTRY = [
     thumb: imageThumb("uploadPhoto")
   },
   {
-    id: "drawOwn", name: "Draw your own", category: "draw",
+    id: "drawOwn", name: "Draw your own", category: "photos",
     description: "Sketch, add text, or turn a photo into line art",
     needsSetup: true, setupKind: "external", availableIf: () => true,
     thumb: imageThumb("drawOwn")
