@@ -425,9 +425,10 @@
     overflow: hidden;
     background: #fff; /* the "paper" -- baseCanvas itself is transparent now, see below */
   }
-  /* Purely visual -- the actual black/white decision for Publish is
-     inverted separately in packTo1Bit. A CSS filter is enough to preview
-     it live without touching any canvas pixels or the layers stack. */
+  /* Purely visual -- the actual black/white decision gets inverted
+     separately, in getPublishPreviewCanvas, when the design is saved. A
+     CSS filter is enough to preview it live without touching any canvas
+     pixels or the layers stack. */
   .canvas-inner.inverted { filter: invert(1); }
 
   #baseCanvas, #layersCanvas, #overlayCanvas {
@@ -1153,9 +1154,9 @@
   </div>
   <input type="file" id="photoInput" accept="image/*" style="display:none">
 
-  <button class="publish-btn" id="publishBtn">Publish to My Wave Clock</button>
+  <button class="publish-btn" id="publishBtn">Select as this screen</button>
   <p class="status" id="statusMsg"></p>
-  <p class="publish-note">Takes about 5 minutes to show up &mdash; or open the Update Online Setting screen on your Wave Clock to push it now.</p>
+  <p class="publish-note">You'll review all your screens together before anything is sent to your clock.</p>
   <p class="device-tag" id="deviceTag">Loading device&hellip;</p>
 
   </div>
@@ -1203,37 +1204,6 @@
   const screenParam = parseInt(params.get("screen"), 10);
   const screen = (screenParam === 2 || screenParam === 3) ? screenParam : 1;
 
-  // Screen 1 writes to BOTH the legacy unsuffixed path and the new
-  // "_1"-suffixed one. The 3-screen firmware shipped, but not every
-  // Wave Clock in the field has necessarily picked it up yet (OTA
-  // rollout, offline devices, etc.) -- older firmware only ever reads
-  // the unsuffixed designs/{id}.bin. Dual-writing keeps those boards
-  // updating normally while also keeping the new "_1" path (which
-  // updated firmware reads) current, so nothing breaks for a device
-  // that hasn't updated. Screens 2/3 have no legacy equivalent to
-  // preserve -- old firmware never looked for a second or third
-  // screen, so there's nothing there to keep working.
-  function screenDesignPaths(suffix) {
-    if (screen === 1) return ["designs/" + deviceId + suffix, "designs/" + deviceId + "_1" + suffix];
-    return ["designs/" + deviceId + "_" + screen + suffix];
-  }
-
-  async function uploadToScreenPaths(suffix, blob) {
-    const paths = screenDesignPaths(suffix);
-    await uploadBytes(ref(storage, paths[0]), blob);
-    for (const path of paths.slice(1)) {
-      try {
-        await uploadBytes(ref(storage, path), blob);
-      } catch (err) {
-        console.error("Couldn't write the new multi-screen path " + path + " (non-critical while Storage Rules haven't been updated yet):", err);
-      }
-    }
-  }
-
-  async function deleteFromScreenPaths(suffix) {
-    await Promise.all(screenDesignPaths(suffix).map((path) => deleteObject(ref(storage, path)).catch(() => {})));
-  }
-
   if (!deviceId) {
     deviceTag.textContent = "No device ID found in link";
     deviceTag.classList.add("error");
@@ -1242,6 +1212,7 @@
     editor.style.display = "none";
   } else {
     deviceTag.textContent = "Designing for " + deviceId + " — Screen " + screen;
+    publishBtn.textContent = "Select as screen " + screen;
     if (backToManageLink) backToManageLink.href = "../manage/?id=" + encodeURIComponent(deviceId);
     if (backToMyScreensLink) backToMyScreensLink.href = "./index.html?id=" + encodeURIComponent(deviceId);
 
@@ -2670,8 +2641,10 @@
   });
 
   // A view-mode toggle, not a content edit -- doesn't touch the undo
-  // stack. Live preview inverts via a CSS filter; Publish flips the
-  // actual black/white decision in packTo1Bit to match.
+  // stack. Live preview inverts via a CSS filter; getPublishPreviewCanvas
+  // bakes the same flip into the handed-off preview's actual pixels so
+  // the later 1-bit packing (now done by index.html once this is saved)
+  // sees the same result.
   const invertBtn = document.getElementById("invertBtn");
   let inverted = false;
   invertBtn.addEventListener("click", () => {
@@ -7770,8 +7743,9 @@
   // this is what the daily Cloud Function redraws the current content
   // onto, so it always starts from everything else you drew/placed rather
   // than compounding on top of yesterday's text. Always non-inverted (see
-  // packTo1Bit below for why): inversion is applied once, at the very end,
-  // after the day's dynamic text is drawn on top server-side too.
+  // getPublishPreviewCanvas below for why): inversion is applied once, at
+  // the very end, after the day's dynamic text is drawn on top server-side
+  // too.
   function getBaseCanvas() {
     const out = document.createElement("canvas");
     out.width = baseCanvas.width;
@@ -7785,10 +7759,12 @@
 
   // The composite canvas is always drawn black-ink-on-white regardless of
   // the Invert Colors toggle -- inversion is applied live only via a CSS
-  // filter on-screen (see .canvas-inner.inverted) and, separately, in
-  // packTo1Bit's threshold check for the actual published .bin. This
-  // preview needs its own pixels flipped the same way so the saved PNG
-  // matches what the device will actually show.
+  // filter on-screen (see .canvas-inner.inverted) and, separately, by
+  // index.html once this design is saved, when it packs the 1-bit .bin
+  // (see finishPublish's packSource in app.js for why that isn't just a
+  // plain re-pack of these already-flipped pixels). This preview needs
+  // its own pixels flipped the same way so the saved PNG matches what
+  // the device will actually show.
   function getPublishPreviewCanvas(compositeCanvas) {
     if (!inverted) return compositeCanvas;
     const out = document.createElement("canvas");
@@ -7800,143 +7776,79 @@
     return out;
   }
 
-  function packTo1Bit(sourceCanvas) {
-    const width = sourceCanvas.width;
-    const height = sourceCanvas.height;
-    const sourceCtx = sourceCanvas.getContext("2d");
-    const imgData = sourceCtx.getImageData(0, 0, width, height).data;
-    const bytesPerRow = Math.ceil(width / 8);
-    const packed = new Uint8Array(bytesPerRow * height);
-    const threshold = 180;
-
-    for (let y = 0; y < height; y++) {
-      for (let x = 0; x < width; x++) {
-        const i = (y * width + x) * 4;
-        const r = imgData[i], g = imgData[i + 1], b = imgData[i + 2];
-        const luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-        const isBlack = inverted ? luminance > threshold : luminance <= threshold;
-        if (isBlack) {
-          const byteIndex = y * bytesPerRow + (x >> 3);
-          const bitIndex = 7 - (x & 7);
-          packed[byteIndex] |= (1 << bitIndex);
-        }
-      }
-    }
-    return packed;
-  }
-
   publishBtn.addEventListener("click", async () => {
     if (!deviceId) return;
     publishBtn.disabled = true;
-    setStatus("Publishing…");
+    setStatus("Saving…");
 
     try {
-      // Publishing a screen that isn't checked into the rotation would
-      // leave the design saved but never actually shown on the device --
-      // a confusing "why isn't my new design showing up" trap. Publish
-      // implies "I want this on the board," so make sure the rotation
-      // setting agrees; non-fatal if it can't be saved (same reasoning
-      // as the preview-image/dynamic-meta steps below -- the design
-      // itself still published).
-      if (!rotationCheckbox.checked) {
-        try {
-          rotationCheckbox.checked = true;
-          await updateSettingsField(ROTATION_FIELD, true);
-        } catch (rotationErr) {
-          console.error("Couldn't turn on the rotation setting during publish:", rotationErr);
-          rotationCheckbox.checked = false;
-        }
-      }
-
+      // Nothing is uploaded here anymore -- this hands the finished
+      // drawing back to index.html, which stages it (same as every other
+      // screen type) so it only actually goes to the clock once the
+      // customer hits Save on "My WaveClock" there.
       const composite = getCompositeCanvas();
-      const packed = packTo1Bit(composite);
-      const blob = new Blob([packed], { type: "application/octet-stream" });
-
       const previewCanvas = getPublishPreviewCanvas(composite);
-      const pngBlob = await new Promise((resolve) => previewCanvas.toBlob(resolve, "image/png"));
+      const previewDataUrl = previewCanvas.toDataURL("image/png");
+      // The preview above already has the Invert Colors flip baked into
+      // its pixels for display, but index.html's later 1-bit packing
+      // needs the RAW (non-flipped) composite plus this flag instead --
+      // its inverted-mode threshold isn't equivalent to a plain re-pack
+      // of CSS-flipped pixels (see R.packTo1Bit in renderers.js: it's
+      // not a complementary cutoff, just the opposite comparison against
+      // the same one). Only worth sending when it would actually differ.
+      const packSourceDataUrl = inverted ? composite.toDataURL("image/png") : null;
 
-      await uploadToScreenPaths(".bin", blob);
-      if (pngBlob) {
-        try {
-          await uploadToScreenPaths(".png", pngBlob);
-          currentBoardImg.src = URL.createObjectURL(pngBlob);
-          currentBoardCard.classList.add("visible");
-        } catch (previewErr) {
-          // The design itself published fine -- losing the recoverable
-          // preview image isn't worth failing the whole publish over.
-          console.error("Design published, but saving the preview image failed:", previewErr);
-        }
-      }
-
-      // A dynamic layer (Countdown or Team) needs two more things saved so
-      // the daily Cloud Function can redraw it: the rest of the design
-      // flattened WITHOUT that layer's text (so it has a clean surface to
-      // redraw fresh content onto each day), and the layer's own settings.
-      // If there's no dynamic layer, clean up any of those left over from
-      // a previous publish so the daily job has nothing stale to find.
+      // A dynamic layer (Countdown, Team, Tide, ...) needs the rest of the
+      // design flattened WITHOUT that layer's text too, so the daily
+      // Cloud Function has a clean surface to redraw fresh content onto
+      // each day -- see getBaseCanvas's own comment for why this is never
+      // the inverted copy.
       const dynamicLayer = layers.find((l) => DYNAMIC_KINDS.has(l.kind));
+      let dynamicMeta = null;
+      let baseDataUrl = null;
       if (dynamicLayer) {
-        try {
-          const baseCanvasFlat = getBaseCanvas();
-          const baseBlob = await new Promise((resolve) => baseCanvasFlat.toBlob(resolve, "image/png"));
-          if (baseBlob) await uploadToScreenPaths("-base.png", baseBlob);
-
-          const shared = { x: dynamicLayer.x, y: dynamicLayer.y, size: dynamicLayer.size, fontKey: dynamicLayer.fontKey, outline: !!dynamicLayer.outline, inverted };
-          let dynamicMeta;
-          if (dynamicLayer.kind === "countdown") {
-            dynamicMeta = Object.assign({ type: "countdown", targetDate: dynamicLayer.targetDate, label: dynamicLayer.label || "" }, shared);
-          } else if (dynamicLayer.kind === "team") {
-            dynamicMeta = Object.assign({ type: "team", sport: dynamicLayer.sport, league: dynamicLayer.league, teamId: dynamicLayer.teamId, teamName: dynamicLayer.teamName }, shared);
-          } else if (dynamicLayer.kind === "tide") {
-            dynamicMeta = Object.assign({ type: "tide", lat: dynamicLayer.lat, lon: dynamicLayer.lon, stationId: dynamicLayer.stationId }, shared);
-          } else if (dynamicLayer.kind === "tideTimeline") {
-            dynamicMeta = Object.assign({ type: "tideTimeline", lat: dynamicLayer.lat, lon: dynamicLayer.lon, stationId: dynamicLayer.stationId, townName: dynamicLayer.townName || "" }, shared);
-          } else if (dynamicLayer.kind === "beachBuddy") {
-            dynamicMeta = Object.assign({ type: "beachBuddy", lat: dynamicLayer.lat, lon: dynamicLayer.lon, stationId: dynamicLayer.stationId }, shared);
-          } else if (dynamicLayer.kind === "localInfo") {
-            // dynamicLayer.subType is whichever option was picked on the
-            // gallery page (local-info-gallery.html) -- "beachFlag",
-            // "liveMusic", "liveMusicMore", "ocnjEvents", "hurricaneTracker",
-            // or "beachDay" today, matching renderDynamicDesign's meta.type
-            // check in functions/lib/dynamic.js exactly. lat/lon/stationId/
-            // townName are only read by the beachFlag and beachDay branches
-            // there; every other subtype ignores them (see each one's own
-            // fetch function), so harmlessly sending them along either way
-            // keeps this assignment from needing an extra per-subType
-            // branch.
-            dynamicMeta = Object.assign({
-              type: dynamicLayer.subType || "beachFlag", lat: dynamicLayer.lat, lon: dynamicLayer.lon, stationId: dynamicLayer.stationId, townName: dynamicLayer.townName || "",
-              // Only read by the beachDay branch there (see the comment
-              // above meta.type === "beachDay" in functions/lib/dynamic.js)
-              // -- harmlessly ignored by every other subtype.
-              srfZone: dynamicLayer.srfZone || null, srfOffice: dynamicLayer.srfOffice || null,
-              srfProductPrefix: dynamicLayer.srfProductPrefix || null, coastFacingDirection: dynamicLayer.coastFacingDirection || null
-            }, shared);
-          } else {
-            dynamicMeta = Object.assign({ type: "news", location: dynamicLayer.location || "", feedUrl: dynamicLayer.feedUrl || "" }, shared);
-          }
-
-          const metaBlob = new Blob([JSON.stringify(dynamicMeta)], { type: "application/json" });
-          await uploadToScreenPaths("-dynamic.json", metaBlob);
-        } catch (dynErr) {
-          // The board still got today's design either way (see above) --
-          // only the DAILY auto-update wouldn't work, so this shouldn't
-          // fail the whole publish, just warn about it.
-          console.error("Published, but this won't auto-update daily:", dynErr);
-          setStatus("Published — but the daily auto-update couldn't be saved. It'll still show today's content.", "error");
+        baseDataUrl = getBaseCanvas().toDataURL("image/png");
+        const shared = { x: dynamicLayer.x, y: dynamicLayer.y, size: dynamicLayer.size, fontKey: dynamicLayer.fontKey, outline: !!dynamicLayer.outline, inverted };
+        if (dynamicLayer.kind === "countdown") {
+          dynamicMeta = Object.assign({ type: "countdown", targetDate: dynamicLayer.targetDate, label: dynamicLayer.label || "" }, shared);
+        } else if (dynamicLayer.kind === "team") {
+          dynamicMeta = Object.assign({ type: "team", sport: dynamicLayer.sport, league: dynamicLayer.league, teamId: dynamicLayer.teamId, teamName: dynamicLayer.teamName }, shared);
+        } else if (dynamicLayer.kind === "tide") {
+          dynamicMeta = Object.assign({ type: "tide", lat: dynamicLayer.lat, lon: dynamicLayer.lon, stationId: dynamicLayer.stationId }, shared);
+        } else if (dynamicLayer.kind === "tideTimeline") {
+          dynamicMeta = Object.assign({ type: "tideTimeline", lat: dynamicLayer.lat, lon: dynamicLayer.lon, stationId: dynamicLayer.stationId, townName: dynamicLayer.townName || "" }, shared);
+        } else if (dynamicLayer.kind === "beachBuddy") {
+          dynamicMeta = Object.assign({ type: "beachBuddy", lat: dynamicLayer.lat, lon: dynamicLayer.lon, stationId: dynamicLayer.stationId }, shared);
+        } else if (dynamicLayer.kind === "localInfo") {
+          // dynamicLayer.subType is whichever option was picked on the
+          // gallery page (local-info-gallery.html) -- "beachFlag",
+          // "liveMusic", "liveMusicMore", "ocnjEvents", "hurricaneTracker",
+          // or "beachDay" today, matching renderDynamicDesign's meta.type
+          // check in functions/lib/dynamic.js exactly. lat/lon/stationId/
+          // townName are only read by the beachFlag and beachDay branches
+          // there; every other subtype ignores them (see each one's own
+          // fetch function), so harmlessly sending them along either way
+          // keeps this assignment from needing an extra per-subType
+          // branch.
+          dynamicMeta = Object.assign({
+            type: dynamicLayer.subType || "beachFlag", lat: dynamicLayer.lat, lon: dynamicLayer.lon, stationId: dynamicLayer.stationId, townName: dynamicLayer.townName || "",
+            // Only read by the beachDay branch there (see the comment
+            // above meta.type === "beachDay" in functions/lib/dynamic.js)
+            // -- harmlessly ignored by every other subtype.
+            srfZone: dynamicLayer.srfZone || null, srfOffice: dynamicLayer.srfOffice || null,
+            srfProductPrefix: dynamicLayer.srfProductPrefix || null, coastFacingDirection: dynamicLayer.coastFacingDirection || null
+          }, shared);
+        } else {
+          dynamicMeta = Object.assign({ type: "news", location: dynamicLayer.location || "", feedUrl: dynamicLayer.feedUrl || "" }, shared);
         }
-      } else {
-        await deleteFromScreenPaths("-base.png");
-        await deleteFromScreenPaths("-dynamic.json");
       }
 
-      if (!statusMsg.classList.contains("error")) {
-        setStatus("Published! It'll appear on your Wave Clock within the hour.", "success");
-      }
+      sessionStorage.setItem("wc_draw_stage_" + deviceId + "_" + screen, JSON.stringify({ previewDataUrl, packSourceDataUrl, inverted, baseDataUrl, dynamicMeta }));
+      setStatus("Added — taking you back to review your screens…", "success");
+      window.location.href = "./index.html?id=" + encodeURIComponent(deviceId);
     } catch (err) {
       console.error(err);
-      setStatus("Something went wrong publishing — try again in a moment.", "error");
-    } finally {
+      setStatus("Something went wrong — try again in a moment.", "error");
       publishBtn.disabled = false;
     }
   });
