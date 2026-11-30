@@ -3560,12 +3560,12 @@
   const localInfoBrowseLink = document.getElementById("localInfoBrowseLink");
   const seeScreenGalleryLink = document.getElementById("seeScreenGalleryLink");
   if (deviceId) {
-    // ../design/, not a bare relative path -- this page lives in
-    // design-v2/, but local-info-gallery.html hasn't been ported here
-    // (design-v2's own Swap Gallery already covers OC Events/Sun-Moon-
-    // Tide; this remains the way to reach the rest -- Beach Flags, Live
-    // Music, Hurricane Tracker, Street Water, Beach Day).
-    const galleryHref = "../design/local-info-gallery.html?id=" + encodeURIComponent(deviceId) + "&screen=" + screen;
+    // design-v2's own copy of local-info-gallery.html (design-v2's Swap
+    // Gallery already covers OC Events/Sun-Moon-Tide; this remains the
+    // way to reach the rest -- Beach Flags, Live Music, Hurricane
+    // Tracker, Street Water, Beach Day). Its own "Use This" buttons land
+    // back here (draw.html?...&localInfoChoice=...), not v1's editor.
+    const galleryHref = "./local-info-gallery.html?id=" + encodeURIComponent(deviceId) + "&screen=" + screen;
     localInfoBrowseLink.href = galleryHref;
     seeScreenGalleryLink.href = galleryHref;
   }

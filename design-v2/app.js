@@ -2474,10 +2474,12 @@ function renderGallery() {
   // Not a REGISTRY entry -- it doesn't publish a screen itself, it hands
   // off to local-info-gallery.html's own gallery of 5 further options
   // (beach flags, live music, hurricane tracker, street water, beach
-  // day). Still styled as an ordinary gallery card (real thumbnail,
-  // title, description, button) rather than a plain text link, so it
-  // reads as one more option among the rest instead of an afterthought.
-  const localCardHtml = '<a href="../design/local-info-gallery.html?id=' + encodeURIComponent(deviceId) + (slotNum ? "&screen=" + slotNum : "") + '" class="gallery-card" style="display:block;text-decoration:none;color:inherit;">'
+  // day) -- design-v2's own copy of that page, which lands you in
+  // draw.html (not v1's all-in-one editor) once you pick one. Still
+  // styled as an ordinary gallery card (real thumbnail, title,
+  // description, button) rather than a plain text link, so it reads as
+  // one more option among the rest instead of an afterthought.
+  const localCardHtml = '<a href="./local-info-gallery.html?id=' + encodeURIComponent(deviceId) + (slotNum ? "&screen=" + slotNum : "") + '" class="gallery-card" style="display:block;text-decoration:none;color:inherit;">'
     + '<div class="gallery-card-preview"><canvas id="localScreensThumb" width="300" height="103"></canvas></div>'
     + '<div class="gallery-card-row"><div class="gallery-card-text"><div class="gallery-card-title">More local screens</div><div class="gallery-card-desc">Beach flags, live music, hurricane tracker, street water, beach day</div></div>'
     + '<span class="gallery-use-btn" style="display:inline-flex;align-items:center;justify-content:center;">Browse &rarr;</span></div></a>';
