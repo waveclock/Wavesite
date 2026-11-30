@@ -2584,6 +2584,21 @@
     if (stagedObject || activeTool === "pen") return;
     const p = canvasPoint(evt, baseCanvas);
     trySelectLayerAt(p.x, p.y);
+    // Selecting an existing layer just now re-staged it (see selectLayer/
+    // startStaging above), switching overlayCanvas to pointer-events:auto
+    // -- but that happened mid-event, for a pointer that already
+    // committed to baseCanvas as its hit-test target. Without explicitly
+    // capturing this SAME pointer to overlayCanvas and seeding the exact
+    // drag state its own pointerdown would have set, continuing to drag
+    // in one unbroken touch (without lifting first) silently does
+    // nothing: overlayCanvas's pointermove only acts on a pointerId its
+    // own pointerdown already knows about (activePointers).
+    if (stagedObject && !FULL_CARD_KINDS.has(stagedObject.kind)) {
+      overlayCanvas.setPointerCapture(evt.pointerId);
+      activePointers.set(evt.pointerId, p);
+      draggingStaged = true;
+      dragOffset = { x: p.x - stagedObject.x, y: p.y - stagedObject.y };
+    }
   });
 
   baseCanvas.addEventListener("pointermove", (evt) => {
