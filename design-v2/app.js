@@ -223,7 +223,7 @@ const REGISTRY = [
     thumb: imageThumb("tideTimeline")
   },
   {
-    id: "uploadPhoto", name: "Upload a photo", category: "recommended",
+    id: "uploadPhoto", name: "Upload a photo", category: "photos",
     description: "Turn a photo into line art for the display",
     needsSetup: true, setupKind: "uploadPhoto", availableIf: () => true,
     thumb: imageThumb("uploadPhoto")
@@ -2383,11 +2383,10 @@ function openGallery(slotNum, filter) {
 
 const GALLERY_FILTERS = [
   { key: "all", label: "All" },
-  { key: "recommended", label: "Recommended" },
-  { key: "sports", label: "Sports" },
+  { key: "photos", label: "Photos" },
   { key: "sky", label: "Sky & Tides" },
-  { key: "local", label: "Local" },
-  { key: "draw", label: "Draw" }
+  { key: "sports", label: "Sports" },
+  { key: "local", label: "Local" }
 ];
 
 // Illustrative only (this card represents 5 different screens, not one
