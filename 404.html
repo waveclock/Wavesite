@@ -144,12 +144,18 @@
     padding: 6px 16px calc(10px + env(safe-area-inset-bottom));
     background: #fff; border-top: 2px solid var(--line);
   }
+  /* Icon INLINE with its label, not stacked above it -- stacked (each
+     label on its own line below a centered icon) cost a lot of bar
+     height once a label was long enough to wrap to two lines ("My
+     WaveClock", "More Screens"), which is exactly the complaint this
+     replaced: the bar ate noticeably more of the screen than 3 short
+     one-line labels need. */
   .action-btn {
-    display: flex; flex-direction: column; align-items: center; gap: 5px;
-    background: none; border: 0; padding: 4px 10px; cursor: pointer; text-decoration: none;
+    display: flex; flex-direction: row; align-items: center; gap: 6px;
+    background: none; border: 0; padding: 4px 8px; cursor: pointer; text-decoration: none;
   }
-  .action-icon { color: var(--wave); display: block; }
-  .action-label { font-size: 13px; font-weight: 700; color: var(--soft); }
+  .action-icon { color: var(--wave); display: block; flex: none; width: 22px; height: 22px; }
+  .action-label { font-size: 13px; font-weight: 700; color: var(--soft); white-space: nowrap; }
 
   /* header */
   /* A thin bottom border reads as a persistent top app-bar -- the town
@@ -267,7 +273,12 @@
      The timeline strip below it draws its OWN white background + border
      as part of its SVG (see the inline <rect> in the markup), so it
      doesn't need a wrapper div here at all. */
-  .ocean-scene-frame { border: 2px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 2px; }
+  /* ~5% shorter than the scene's native 300x200 viewBox (300x190) --
+     the SVG below fills this with preserveAspectRatio="xMidYMid slice"
+     and crops evenly top/bottom, rather than this changing the viewBox
+     itself (which would mean rescaling every hand-tuned y-coordinate in
+     oceanDraw/oceanInitScene, not just the frame it sits in). */
+  .ocean-scene-frame { aspect-ratio: 300 / 190; border: 2px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 2px; }
   .ocean-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 10px; }
   .ocean-cell { border: 2px solid var(--line); border-radius: 10px; padding: 6px 10px; min-width: 0; }
   /* Fixed height so a missing stat (no badge, no water temp) never
@@ -785,7 +796,7 @@
     <div class="msg hidden" id="oceanMsg"></div>
     <div id="oceanBody" class="hidden">
       <div class="ocean-scene-frame">
-        <svg viewBox="0 0 300 200" width="100%" style="display:block" role="img" aria-label="Animated beach scene for the selected hour">
+        <svg viewBox="0 0 300 200" preserveAspectRatio="xMidYMid slice" width="100%" height="100%" style="display:block" role="img" aria-label="Animated beach scene for the selected hour">
           <title>Animated beach scene</title>
           <rect id="oceanSky" width="300" height="200"/>
           <g id="oceanStars" fill="#F6F0E3"></g>
@@ -931,7 +942,7 @@
     </button>
     <button type="button" class="action-btn" id="moreScreensBtn">
       <svg class="action-icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="14" y="3" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="3" y="14" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="14" y="14" width="7" height="7" rx="1.5" fill="currentColor"/></svg>
-      <span class="action-label">More Screens</span>
+      <span class="action-label">Screens</span>
     </button>
     <a class="action-btn" href="https://waveclock.net">
       <img class="action-icon" src="/logo.png" alt="" width="28" height="28">
@@ -989,7 +1000,7 @@
        this is reachable both from a brand-new tag's first-ever tap
        AND from "Change beach" on an already-registered one -- pairing
        doesn't care which. Once a tag IS linked, this whole picker
-       becomes unreachable (the bottom bar's "My WaveClock" replaces
+       becomes unreachable (the bottom bar's "Manage" replaces
        "Location" -- see showMyWaveClockBottomBar), so there's no case
        where this needs to hide itself. -->
   <button class="bigbtn ghost" id="pairWithDeviceBtn" type="button">Already have a WaveClock? Pair this keychain to it</button>
@@ -1305,8 +1316,8 @@
   // linked to a WaveClock device -- null for an ordinary standalone
   // keychain. Once set, the tide page is sourced from that device's own
   // locations/{id}.json instead of this tag's own tide-tags fields (see
-  // completeLinking), and the bottom bar's "Location" becomes "My
-  // WaveClock" (see showMyWaveClockBottomBar) for the rest of this load.
+  // completeLinking), and the bottom bar's "Location" becomes
+  // "Manage" (see showMyWaveClockBottomBar) for the rest of this load.
   let linkedDeviceId = null;
 
   // ---------- sunrise/sunset (for the curve's day/night background) ----------
@@ -2291,13 +2302,13 @@
   }
   // Swaps the bottom bar's "Location" (which opens this tag's own
   // standalone beach picker -- no longer the right action once linked)
-  // into "My WaveClock", pointing at the device's own Manage page
+  // into "Manage", pointing at the device's own Manage page
   // instead. The click handler itself (see $('changeBtn')'s own
   // listener) branches on linkedDeviceId being set, which this is
   // always called alongside.
   function showMyWaveClockBottomBar(deviceId) {
     const btn = $('changeBtn');
-    btn.querySelector('.action-label').textContent = 'My WaveClock';
+    btn.querySelector('.action-label').textContent = 'Manage';
     btn.querySelector('.action-icon').outerHTML = '<svg class="action-icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M12 7v5l3.5 2" stroke="currentColor" stroke-width="2.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   }
   // Shared by both the just-tapped-boot path (checkRegistration already
