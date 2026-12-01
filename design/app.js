@@ -2334,7 +2334,7 @@ function renderSlotCardHtml(slotNum) {
   const display = resolveSlotDisplay(slotNum);
   const entry = display.kind === "registry" ? registryById(display.id) : null;
   const title = entry ? entry.name : (display.kind === "custom" ? "Custom design" : (display.kind === "otherDynamic" ? "Local Info (" + display.type + ")" : "Nothing set up yet"));
-  const desc = entry ? entry.description : (display.kind === "custom" ? "Drawn in the editor" : (display.kind === "empty" ? "Tap Swap screen to pick one" : ""));
+  const desc = entry ? entry.description : (display.kind === "custom" ? "Drawn in the editor" : (display.kind === "empty" ? "Tap Change to pick one" : ""));
   const on = slotRotationOn(slotNum);
   const previewHtml = display.staged || !(state.slots[slotNum] && state.slots[slotNum].hasPng)
     ? '<canvas id="slotPreviewCanvas' + slotNum + '" width="' + R.CANVAS_WIDTH + '" height="' + R.CANVAS_HEIGHT + '"></canvas>'
@@ -2354,7 +2354,7 @@ function renderSlotCardHtml(slotNum) {
     + '<label class="switch slot-toggle"><input type="checkbox" id="slotToggle' + slotNum + '"' + (on ? " checked" : "") + '><span class="switch-track"></span></label>'
     + "</div>"
     + '<div class="slot-preview">' + previewHtml + "</div>"
-    + '<div class="slot-actions"><button type="button" class="slot-action-btn outline" id="slotSwapBtn' + slotNum + '">Swap screen</button>' + editActionHtml + "</div>"
+    + '<div class="slot-actions"><button type="button" class="slot-action-btn outline" id="slotSwapBtn' + slotNum + '">Change</button>' + editActionHtml + "</div>"
     + "</div>";
 }
 
