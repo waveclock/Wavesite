@@ -261,6 +261,32 @@
   .bar-legend i.fair { background: var(--fair); }
   .bar-legend i.choppy { background: var(--fall); }
 
+  /* Live Ocean panel -- the scene's own border/radius come straight from
+     SPEC.md (a small illustrated card, not a chart card), so this is its
+     own class rather than reusing .curve's different padding/radius.
+     The timeline strip below it draws its OWN white background + border
+     as part of its SVG (see the inline <rect> in the markup), so it
+     doesn't need a wrapper div here at all. */
+  .ocean-scene-frame { border: 2px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 2px; }
+  .ocean-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; margin-top: 10px; }
+  .ocean-cell { border: 2px solid var(--line); border-radius: 10px; padding: 6px 10px; min-width: 0; }
+  /* Fixed height so a missing stat (no badge, no water temp) never
+     shifts the grid while scrubbing -- same "no layout shift while
+     dragging" rule the timeline strip's own fixed viewBox gives for
+     free, just applied to the grid lines too. */
+  .ocean-cell-label { display: flex; align-items: center; gap: 6px; height: 18px; min-width: 0; font-weight: 800; font-size: 11px; letter-spacing: 0.4px; color: var(--soft); text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ocean-cell-value { display: flex; align-items: center; font-weight: 800; font-size: 17px; color: var(--ink); white-space: nowrap; }
+  /* Water temp rides after air temp on the same value line, same
+     "its own smaller droplet icon in place of a label" treatment the
+     Waves & Wind screen's own .water-temp-stat already uses. */
+  .ocean-water-wrap { display: inline-flex; align-items: center; gap: 3px; margin-left: 12px; color: var(--wave); font-weight: 800; font-size: 17px; }
+  .ocean-water-wrap.hidden { display: none; }
+  .ocean-cell-moon { grid-column: 1 / 3; display: flex; align-items: center; gap: 12px; }
+  .ocean-moon-icon-wrap { display: flex; flex-direction: column; align-items: center; flex: none; }
+  .ocean-moon-icon-wrap svg { margin-top: 4px; }
+  .ocean-moon-text { min-width: 0; }
+  .ocean-moon-sub { font-size: 12px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
   /* Today/tomorrow swipe pager -- #dayPagerViewport clips to one day's
      width, #dayPager holds both day-pages side by side and is the thing
      that actually translates (by touch or by the commit animation).
@@ -748,6 +774,79 @@
     </div>
   </section>
 
+  <!-- Live Ocean: an animated beach scene + a 4-cell conditions grid +
+       a draggable now-through-tomorrow-night timeline, all driven by
+       the same wind/wave/weather/tide data already fetched for Waves &
+       Wind and Tide above (see renderLiveOceanPanel's own comment) --
+       always present, same "driven by whatever lat/lon is registered"
+       category as those two, not gated on a specific beach the way
+       beachCamPanel above it is. -->
+  <section class="snap-panel" id="liveOceanPanel">
+    <div class="msg hidden" id="oceanMsg"></div>
+    <div id="oceanBody" class="hidden">
+      <div class="ocean-scene-frame">
+        <svg viewBox="0 0 300 200" width="100%" style="display:block" role="img" aria-label="Animated beach scene for the selected hour">
+          <title>Animated beach scene</title>
+          <rect id="oceanSky" width="300" height="200"/>
+          <g id="oceanStars" fill="#F6F0E3"></g>
+          <circle id="oceanSun" r="12" fill="#E8B84A"/>
+          <g id="oceanMoon"><circle r="9" fill="#3A4560"/><path id="oceanMoonLit" fill="#F6F0E3"/></g>
+          <rect id="oceanOvercast" width="300" height="100"/>
+          <g id="oceanClouds"></g>
+          <path id="oceanW2"/><path id="oceanW1"/>
+          <g id="oceanCaps" fill="#fff"></g>
+          <polygon points="95,200 300,200 300,128" fill="#E9D8B4"/>
+          <line x1="255" y1="140" x2="255" y2="98" stroke="#1E2A3E" stroke-width="2.5"/>
+          <polygon id="oceanFlag" fill="#C0392B"/>
+          <g id="oceanRain" stroke="#DCE6F5" stroke-width="1.2" stroke-linecap="round"></g>
+          <g id="oceanSurfer" stroke="#1E2A3E" stroke-width="2.2" stroke-linecap="round" fill="none">
+            <line x1="-13" y1="0" x2="13" y2="-2" stroke-width="3"/><circle cx="1" cy="-22" r="3.5"/>
+            <line x1="1" y1="-18" x2="-1" y2="-9"/><line x1="-1" y1="-9" x2="-6" y2="-1"/><line x1="-1" y1="-9" x2="5" y2="-1"/>
+            <line x1="0" y1="-15" x2="-8" y2="-17"/><line x1="0" y1="-15" x2="8" y2="-12"/>
+          </g>
+          <text id="oceanWhen" x="292" y="20" text-anchor="end" font-weight="800" style="font-size:11px"></text>
+        </svg>
+      </div>
+      <div class="ocean-grid">
+        <div class="ocean-cell">
+          <small class="ocean-cell-label"><span id="oceanCond"></span></small>
+          <b class="ocean-cell-value"><span id="oceanAir"></span><span class="ocean-water-wrap hidden" id="oceanWaterStat"><svg class="water-drop-icon" viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path d="M12 2.5c0 0 6 7.5 6 12.5a6 6 0 1 1-12 0c0-5 6-12.5 6-12.5z" fill="currentColor"/></svg><span id="oceanWater"></span></span></b>
+        </div>
+        <div class="ocean-cell">
+          <small class="ocean-cell-label">WAVES <span class="chart-header-badge hidden" id="oceanWaveQ"></span></small>
+          <b class="ocean-cell-value" id="oceanWaveVal"></b>
+        </div>
+        <div class="ocean-cell">
+          <small class="ocean-cell-label">WIND <span class="chart-header-badge hidden" id="oceanWindDirPill"></span></small>
+          <b class="ocean-cell-value" id="oceanWindVal"></b>
+        </div>
+        <div class="ocean-cell">
+          <small class="ocean-cell-label"><span id="oceanTideLine"></span></small>
+          <b class="ocean-cell-value" id="oceanTideState"></b>
+        </div>
+        <div class="ocean-cell ocean-cell-moon">
+          <div class="ocean-moon-icon-wrap">
+            <small class="ocean-cell-label">MOON</small>
+            <svg viewBox="-12 -12 24 24" width="30" height="30" aria-hidden="true"><circle r="10" fill="#3A4560"/><path id="oceanMoonIcon" fill="#F2E6C4" stroke="#1E2A3E" stroke-width="0.4"/></svg>
+          </div>
+          <div class="ocean-moon-text">
+            <b class="ocean-cell-value" id="oceanMoonName" style="font-size:15px"></b>
+            <div class="ocean-moon-sub" id="oceanMoonSub"></div>
+          </div>
+        </div>
+      </div>
+      <svg id="oceanStrip" viewBox="0 0 300 74" width="100%" style="display:block;touch-action:none;cursor:ew-resize;margin-top:8px;user-select:none;-webkit-user-select:none" role="slider" aria-label="Time, now through tomorrow night" aria-valuemin="0" aria-valuemax="48" tabindex="0">
+        <rect x="0" y="0" width="300" height="74" rx="8" fill="#fff" stroke="#E3E6EE" stroke-width="2"/>
+        <g id="oceanNights" fill="#E6EDF9"></g>
+        <g id="oceanRbars" fill="#8FA0BC"></g>
+        <path id="oceanTc" fill="none" stroke="#2F5FC4" stroke-width="2"/>
+        <g id="oceanLbl" font-weight="800" style="font-size:8px" fill="#46506A"></g>
+        <line id="oceanCur" y1="4" y2="60" stroke="#1E2A3E" stroke-width="2"/>
+        <circle id="oceanKnob" r="6" fill="#1E2A3E"/>
+      </svg>
+    </div>
+  </section>
+
   <!-- A screen that only exists for keychains linked to a WaveClock --
        mirrors whatever's actually published on that device's own 3
        Custom Screens (see design/index.html), right below the video
@@ -1090,6 +1189,14 @@
   const previewDeviceId = (!tagId && location.pathname === '/t/preview')
     ? new URLSearchParams(location.search).get('id')
     : null;
+
+  // Live Ocean demo mode (?mock=1) -- lets anyone show off the animated
+  // scene (a sales conversation, a screenshot, this page with no real
+  // tag/signal at all) without a registered beach or a live forecast.
+  // Checked once here, same as previewDeviceId above, since both are
+  // read from the URL exactly once at load and never change for the
+  // rest of this page's life.
+  const oceanMockMode = new URLSearchParams(location.search).get('mock') === '1';
 
   if (!tagId && !previewDeviceId) {
     $('notfound').classList.remove('hidden');
@@ -1522,6 +1629,7 @@
     { id: 'windwave', label: 'Waves & Wind', render: renderWindWave },
     { id: 'radar', label: 'Radar', render: renderRadarPanel },
     { id: 'beachCam', label: 'OCNJ Fishing Pier Live', render: renderBeachCam },
+    { id: 'liveOcean', label: 'Live Ocean', render: renderLiveOceanPanel },
     { id: 'customScreens', label: 'Your Custom Screens', render: renderCustomScreens },
     { id: 'beachDay', label: 'Beach Day', render: renderBeachDayPanel },
     { id: 'songList', label: 'Song List', render: renderSongListPanel },
@@ -4325,6 +4433,545 @@
       $('windMsg').classList.remove('hidden');
       wrap.classList.add('hidden');
       hideSurfBadge();
+    }
+  }
+
+  // ================= Live Ocean panel =================
+  // An animated beach scene + a 4-cell conditions grid + a draggable
+  // now-through-tomorrow-night timeline, all driven by data this page
+  // already fetches for the other screens -- no new network source.
+  // Wind/wave/weather come from fetchWindWave (same Open-Meteo call the
+  // Waves & Wind screen makes, just called again here independently --
+  // every SCREENS entry owns its own fetch rather than sharing a cache,
+  // same convention renderTidePanel/renderWindWave/renderRadarPanel
+  // already follow); tide extremes come from fetchTides (same NOAA call
+  // the Tide screen makes); Clean/Fair/Choppy reuses classifySurfQuality
+  // verbatim, with the real coastFacingDirection already on file for
+  // this beach (or the same live fallback lookup renderSurfQuality uses).
+  // Sun/moon position, rise/set and phase are computed entirely in the
+  // browser (no feed needed) -- a compact reimplementation of the same
+  // algorithm functions/lib/astro.js uses server-side via the suncalc
+  // package (see sunriseSunset's own comment above for why this page
+  // duplicates that math instead of importing a library), extended here
+  // to full azimuth/altitude (sunriseSunset above only ever needed
+  // rise/set instants) plus moon illumination/phase/rise-set. Moon
+  // phase-name buckets and the moonrise/set refraction-corrected
+  // altitude threshold match astro.js's own constants exactly, so this
+  // card never disagrees with anything the physical Wave Clock itself
+  // might show for the same date.
+  const OCEAN_RAD = Math.PI / 180, OCEAN_OBLIQUITY = OCEAN_RAD * 23.4397;
+  function oceanToDays(d) { return d.valueOf() / 864e5 - 0.5 + 2440588 - 2451545; }
+  function oceanRa(l, b) { return Math.atan2(Math.sin(l) * Math.cos(OCEAN_OBLIQUITY) - Math.tan(b) * Math.sin(OCEAN_OBLIQUITY), Math.cos(l)); }
+  function oceanDec(l, b) { return Math.asin(Math.sin(b) * Math.cos(OCEAN_OBLIQUITY) + Math.cos(b) * Math.sin(OCEAN_OBLIQUITY) * Math.sin(l)); }
+  function oceanAzimuth(H, phi, dec) { return Math.atan2(Math.sin(H), Math.cos(H) * Math.sin(phi) - Math.tan(dec) * Math.cos(phi)); }
+  function oceanAltitude(H, phi, dec) { return Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(H)); }
+  function oceanSiderealTime(d, lw) { return OCEAN_RAD * (280.16 + 360.9856235 * d) - lw; }
+  function oceanSunCoords(d) {
+    const M = OCEAN_RAD * (357.5291 + 0.98560028 * d);
+    const C = OCEAN_RAD * (1.9148 * Math.sin(M) + 0.02 * Math.sin(2 * M) + 0.0003 * Math.sin(3 * M));
+    const L = M + C + OCEAN_RAD * 102.9372 + Math.PI;
+    return { dec: oceanDec(L, 0), ra: oceanRa(L, 0) };
+  }
+  function oceanMoonCoords(d) {
+    const L = OCEAN_RAD * (218.316 + 13.176396 * d);
+    const M = OCEAN_RAD * (134.963 + 13.064993 * d);
+    const F = OCEAN_RAD * (93.272 + 13.229350 * d);
+    const l = L + OCEAN_RAD * 6.289 * Math.sin(M);
+    const b = OCEAN_RAD * 5.128 * Math.sin(F);
+    return { ra: oceanRa(l, b), dec: oceanDec(l, b), dist: 385001 - 20905 * Math.cos(M) };
+  }
+  function oceanBodyPosition(date, lat, lon, isMoon) {
+    const lw = OCEAN_RAD * -lon, phi = OCEAN_RAD * lat, d = oceanToDays(date);
+    const c = isMoon ? oceanMoonCoords(d) : oceanSunCoords(d);
+    const H = oceanSiderealTime(d, lw) - c.ra;
+    return { az: oceanAzimuth(H, phi, c.dec) / OCEAN_RAD, alt: oceanAltitude(H, phi, c.dec) / OCEAN_RAD, dist: c.dist };
+  }
+  function oceanMoonIllumination(date, lat, lon) {
+    const d = oceanToDays(date), s = oceanSunCoords(d), m = oceanMoonCoords(d);
+    const SUN_DIST_KM = 149598000;
+    const phi = Math.acos(Math.sin(s.dec) * Math.sin(m.dec) + Math.cos(s.dec) * Math.cos(m.dec) * Math.cos(s.ra - m.ra));
+    const inc = Math.atan2(SUN_DIST_KM * Math.sin(phi), m.dist - SUN_DIST_KM * Math.cos(phi));
+    const angle = Math.atan2(Math.cos(s.dec) * Math.sin(s.ra - m.ra), Math.sin(s.dec) * Math.cos(m.dec) - Math.cos(s.dec) * Math.sin(m.dec) * Math.cos(s.ra - m.ra));
+    return { fraction: (1 + Math.cos(inc)) / 2, phase: 0.5 + 0.5 * inc * (angle < 0 ? -1 : 1) / Math.PI };
+  }
+  // Same 8-bucket naming astro.js's moonPhaseName uses (identical
+  // thresholds/Title Case) -- this card and the physical Wave Clock's
+  // own Sun/Moon/Tide card must never call a given night two different
+  // phase names.
+  const OCEAN_MOON_PHASE_NAMES = [
+    { max: 0.033, name: 'New Moon' }, { max: 0.217, name: 'Waxing Crescent' },
+    { max: 0.283, name: 'First Quarter' }, { max: 0.467, name: 'Waxing Gibbous' },
+    { max: 0.533, name: 'Full Moon' }, { max: 0.717, name: 'Waning Gibbous' },
+    { max: 0.783, name: 'Last Quarter' }, { max: 0.967, name: 'Waning Crescent' },
+    { max: 1.001, name: 'New Moon' }
+  ];
+  function oceanMoonPhaseName(phase) {
+    const p = ((phase % 1) + 1) % 1;
+    for (const bucket of OCEAN_MOON_PHASE_NAMES) if (p < bucket.max) return bucket.name;
+    return 'New Moon';
+  }
+  // The lit-side silhouette for the small moon-phase icon -- r is the
+  // disc radius, p is illum().phase (0 new, 0.5 full, same convention
+  // moonPhaseName above uses).
+  function oceanMoonPath(r, p) {
+    const c = Math.cos(2 * Math.PI * p), rx = (Math.abs(c) * r).toFixed(2);
+    return p < 0.5
+      ? 'M0,' + -r + ' A' + r + ',' + r + ' 0 0 1 0,' + r + ' A' + rx + ',' + r + ' 0 0 ' + (c > 0 ? 0 : 1) + ' 0,' + -r + 'Z'
+      : 'M0,' + -r + ' A' + r + ',' + r + ' 0 0 0 0,' + r + ' A' + rx + ',' + r + ' 0 0 ' + (c > 0 ? 1 : 0) + ' 0,' + -r + 'Z';
+  }
+  // Refraction-corrected "is the moon actually up" threshold -- same
+  // constant/formula as astro.js's moonRiseSetAltitudeDeg (its own
+  // comment explains why a raw altitude>0 crossing isn't what
+  // "moonrise" conventionally means). Earth's own radius, not the
+  // moon's -- this is the parallax correction, not the moon's apparent size.
+  const OCEAN_MOON_PARALLAX_EARTH_RADIUS_KM = 6378.14;
+  function oceanMoonIsUp(altDeg, distKm) {
+    return altDeg > -(0.2725 * (Math.asin(OCEAN_MOON_PARALLAX_EARTH_RADIUS_KM / distKm) * 180 / Math.PI) + 0.09);
+  }
+
+  // ---------- real-data lookups (replace the prototype's mock data()/precip()/nextTide()) ----------
+  function oceanLerp(a, b, f) { return (a == null && b == null) ? null : a == null ? b : b == null ? a : a + (b - a) * f; }
+  // Circular lerp for wind direction -- a straight numeric blend across
+  // the 0/360 seam (e.g. 350 -> 10) would swing the long way around.
+  function oceanLerpAngle(a, b, f) {
+    if (a == null && b == null) return null;
+    if (a == null) return b;
+    if (b == null) return a;
+    const ar = a * OCEAN_RAD, br = b * OCEAN_RAD;
+    const x = Math.cos(ar) * (1 - f) + Math.cos(br) * f, y = Math.sin(ar) * (1 - f) + Math.sin(br) * f;
+    return ((Math.atan2(y, x) / OCEAN_RAD) + 360) % 360;
+  }
+  function oceanSeriesPoint(p) {
+    return { airF: p.tempF, waterF: p.waterTempF, cloud: p.cloudPct != null ? p.cloudPct / 100 : null, precipIn: p.precipIn, waveFt: p.waveHeightFt, periodS: p.wavePeriodS, windMph: p.windMph, windDirDeg: p.windDir };
+  }
+  // Linear interpolation between the two hourly points bracketing atMs
+  // -- fetchWindWave's own past_hours/forecast_hours margin (see its
+  // comment) means the scrub range [T0, T1] is always fully inside the
+  // fetched series, so the only "off the end" cases are the series
+  // arrays being short/empty entirely (clamped to the nearest edge).
+  function oceanInterp(series, atMs) {
+    if (!series || !series.length) return {};
+    if (atMs <= series[0].t.getTime()) return oceanSeriesPoint(series[0]);
+    const last = series[series.length - 1];
+    if (atMs >= last.t.getTime()) return oceanSeriesPoint(last);
+    for (let i = 0; i < series.length - 1; i++) {
+      const a = series[i], b = series[i + 1];
+      if (atMs >= a.t.getTime() && atMs <= b.t.getTime()) {
+        const f = (atMs - a.t.getTime()) / (b.t.getTime() - a.t.getTime());
+        return {
+          airF: oceanLerp(a.tempF, b.tempF, f),
+          waterF: oceanLerp(a.waterTempF, b.waterTempF, f),
+          cloud: (a.cloudPct != null || b.cloudPct != null) ? oceanLerp(a.cloudPct, b.cloudPct, f) / 100 : null,
+          precipIn: oceanLerp(a.precipIn, b.precipIn, f),
+          waveFt: oceanLerp(a.waveHeightFt, b.waveHeightFt, f),
+          periodS: oceanLerp(a.wavePeriodS, b.wavePeriodS, f),
+          windMph: oceanLerp(a.windMph, b.windMph, f),
+          windDirDeg: oceanLerpAngle(a.windDir, b.windDir, f)
+        };
+      }
+    }
+    return {};
+  }
+  // Tide height, normalized to -1 (low) .. +1 (high) rather than real
+  // feet -- the scene only needs relative sea level, and a normalized
+  // curve means a 1ft wind-tide bay and an 8ft Bay of Fundy inlet both
+  // animate the same way. Same cosine easing levelAt (Tide panel, above)
+  // already uses between two real hi/lo events, just expressed directly
+  // in the -1..1 range instead of real feet.
+  function oceanTideAt(tideEvents, atMs) {
+    if (!tideEvents || tideEvents.length < 2) return { norm: null, rising: null };
+    const first = tideEvents[0], last = tideEvents[tideEvents.length - 1];
+    if (atMs < first.t.getTime()) return { norm: first.hi ? 1 : -1, rising: first.hi };
+    if (atMs > last.t.getTime()) return { norm: last.hi ? 1 : -1, rising: last.hi };
+    for (let i = 0; i < tideEvents.length - 1; i++) {
+      const a = tideEvents[i], b = tideEvents[i + 1];
+      if (atMs >= a.t.getTime() && atMs <= b.t.getTime()) {
+        const f = (atMs - a.t.getTime()) / (b.t.getTime() - a.t.getTime());
+        const raw = (1 - Math.cos(Math.PI * f)) / 2; // 0 at a, 1 at b
+        return { norm: a.hi ? (1 - 2 * raw) : (-1 + 2 * raw), rising: !!b.hi };
+      }
+    }
+    return { norm: null, rising: null };
+  }
+  function oceanNextTide(tideEvents, atMs) {
+    return (tideEvents || []).find((e) => e.t.getTime() > atMs) || null;
+  }
+  // Binary onshore/offshore for the Wind cell's pill -- classifySurfQuality
+  // (reused as-is for the Waves cell's Clean/Fair/Choppy call, per spec)
+  // itself distinguishes 4 states including "cross-shore"/"calm"; this
+  // card's Wind cell only has room for the simple two-state call the
+  // spec actually asks for, so it redoes the same angle-diff math rather
+  // than smuggling a 3rd/4th state into a pill that only has two.
+  function oceanIsOnshore(windDirDeg, coastBearing) {
+    if (windDirDeg == null || coastBearing == null) return null;
+    let diff = Math.abs(windDirDeg - coastBearing) % 360;
+    if (diff > 180) diff = 360 - diff;
+    return diff < 90;
+  }
+  function oceanDataAt(T) {
+    const atMs = oceanState.base.getTime() + T * 3600e3;
+    const interp = oceanInterp(oceanState.series, atMs);
+    const tide = oceanTideAt(oceanState.tideEvents, atMs);
+    const quality = (interp.windMph != null && interp.windDirDeg != null && oceanState.coastBearing != null)
+      ? classifySurfQuality(interp.windMph, interp.windDirDeg, oceanState.coastBearing) : null;
+    return Object.assign({}, interp, {
+      tideNorm: tide.norm, tideRising: tide.rising, quality,
+      onshore: oceanIsOnshore(interp.windDirDeg, oceanState.coastBearing)
+    });
+  }
+  function oceanAt(hoursSinceMidnight) { return new Date(oceanState.base.getTime() + hoursSinceMidnight * 3600e3); }
+  // 'tmrw'/'+2d' suffix for a hour-offset expressed in the same "hours
+  // since today's midnight" space moonEvents works in (T0..T1, so always
+  // either today or tomorrow in practice, +2d is just a safety margin).
+  function oceanDayTag(t) { return t < 24 ? '' : t < 48 ? ' tmrw' : ' +2d'; }
+  // Same compact suffix, but for a real Date (the Tide cell's next
+  // extreme, a genuine NOAA timestamp) rather than an hours-since-
+  // midnight T-space offset -- comparing calendar days directly instead
+  // of a hardcoded 24/48 cutoff, so it still reads right if NOAA's next
+  // extreme ever lands more than a day out. Narrow phone-width grid
+  // cells (see .ocean-cell-label's fixed 18px height) have no room for
+  // fmtTime()+dayWord()'s longer "12:31 PM Tomorrow" -- this keeps the
+  // whole line short enough to actually fit instead of silently
+  // overflowing past the cell's border.
+  function oceanRealDateTag(date, base) {
+    const d0 = new Date(date); d0.setHours(0, 0, 0, 0);
+    const diffDays = Math.round((d0.getTime() - base.getTime()) / 864e5);
+    return diffDays <= 0 ? '' : diffDays === 1 ? ' tmrw' : (' +' + diffDays + 'd');
+  }
+
+  // ---------- color/position helpers (scene palette, from SPEC.md -- the
+  // beach illustration's own colors, independent of the page's UI chrome
+  // vars above) ----------
+  function oceanMix(hexA, hexB, f) {
+    f = Math.min(1, Math.max(0, f));
+    const parse = (s) => [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16));
+    const a = parse(hexA), b = parse(hexB);
+    return '#' + a.map((v, i) => Math.round(v + (b[i] - v) * f).toString(16).padStart(2, '0')).join('');
+  }
+  function oceanSkyColor(sunAltDeg, isPM) {
+    const twilight = isPM ? '#F09A6B' : '#F2B880';
+    if (sunAltDeg < -9) return '#1E2A3E';
+    if (sunAltDeg < -2) return oceanMix('#1E2A3E', twilight, (sunAltDeg + 9) / 7);
+    if (sunAltDeg < 8) return oceanMix(twilight, '#BFD8F0', (sunAltDeg + 2) / 10);
+    return '#BFD8F0';
+  }
+  function oceanSkyXY(azDeg, altDeg) { return [Math.min(285, Math.max(15, 150 + azDeg * 1.15)), Math.max(14, 150 - altDeg * 1.9)]; }
+
+  // ---------- scene/strip setup (built once; see oceanInitScene) ----------
+  let oceanInitialized = false;
+  let oceanState = null; // { lat, lon, base, T0, T1, T, series, tideEvents, coastBearing }
+  let oceanRafId = null;
+  let oceanLoopStartMs = 0;
+  let oceanVisible = false;
+  let oceanMoonEventsCacheKey = null, oceanMoonEventsCacheVal = null;
+  const oceanReducedMotionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  function oceanCurrentSec() { return oceanRafId != null ? (performance.now() - oceanLoopStartMs) / 1000 : 0; }
+
+  function oceanMoonEvents(T) {
+    const lat = oceanState.lat, lon = oceanState.lon;
+    let rise = null, set = null;
+    const start = oceanBodyPosition(oceanAt(T), lat, lon, true);
+    let prevUp = oceanMoonIsUp(start.alt, start.dist);
+    for (let k = T + 1 / 12; k < T + 30 && (!rise || !set); k += 1 / 12) {
+      const p = oceanBodyPosition(oceanAt(k), lat, lon, true);
+      const up = oceanMoonIsUp(p.alt, p.dist);
+      if (up && !prevUp && !rise) rise = k;
+      if (!up && prevUp && !set) set = k;
+      prevUp = up;
+    }
+    return { rise, set };
+  }
+
+  // Sets the Waves/Wind conditions-grid pills -- same chart-header-badge
+  // treatment (and the exact same Clean/Fair/Choppy colors) the Waves &
+  // Wind screen's own header badges use, so a visitor never sees two
+  // different color languages for the same call on two different panels.
+  function oceanSetPill(el, text, cls) {
+    if (text == null) { el.className = 'chart-header-badge hidden'; return; }
+    el.textContent = text;
+    el.className = 'chart-header-badge ' + cls;
+  }
+
+  function oceanDraw(T, sec) {
+    const st = oceanState;
+    const date = oceanAt(T);
+    const sunPos = oceanBodyPosition(date, st.lat, st.lon, false);
+    const moonPos = oceanBodyPosition(date, st.lat, st.lon, true);
+    const illum = oceanMoonIllumination(date, st.lat, st.lon);
+    const d = oceanDataAt(T);
+    const night = sunPos.alt < -4;
+    const pm = (T % 24) > 12;
+    const cloud = d.cloud != null ? d.cloud : 0;
+    const precip = d.precipIn || 0;
+    const raining = precip > 0.035;
+
+    const $o = (id) => document.getElementById(id);
+    $o('oceanSky').setAttribute('fill', oceanMix(oceanSkyColor(sunPos.alt, pm), night ? '#262E3D' : '#8E96A2', cloud * 0.85));
+    $o('oceanStars').style.opacity = sunPos.alt < -10 ? Math.max(0, 1 - cloud * 1.5) : 0;
+    const [sx, sy] = oceanSkyXY(sunPos.az, sunPos.alt);
+    $o('oceanSun').setAttribute('cx', sx); $o('oceanSun').setAttribute('cy', sy);
+    $o('oceanSun').style.opacity = sunPos.alt > -2 ? Math.max(0, 1 - cloud * 0.95) : 0;
+    const [mx, my] = oceanSkyXY(moonPos.az, moonPos.alt);
+    $o('oceanMoon').setAttribute('transform', 'translate(' + mx.toFixed(1) + ',' + my.toFixed(1) + ')');
+    $o('oceanMoonLit').setAttribute('d', oceanMoonPath(9, illum.phase));
+    $o('oceanMoon').style.opacity = moonPos.alt > -1 ? Math.max(0, (sunPos.alt > 0 ? 0.75 : 1) - cloud * 0.95) : 0;
+    $o('oceanMoon').firstElementChild.setAttribute('fill', sunPos.alt > 0 ? '#AFC6E2' : '#3A4560');
+    $o('oceanOvercast').style.opacity = Math.max(0, (cloud - 0.45) * 1.6);
+    $o('oceanOvercast').setAttribute('fill', night ? '#303848' : raining ? '#7E8794' : '#A3AAB5');
+    $o('oceanClouds').setAttribute('fill', night ? oceanMix('#4A5468', '#5A6475', cloud) : raining ? '#8D95A1' : oceanMix('#FFFFFF', '#B8BEC8', (cloud - 0.3) * 1.6));
+    const showClouds = Math.round(1 + cloud * 9);
+    const windDir = d.onshore == null ? 1 : (d.onshore ? 1 : -1);
+    const windMph = d.windMph || 0;
+    Array.prototype.forEach.call($o('oceanClouds').children, (g, k) => {
+      const x = (((+g.dataset.x + windDir * sec * windMph * 0.5) % 360) + 360) % 360 - 30;
+      const scale = +g.dataset.k * (1 + cloud * 0.35);
+      g.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + g.dataset.y + ') scale(' + scale.toFixed(2) + ')');
+      g.style.opacity = k < showClouds ? 1 : 0;
+    });
+    const drops = Math.round(Math.min(48, precip * 200));
+    Array.prototype.forEach.call($o('oceanRain').children, (line) => {
+      const y = (+line.dataset.y + sec * 150) % 200, x = (+line.dataset.x + y * 0.25) % 300;
+      line.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ')');
+      line.style.opacity = +line.dataset.i < drops ? 1 : 0;
+    });
+    const waveFt = d.waveFt != null ? d.waveFt : 1, periodS = d.periodS != null ? d.periodS : 8;
+    const tideNorm = d.tideNorm != null ? d.tideNorm : 0;
+    const sea = 158 - tideNorm * 10, amp = 1 + waveFt * 2.1, spd = 6 / periodS;
+    const wavePath = (offset, a, phase) => {
+      let p = 'M0 200 L0 ' + sea;
+      for (let x = 0; x <= 300; x += 6) p += ' L' + x + ' ' + (sea + offset + a * Math.sin(x / 28 - sec * spd + phase)).toFixed(1);
+      return p + ' L300 200Z';
+    };
+    $o('oceanW2').setAttribute('d', wavePath(-4, amp * 0.6, 1.3));
+    $o('oceanW1').setAttribute('d', wavePath(0, amp, 0));
+    $o('oceanW1').setAttribute('fill', night ? '#1F3F82' : '#2F5FC4');
+    $o('oceanW2').setAttribute('fill', night ? '#3D5C93' : '#85A9DB');
+    let caps = '';
+    if (d.onshore && windMph > 12) for (let x = 10; x < 260; x += 34) caps += '<ellipse cx="' + x + '" cy="' + (sea + amp * Math.sin(x / 28 - sec * spd) - 1).toFixed(1) + '" rx="5" ry="1.6"/>';
+    $o('oceanCaps').innerHTML = caps;
+    const surfPhase = 70 / 28 - sec * spd;
+    $o('oceanSurfer').setAttribute('transform', 'translate(70,' + (sea + amp * Math.sin(surfPhase) - 2).toFixed(1) + ') rotate(' + (-Math.cos(surfPhase) * amp * 1.2).toFixed(1) + ')');
+    $o('oceanSurfer').style.opacity = (waveFt >= 1 && !night) ? 1 : 0;
+    const flagLen = 6 + windMph * 0.9 * (0.9 + 0.1 * Math.sin(sec * 8)), flagFlutter = Math.sin(sec * 9) * windMph * 0.08;
+    const flagDir = d.onshore === false ? -1 : 1;
+    $o('oceanFlag').setAttribute('points', '255,99 ' + (255 + flagDir * flagLen) + ',' + (104 + flagFlutter) + ' 255,110');
+    $o('oceanWhen').textContent = Math.abs(T - st.T0) < 0.1 ? 'NOW' : (T < 24 ? 'TODAY ' : 'TOMORROW ') + fmtTime(oceanAt(Math.round(T * 4) / 4)).toUpperCase();
+    $o('oceanWhen').setAttribute('fill', night ? '#FFFFFF' : '#0F1A3A');
+
+    const cond = precip > 0.15 ? 'HEAVY RAIN' : raining ? 'RAIN' : precip > 0 ? 'LIGHT RAIN'
+      : d.cloud == null ? (night ? 'CLEAR' : 'SUNNY')
+      : d.cloud > 0.75 ? 'OVERCAST' : d.cloud > 0.4 ? 'MOSTLY CLOUDY' : d.cloud > 0.2 ? 'PARTLY CLOUDY' : (night ? 'CLEAR' : 'SUNNY');
+    $o('oceanCond').textContent = cond;
+    $o('oceanAir').textContent = d.airF != null ? Math.round(d.airF) + '°' : '—';
+    $o('oceanWaterStat').classList.toggle('hidden', d.waterF == null);
+    if (d.waterF != null) $o('oceanWater').textContent = Math.round(d.waterF) + '°';
+
+    if (d.waveFt != null) {
+      $o('oceanWaveVal').textContent = (Math.round(d.waveFt * 10) / 10) + ' ft' + (d.periodS != null ? (' @ ' + Math.round(d.periodS) + 's') : '');
+    } else { $o('oceanWaveVal').textContent = '—'; }
+    oceanSetPill($o('oceanWaveQ'), d.quality ? d.quality.quality : null, d.quality ? d.quality.quality.toLowerCase() : '');
+
+    if (d.windMph != null) {
+      $o('oceanWindVal').textContent = Math.round(d.windMph) + ' mph' + (d.windDirDeg != null ? (' ' + degreesToCompass(d.windDirDeg)) : '');
+    } else { $o('oceanWindVal').textContent = '—'; }
+    oceanSetPill($o('oceanWindDirPill'), d.onshore == null ? null : (d.onshore ? 'Onshore' : 'Offshore'), 'wind-badge');
+
+    const nextTide = oceanNextTide(st.tideEvents, st.base.getTime() + T * 3600e3);
+    $o('oceanTideLine').textContent = nextTide
+      ? (nextTide.hi ? 'HIGH ' : 'LOW ') + fmtTime(nextTide.t) + oceanRealDateTag(nextTide.t, st.base)
+      : 'TIDE —';
+    $o('oceanTideState').textContent = d.tideRising == null ? '' : (d.tideRising ? 'Rising' : 'Falling');
+
+    $o('oceanMoonIcon').setAttribute('d', oceanMoonPath(10, illum.phase));
+    $o('oceanMoonName').textContent = oceanMoonPhaseName(illum.phase) + ' · ' + Math.round(illum.fraction * 100) + '%';
+    const key = Math.round(T * 4);
+    if (key !== oceanMoonEventsCacheKey) { oceanMoonEventsCacheKey = key; oceanMoonEventsCacheVal = oceanMoonEvents(T); }
+    const ev = oceanMoonEventsCacheVal;
+    const parts = [];
+    if (ev.rise != null) parts.push(['Rises ' + fmtTime(oceanAt(ev.rise)) + oceanDayTag(ev.rise), ev.rise]);
+    if (ev.set != null) parts.push(['Sets ' + fmtTime(oceanAt(ev.set)) + oceanDayTag(ev.set), ev.set]);
+    parts.sort((a, b) => a[1] - b[1]);
+    $o('oceanMoonSub').textContent = (moonPos.alt > 0 ? 'Up now · ' : 'Below horizon · ') + parts.map((p) => p[0]).join(' · ');
+
+    $o('oceanCur').setAttribute('x1', oceanStripX(T)); $o('oceanCur').setAttribute('x2', oceanStripX(T));
+    $o('oceanKnob').setAttribute('cx', oceanStripX(T)); $o('oceanKnob').setAttribute('cy', (30 - tideNorm * 16).toFixed(1));
+    $o('oceanStrip').setAttribute('aria-valuetext', $o('oceanWhen').textContent);
+  }
+
+  function oceanStripX(T) { return (T - oceanState.T0) / (oceanState.T1 - oceanState.T0) * 300; }
+
+  // One-time static background of the timeline strip -- night shading,
+  // rain bars and the tide curve only depend on the fetched series/tide
+  // data (and T0/T1), never on sec/animation, so they're drawn once per
+  // data refresh rather than every frame.
+  function oceanDrawStrip() {
+    const st = oceanState;
+    const X = oceanStripX;
+    let nights = '', runStart = null;
+    for (let t = st.T0; t <= st.T1 + 0.25; t += 0.25) {
+      const dark = t <= st.T1 && oceanBodyPosition(oceanAt(t), st.lat, st.lon, false).alt < 0;
+      if (dark && runStart === null) runStart = t;
+      if ((!dark || t > st.T1) && runStart !== null) {
+        nights += '<rect x="' + X(runStart).toFixed(1) + '" y="2" width="' + (X(Math.min(t, st.T1)) - X(runStart)).toFixed(1) + '" height="58"/>';
+        runStart = null;
+      }
+    }
+    document.getElementById('oceanNights').innerHTML = nights;
+
+    let rbars = '';
+    const barWidth = 300 / (st.T1 - st.T0);
+    for (let hr = Math.ceil(st.T0); hr < 48; hr++) {
+      const p = oceanDataAt(hr + 0.5).precipIn || 0;
+      if (p > 0) {
+        const h = Math.max(3, Math.min(30, p * 110));
+        rbars += '<rect x="' + (X(hr) + 1).toFixed(1) + '" y="' + (60 - h).toFixed(1) + '" width="' + (barWidth - 2).toFixed(1) + '" height="' + h.toFixed(1) + '" rx="1"/>';
+      }
+    }
+    document.getElementById('oceanRbars').innerHTML = rbars;
+
+    let tc = '';
+    for (let t = st.T0; t <= st.T1; t += 0.25) {
+      const norm = oceanDataAt(t).tideNorm;
+      tc += (tc ? ' L' : 'M') + X(t).toFixed(1) + ' ' + (30 - (norm != null ? norm : 0) * 16).toFixed(1);
+    }
+    document.getElementById('oceanTc').setAttribute('d', tc);
+
+    let lbl = '<text x="4" y="12">NOW</text>';
+    if (X(24) < 250) lbl += '<text x="' + (X(24) + 3) + '" y="12">TOMORROW</text>';
+    [6, 12, 18, 24, 30, 36, 42].forEach((t) => {
+      if (t > st.T0 + 1.5) lbl += '<text x="' + X(t) + '" y="70" text-anchor="middle">' + (t === 24 ? 'MIDNIGHT' : fmtTime(oceanAt(t)).toUpperCase()) + '</text>';
+    });
+    document.getElementById('oceanLbl').innerHTML = lbl;
+  }
+
+  function oceanSyncLoopState() {
+    const shouldRun = oceanVisible && !document.hidden && !oceanReducedMotionMql.matches;
+    if (shouldRun) {
+      if (oceanRafId == null) { oceanLoopStartMs = performance.now(); oceanRafId = requestAnimationFrame(oceanLoopTick); }
+    } else {
+      if (oceanRafId != null) { cancelAnimationFrame(oceanRafId); oceanRafId = null; }
+      if (oceanState) oceanDraw(oceanState.T, 0); // freeze on a correct, static frame for this hour
+    }
+  }
+  function oceanLoopTick(ms) {
+    oceanRafId = requestAnimationFrame(oceanLoopTick);
+    if (document.hidden || !oceanVisible) return;
+    oceanDraw(oceanState.T, (ms - oceanLoopStartMs) / 1000);
+  }
+
+  function oceanSetT(clientX) {
+    const rect = document.getElementById('oceanStrip').getBoundingClientRect();
+    const f = (clientX - rect.left) / rect.width;
+    oceanState.T = Math.min(oceanState.T1, Math.max(oceanState.T0, oceanState.T0 + f * (oceanState.T1 - oceanState.T0)));
+    oceanDraw(oceanState.T, oceanCurrentSec());
+  }
+
+  // Built/wired exactly once (the very first successful renderLiveOceanPanel
+  // call) -- the static stars/clouds/rain layout and the drag/keyboard/
+  // visibility listeners don't depend on which beach is active, only the
+  // data each render() call feeds in afterward does.
+  function oceanInitScene() {
+    let stars = '';
+    for (let k = 0; k < 34; k++) stars += '<circle cx="' + ((k * 97) % 300) + '" cy="' + ((k * 53) % 110 + 4) + '" r="' + (k % 3 ? 0.8 : 1.3) + '"/>';
+    document.getElementById('oceanStars').innerHTML = stars;
+
+    const clouds = [[30, 30, 1.2], [110, 18, 1.5], [200, 36, 1.3], [275, 20, 1.1], [60, 60, 1.1], [160, 52, 1.5], [240, 66, 1.0], [0, 46, 1.4], [130, 82, 1.2], [215, 10, 1.2]];
+    document.getElementById('oceanClouds').innerHTML = clouds.map(([x, y, k]) =>
+      '<g data-x="' + x + '" data-y="' + y + '" data-k="' + k + '"><ellipse cx="0" cy="0" rx="20" ry="7"/><ellipse cx="9" cy="-6" rx="12" ry="9"/><ellipse cx="-9" cy="-3" rx="10" ry="7"/><ellipse cx="18" cy="-1" rx="9" ry="6"/></g>'
+    ).join('');
+
+    let rain = '';
+    for (let k = 0; k < 48; k++) rain += '<line data-i="' + k + '" data-x="' + ((k * 37) % 300) + '" data-y="' + ((k * 29) % 200) + '" x1="0" y1="0" x2="-3" y2="9"/>';
+    document.getElementById('oceanRain').innerHTML = rain;
+
+    const strip = document.getElementById('oceanStrip');
+    let dragging = false;
+    strip.addEventListener('pointerdown', (ev) => { dragging = true; strip.setPointerCapture(ev.pointerId); oceanSetT(ev.clientX); });
+    strip.addEventListener('pointermove', (ev) => { if (dragging) oceanSetT(ev.clientX); });
+    strip.addEventListener('pointerup', () => { dragging = false; });
+    strip.addEventListener('pointercancel', () => { dragging = false; });
+    strip.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowRight') { oceanState.T = Math.min(oceanState.T1, oceanState.T + 1); oceanDraw(oceanState.T, oceanCurrentSec()); ev.preventDefault(); }
+      if (ev.key === 'ArrowLeft') { oceanState.T = Math.max(oceanState.T0, oceanState.T - 1); oceanDraw(oceanState.T, oceanCurrentSec()); ev.preventDefault(); }
+    });
+
+    new IntersectionObserver((entries) => { oceanVisible = entries[0].isIntersecting; oceanSyncLoopState(); }, { threshold: 0.1 })
+      .observe(document.getElementById('liveOceanPanel'));
+    document.addEventListener('visibilitychange', oceanSyncLoopState);
+    oceanReducedMotionMql.addEventListener('change', oceanSyncLoopState);
+  }
+
+  // ?mock=1 demo data -- a synthetic hourly series + tide extremes
+  // shaped exactly like fetchWindWave's/fetchTides' own real return
+  // values, so renderLiveOceanPanel's data pipeline (oceanInterp,
+  // oceanTideAt, classifySurfQuality, ...) can't tell the difference.
+  // Ocean City, NJ's real coordinates -- picked for the demo specifically
+  // because it's the one beach classifySurfQuality/the Clean/Fair/Choppy
+  // badges have real coastline data for, so a demo shows every cell
+  // filled in, not a gray "unavailable" badge.
+  function oceanMockSeries(base) {
+    const series = [];
+    for (let h = -36; h <= 72; h++) {
+      const t = new Date(base.getTime() + h * 3600e3);
+      series.push({
+        t, tempF: 58 + 8 * Math.sin((h % 24) / 24 * 2 * Math.PI - Math.PI / 2),
+        waterTempF: 61, cloudPct: Math.max(0, Math.min(100, 30 + 40 * Math.sin(h / 9))),
+        precipIn: h > 10 && h < 15 ? 0.1 : 0, waveHeightFt: 2.3 + 0.7 * Math.sin(h / 7),
+        wavePeriodS: 8, windMph: 11 + 5 * Math.sin(h / 6), windDir: 135
+      });
+    }
+    return series;
+  }
+  function oceanMockTides(base) {
+    const tides = [];
+    const periodMs = 12.42 * 3600e3;
+    let t = base.getTime() - 2 * 24 * 3600e3, hi = true;
+    while (t < base.getTime() + 4 * 24 * 3600e3) { tides.push({ t: new Date(t), v: hi ? 4.2 : 0.3, hi }); hi = !hi; t += periodMs; }
+    return tides;
+  }
+
+  let oceanFetchToken = 0;
+  async function renderLiveOceanPanel(st) {
+    const myToken = ++oceanFetchToken;
+    const msg = document.getElementById('oceanMsg'), body = document.getElementById('oceanBody');
+    if (!oceanMockMode && (!st || !Number.isFinite(st.lat) || !Number.isFinite(st.lon))) {
+      if (oceanRafId != null) { cancelAnimationFrame(oceanRafId); oceanRafId = null; }
+      msg.textContent = "Live Ocean needs this beach's location — tap Change beach and pick it again to turn this on.";
+      msg.classList.remove('hidden'); body.classList.add('hidden');
+      return;
+    }
+    msg.classList.add('hidden');
+    try {
+      const base = todayWindow(new Date()).start;
+      let lat, lon, series, tideEvents, coastBearing;
+      if (oceanMockMode) {
+        lat = 39.2776; lon = -74.5746; series = oceanMockSeries(base); tideEvents = oceanMockTides(base); coastBearing = 90;
+      } else {
+        const [seriesResult, tideResult] = await Promise.allSettled([fetchWindWave(st.lat, st.lon), fetchTides(st.id)]);
+        if (myToken !== oceanFetchToken) return;
+        if (seriesResult.status !== 'fulfilled') throw seriesResult.reason || new Error('ocean forecast unavailable');
+        lat = st.lat; lon = st.lon; series = seriesResult.value;
+        tideEvents = tideResult.status === 'fulfilled' ? tideResult.value : [];
+        const storedBearing = st.coastFacingDirection ? compassToBearing(st.coastFacingDirection) : null;
+        coastBearing = storedBearing != null ? storedBearing : await fetchCoastFacingBearing(st.lat, st.lon).catch(() => null);
+        if (myToken !== oceanFetchToken) return;
+      }
+
+      const t0 = (Date.now() - base.getTime()) / 3600e3;
+      oceanState = { lat, lon, base, T0: t0, T1: 47.99, T: t0, series, tideEvents, coastBearing };
+      oceanMoonEventsCacheKey = null;
+
+      if (!oceanInitialized) { oceanInitScene(); oceanInitialized = true; }
+      oceanDrawStrip();
+      oceanDraw(oceanState.T, oceanCurrentSec());
+      body.classList.remove('hidden');
+      oceanSyncLoopState();
+    } catch (e) {
+      if (myToken !== oceanFetchToken) return;
+      if (oceanRafId != null) { cancelAnimationFrame(oceanRafId); oceanRafId = null; }
+      msg.textContent = "Couldn't reach the ocean forecast. Check your signal and try again.";
+      msg.classList.remove('hidden'); body.classList.add('hidden');
     }
   }
 
