@@ -217,7 +217,8 @@
     overflow: hidden;
     background: var(--foam);
   }
-  .screen-thumb-frame img { width: 100%; height: auto; display: block; }
+  .screen-thumb-frame img,
+  .screen-thumb-frame video { width: 100%; height: auto; display: block; }
   .screen-order {
     position: absolute;
     top: -14px;
@@ -336,6 +337,16 @@
 
       <div class="screen-card">
         <span class="screen-order">Screen 5</span>
+        <h3>Live Ocean</h3>
+        <div class="screen-thumb-frame">
+          <video autoplay muted loop playsinline poster="keychain_screen_liveocean.jpg" aria-label="Live Ocean screen showing an animated beach scene with a surfer, a conditions grid (Sunny 49°, Waves Clean 1.1 ft at 7 seconds, Wind Offshore 1 mph NE, High tide rising at 2pm tomorrow), a moon phase, and a draggable tide timeline from now through tomorrow night">
+            <source src="keychain_screen_liveocean.mp4" type="video/mp4">
+          </video>
+        </div>
+      </div>
+
+      <div class="screen-card">
+        <span class="screen-order">Screen 6</span>
         <h3>Your WaveClock screens</h3>
         <div class="screen-thumb-frame"><img src="keychain_screen_customscreens.jpg" alt="Your WaveClock screens showing a Beach Day forecast card, an NBA Game Day card for 76ers vs Celtics, and a College Football Game Day card for Penn State vs Minnesota, all from a paired Wave Clock"></div>
       </div>
