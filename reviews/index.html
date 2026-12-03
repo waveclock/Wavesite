@@ -215,13 +215,20 @@
     return div.innerHTML;
   }
 
+  // Photos are deliberately not shown here -- every one on file was
+  // taken against the old front cover, which would now read as "this
+  // is what you're buying" for a product that's since changed. Leaving
+  // this disabled for ALL approved reviews rather than picking out the
+  // old ones specifically, since nothing in a review's own JSON records
+  // which hardware revision its photo shows -- there's no per-review
+  // way to tell an old photo from a future new one. Re-enable by
+  // restoring the photoHtml line below once newer photos are in, or ask
+  // for a per-review toggle if some old photos should come back sooner.
   function renderReview(review) {
     const card = document.createElement("div");
     card.className = "review-card";
 
-    const photoHtml = review.hasPhoto
-      ? `<img class="review-photo" src="${storageUrl("reviews/approved/" + review.id + ".jpg")}" alt="Photo from ${escapeHtml(review.name)}'s review">`
-      : "";
+    const photoHtml = "";
 
     card.innerHTML = `
       <div class="review-top">
