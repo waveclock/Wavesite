@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bulk Pair Keychains</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="../../favicon.png">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sand: #F1E6CF;
+    --foam: #F8F2E4;
+    --ink: #1F3347;
+    --ink-soft: #4C6478;
+    --coral: #C97456;
+    --coral-dark: #A85C42;
+    --wax: #D9A441;
+    --navy: #2C4A63;
+    --navy-dark: #1B2E3F;
+    --driftwood: #A68A6D;
+    --line: rgba(31, 51, 71, 0.14);
+    --good: #3E7A5C;
+
+    --display: 'Bungee', system-ui, sans-serif;
+    --heading: 'Fraunces', Georgia, serif;
+    --body: 'Work Sans', -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    margin: 0;
+    background: var(--sand);
+    color: var(--ink);
+    font-family: var(--body);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    padding-bottom: 40px;
+  }
+
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+
+  .admin-nav { text-align: center; font-size: 12.5px; margin: 0 0 10px; }
+  .admin-nav a { color: var(--navy); font-weight: 600; text-decoration: none; }
+  .admin-nav a:hover { text-decoration: underline; }
+
+  header.top {
+    text-align: center;
+    padding: 28px 20px 22px;
+    background:
+      radial-gradient(ellipse 500px 260px at 50% -20%, rgba(44,74,99,0.14), transparent 60%),
+      linear-gradient(180deg, var(--sand) 0%, var(--sand) 100%);
+  }
+  .brand-mark { width: 56px; height: 56px; margin: 0 auto 10px; display: block; }
+  h1.brand {
+    font-family: var(--display);
+    font-size: 22px;
+    margin: 0;
+    color: var(--ink);
+    text-shadow: 2px 2px 0 var(--navy);
+    letter-spacing: 0.01em;
+  }
+
+  .intro { text-align: center; padding: 4px 8px 22px; }
+  .intro h2 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 24px;
+    margin: 0 0 8px;
+  }
+  .intro p { color: var(--ink-soft); font-size: 14.5px; margin: 0 auto 8px; max-width: 54ch; }
+  .intro p:last-child { margin-bottom: 0; }
+  .intro code { background: rgba(31,51,71,0.08); padding: 1px 5px; border-radius: 3px; font-size: 13px; }
+
+  .banner {
+    border-radius: 4px;
+    padding: 12px 14px;
+    font-size: 13px;
+    margin: 0 0 18px;
+    line-height: 1.5;
+  }
+  .banner.note { background: rgba(217,164,65,0.16); border-left: 4px solid var(--wax); color: var(--ink); }
+
+  label.field-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-soft);
+    margin: 0 0 6px;
+  }
+  textarea#pairsInput {
+    width: 100%;
+    min-height: 220px;
+    font-family: monospace;
+    font-size: 13.5px;
+    padding: 12px 14px;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    resize: vertical;
+  }
+  textarea#pairsInput:focus { outline: 2px solid var(--navy); outline-offset: 1px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 22px; align-items: center; }
+  .bulk-btn {
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 14px;
+    color: #fff;
+    background: var(--navy);
+    border: 2px solid var(--navy);
+    border-radius: 999px;
+    padding: 11px 22px;
+    cursor: pointer;
+  }
+  .bulk-btn:disabled { opacity: 0.5; cursor: default; }
+  .bulk-btn:active { transform: translateY(1px); }
+  .progress-note { font-size: 13px; color: var(--ink-soft); }
+
+  .pair-list { display: flex; flex-direction: column; gap: 8px; }
+  .pair-row {
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    box-shadow: 3px 3px 0 rgba(20,48,45,0.10);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .pair-info { flex: 1; min-width: 180px; }
+  .pair-ids { font-family: monospace; font-size: 12.5px; color: var(--ink); word-break: break-all; }
+  .pair-ids .arrow { color: var(--ink-soft); margin: 0 6px; }
+  .pair-status { font-size: 12.5px; font-weight: 700; min-width: 90px; text-align: right; color: var(--ink-soft); }
+  .pair-status.ok { color: var(--good); }
+  .pair-status.error { color: var(--coral-dark); }
+  .pair-row.skipped { opacity: 0.6; }
+
+  .summary { text-align: center; font-size: 14px; font-weight: 700; margin: 18px 0 0; }
+  .summary.ok { color: var(--good); }
+  .summary.warn { color: var(--coral-dark); }
+
+  footer {
+    text-align: center;
+    padding: 30px 20px 10px;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  footer a { color: var(--navy); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <p class="admin-nav"><a href="../">&larr; All Admin Pages</a></p>
+  <img src="../../logo.png" alt="WaveClock.net logo" class="brand-mark">
+  <h1 class="brand">WAVE CLOCK</h1>
+</header>
+
+<div class="wrap">
+
+  <div class="intro">
+    <h2>Bulk Pair Keychains</h2>
+    <p>Links a batch of keychains to WaveClocks in one shot, straight from a list &mdash; no phone taps, QR scans, or pairing codes needed for any of them.</p>
+    <p>One pair per line: <code>deviceId,tagId</code> (the WaveClock's own ID, a comma, then the keychain's tag ID from the batch's mint CSV). Blank lines, a header row, and lines starting with <code>#</code> are skipped.</p>
+  </div>
+
+  <div class="banner note">Re-pairing moves the link rather than erroring &mdash; a tag or device already paired to something else is automatically unlinked from that first, same as pairing from the keychain's own page. Double-check the list before running it.</div>
+
+  <label class="field-label" for="pairsInput">Pairs</label>
+  <textarea id="pairsInput" placeholder="WC-A1B2C3,7KQPL3R9X2M4VZT6WJHN&#10;WC-D4E5F6,N3H8R2XK9QW4PLV6ZT7M"></textarea>
+
+  <div class="controls">
+    <button class="bulk-btn" id="pairAllBtn">Pair all</button>
+    <span class="progress-note" id="progressNote"></span>
+  </div>
+
+  <div class="pair-list" id="pairList"></div>
+  <p class="summary" id="summary"></p>
+
+</div>
+
+<footer>
+  <p><a href="../../index.html">waveclock.net</a></p>
+</footer>
+
+<script type="module">
+  // Same patterns functions/lib/tideTag.js validates server-side --
+  // duplicated here only to catch an obvious typo before it ever makes a
+  // network call, same "fail loudly/degrade cleanly, never fabricate"
+  // convention every other client-side validator on this site follows.
+  // The server is still the real authority: these are deliberately a
+  // little looser than TAG_ID_PATTERN/DEVICE_ID_PATTERN so a shape this
+  // page doesn't recognize yet still gets sent and reported with the
+  // server's own error, rather than silently skipped as "invalid" here.
+  const TAG_ID_PATTERN = /^[23456789ABCDEFGHJKLMNPQRSTUVWXYZ]{16,32}$/;
+  const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+  const PAIR_TIDE_TAG = "https://us-central1-waveclock.cloudfunctions.net/pairTideTag";
+
+  const pairsInput = document.getElementById("pairsInput");
+  const pairAllBtn = document.getElementById("pairAllBtn");
+  const progressNote = document.getElementById("progressNote");
+  const pairList = document.getElementById("pairList");
+  const summary = document.getElementById("summary");
+
+  // Splits "deviceId,tagId" (also tolerates a tab or runs of whitespace
+  // in place of the comma, since a pasted spreadsheet column sometimes
+  // carries one of those instead) -- anything else on the line is left
+  // in the parsed row as rawLine so a malformed entry still shows up in
+  // the results instead of just vanishing.
+  function parseLine(line) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) return null;
+    const parts = trimmed.split(/[,\t]+|\s{2,}/).map((p) => p.trim()).filter(Boolean);
+    if (parts.length < 2) return { rawLine: trimmed, deviceId: null, tagId: null };
+    // A pasted header row ("deviceId,tagId") is the one line that looks
+    // like two fields but isn't a real pair -- skip it rather than
+    // reporting it as an invalid row, since it's an expected, harmless
+    // thing to have pasted along with the data.
+    if (/^device\s*id$/i.test(parts[0]) && /^tag\s*id$/i.test(parts[1])) return null;
+    return { rawLine: trimmed, deviceId: parts[0], tagId: parts[1] };
+  }
+
+  function renderRow(row) {
+    const el = document.createElement("div");
+    el.className = "pair-row";
+    if (row.skipped) {
+      el.classList.add("skipped");
+      el.innerHTML =
+        '<div class="pair-info"><div class="pair-ids">' + escapeHtml(row.rawLine) + '</div></div>' +
+        '<div class="pair-status">Skipped</div>';
+      return el;
+    }
+    el.innerHTML =
+      '<div class="pair-info"><div class="pair-ids">' + escapeHtml(row.deviceId) + '<span class="arrow">&rarr;</span>' + escapeHtml(row.tagId) + '</div></div>' +
+      '<div class="pair-status" id="status-' + row.index + '">Pending&hellip;</div>';
+    return el;
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = str == null ? "" : str;
+    return div.innerHTML;
+  }
+
+  function setStatus(index, text, cls) {
+    const el = document.getElementById("status-" + index);
+    if (!el) return;
+    el.textContent = text;
+    el.className = "pair-status" + (cls ? " " + cls : "");
+  }
+
+  async function pairOne(row) {
+    try {
+      const r = await fetch(PAIR_TIDE_TAG, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ tagId: row.tagId, deviceId: row.deviceId })
+      });
+      const body = await r.json().catch(() => null);
+      if (!r.ok) {
+        setStatus(row.index, (body && body.error) || ("http " + r.status), "error");
+        return false;
+      }
+      setStatus(row.index, "Paired", "ok");
+      return true;
+    } catch (err) {
+      setStatus(row.index, "Network error", "error");
+      return false;
+    }
+  }
+
+  pairAllBtn.addEventListener("click", async () => {
+    const lines = pairsInput.value.split("\n");
+    const parsed = lines.map(parseLine).filter(Boolean);
+
+    pairList.innerHTML = "";
+    summary.textContent = "";
+    summary.className = "summary";
+
+    if (!parsed.length) {
+      summary.textContent = "Nothing to pair -- paste at least one deviceId,tagId line above.";
+      summary.className = "summary warn";
+      return;
+    }
+
+    const rows = parsed.map((p, i) => {
+      const valid = p.deviceId && p.tagId && DEVICE_ID_PATTERN.test(p.deviceId) && TAG_ID_PATTERN.test(p.tagId);
+      return Object.assign({ index: i, skipped: !valid }, p);
+    });
+
+    rows.forEach((row) => pairList.appendChild(renderRow(row)));
+
+    pairAllBtn.disabled = true;
+    const toRun = rows.filter((r) => !r.skipped);
+    let done = 0, ok = 0;
+    for (const row of toRun) {
+      progressNote.textContent = "Pairing " + (done + 1) + " of " + toRun.length + "…";
+      setStatus(row.index, "Pairing…");
+      // Sequential, not parallel -- a batch this size (a dozen or so at
+      // a time) doesn't need the speed, and sequential keeps each row's
+      // own status update landing in the order the list reads top to
+      // bottom instead of settling in whatever order the network happens
+      // to answer.
+      // eslint-disable-next-line no-await-in-loop
+      if (await pairOne(row)) ok++;
+      done++;
+    }
+    pairAllBtn.disabled = false;
+    progressNote.textContent = "";
+
+    const skippedCount = rows.length - toRun.length;
+    let summaryText = ok + " of " + toRun.length + " paired";
+    if (skippedCount) summaryText += " (" + skippedCount + " skipped -- invalid deviceId/tagId format)";
+    summary.textContent = summaryText + ".";
+    summary.className = "summary " + (ok === toRun.length && !skippedCount ? "ok" : "warn");
+  });
+</script>
+
+</body>
+</html>
