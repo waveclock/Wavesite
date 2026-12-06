@@ -430,7 +430,47 @@
     margin: 18px 0 6px;
     color: var(--aqua);
   }
+  .price-was {
+    text-decoration: line-through;
+    color: rgba(247,244,236,0.45);
+    font-size: 0.55em;
+    font-weight: 600;
+    margin-right: 12px;
+    vertical-align: middle;
+  }
   .price-note { font-size: 13px; color: rgba(247,244,236,0.6); margin-bottom: 10px; }
+  .promo-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--body);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--foam);
+    background: rgba(255,255,255,0.08);
+    border: 1px dashed rgba(247,244,236,0.4);
+    padding: 5px 12px;
+    border-radius: 999px;
+    margin: 2px 0 16px;
+  }
+  .promo-badge strong { color: var(--aqua); letter-spacing: 0.08em; }
+  .copy-btn {
+    border: none;
+    background: var(--aqua);
+    color: #fff;
+    font-family: var(--body);
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    padding: 3px 9px;
+    border-radius: 999px;
+    cursor: pointer;
+    text-transform: uppercase;
+  }
+  .copy-btn:hover { filter: brightness(1.08); }
+  .copy-btn:active { transform: translateY(1px); }
   .holiday-deadline-note {
     display: inline-block;
     font-family: var(--body);
@@ -734,12 +774,17 @@
       <p class="kicker" style="color:var(--aqua);">Own one</p>
       <h2>Get your Wave Clock</h2>
 
-      <div class="price-tag" id="priceDisplay">$106</div>
+      <div class="price-tag" id="priceDisplay"><span class="price-was">$106</span>$99</div>
+      <div class="promo-badge">
+        <span>Promo Code</span>
+        <strong id="promoCodeText">DUDE</strong>
+        <button type="button" id="copyPromoBtn" class="copy-btn">Copy</button>
+      </div>
 
       <div class="holiday-deadline-note">Order by Dec 10 to get it by Christmas</div>
       <div class="free-shipping-note">Free shipping</div>
       <div class="cta-row" style="justify-content:center;">
-        <a class="btn btn-aqua" id="orderNowBtn" href="https://buy.stripe.com/fZu5kF8d824Y20heIw2cg01" target="_blank" rel="noopener">Order now &rarr;</a>
+        <a class="btn btn-aqua" id="orderNowBtn" href="https://buy.stripe.com/fZu5kF8d824Y20heIw2cg01?prefilled_promo_code=DUDE" target="_blank" rel="noopener">Order now &rarr;</a>
       </div>
 
       <div class="keychain-bonus">
@@ -811,6 +856,25 @@
     <p><a href="https://www.facebook.com/share/1DAkabBYXD/?mibextid=wwXIfr" target="_blank" rel="noopener">Follow along on Facebook &rarr;</a></p>
   </div>
 </footer>
+
+<script>
+  (function () {
+    var copyBtn = document.getElementById('copyPromoBtn');
+    var promoCodeText = document.getElementById('promoCodeText');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', function () {
+        var code = promoCodeText ? promoCodeText.textContent : 'DUDE';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(function () {
+            var original = copyBtn.textContent;
+            copyBtn.textContent = 'Copied!';
+            setTimeout(function () { copyBtn.textContent = original; }, 1500);
+          });
+        }
+      });
+    }
+  })();
+</script>
 
 <script type="module">
   // Same approach reviews/index.html uses for its own rating-summary --
