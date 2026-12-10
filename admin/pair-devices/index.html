@@ -175,7 +175,7 @@
     <p>Paste a customer list, tab-separated: <code>name&nbsp;&nbsp;deviceId&nbsp;&nbsp;tag URL</code> &mdash; the WaveClock's own ID, then the keychain's own <code>waveclock.net/t/&hellip;</code> link. The older <code>deviceId,tagId</code> format (comma-separated, no name) still works too. Blank lines, a header row, and lines starting with <code>#</code> are skipped.</p>
   </div>
 
-  <div class="banner note">Re-pairing moves the link rather than erroring &mdash; a tag or device already paired to something else is automatically unlinked from that first, same as pairing from the keychain's own page. Double-check the list before running it.</div>
+  <div class="banner note">A bare 6-character device code (just what the WaveClock's own WiFi setup screen shows, e.g. <code>4F2604</code>) gets <code>WC-</code> added automatically &mdash; pairing without it silently breaks that device's Settings page later, since the site's Storage rules require the prefix on every write. Re-pairing moves the link rather than erroring &mdash; a tag or device already paired to something else is automatically unlinked from that first, same as pairing from the keychain's own page. Double-check the list before running it.</div>
 
   <label class="field-label" for="pairsInput">Pairs</label>
   <textarea id="pairsInput" placeholder="Allison Hermon&#9;A81E00&#9;https://waveclock.net/t/66YKWADY6AXJLV6RGNBZ&#10;Ben Carver&#9;C4F219&#9;https://waveclock.net/t/N3H8R2XK9QW4PLV6ZT7M"></textarea>
@@ -234,6 +234,29 @@
     return /^(name|device\s*id|tag\s*id|tag\s*url|url|link)$/i.test(s.trim());
   }
 
+  // A WaveClock's own WiFi setup screen shows only the bare 6-character
+  // code (e.g. "4F2604"), not the "WC-" prefix every Storage path on
+  // this site actually keys writes on (see functions/lib/tideTag.js's
+  // own comment: nothing server-side enforces a shape, every page just
+  // trusts whatever deviceId it's handed) -- so a deviceId typed exactly
+  // as shown on that screen pairs fine (DEVICE_ID_PATTERN accepts it)
+  // but silently breaks every later WRITE for that device (Settings,
+  // etc.), since the Storage security rules require the "WC-" prefix
+  // and reject anything else. Auto-adding it here, for exactly the bare-
+  // 6-hex shape real device IDs use, fixes that before it ever reaches
+  // the server -- a deviceId that already has the prefix (any case) is
+  // just uppercased for consistency, and anything else (e.g. a "WC-1"
+  // style dev device) is left alone rather than forced into a shape it
+  // was never meant to have.
+  function normalizeDeviceId(deviceId) {
+    if (!deviceId) return deviceId;
+    const bare = deviceId.match(/^([0-9A-Fa-f]{6})$/);
+    if (bare) return "WC-" + bare[1].toUpperCase();
+    const prefixed = deviceId.match(/^WC-([0-9A-Fa-f]{6})$/i);
+    if (prefixed) return "WC-" + prefixed[1].toUpperCase();
+    return deviceId;
+  }
+
   // Three tab-separated columns -- name, deviceId, tag URL -- matching
   // a customer-list export pasted straight out of a spreadsheet (see
   // extractTagId's own comment on why the third column is a full URL,
@@ -260,7 +283,7 @@
     if (parts.every(looksLikeHeaderField)) return null;
 
     const name = parts.length >= 3 ? parts[0] : null;
-    const deviceId = parts.length >= 3 ? parts[1] : parts[0];
+    const deviceId = normalizeDeviceId(parts.length >= 3 ? parts[1] : parts[0]);
     const tagField = parts.length >= 3 ? parts[2] : parts[1];
     return { rawLine: trimmed, name, deviceId, tagId: extractTagId(tagField) };
   }
