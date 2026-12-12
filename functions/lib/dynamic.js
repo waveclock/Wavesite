@@ -2195,7 +2195,14 @@ const STICK_POSES = {
   // sunset each get their own Imagen cache entry/scene hint, the same
   // reasoning stargazing's own comment explains.
   sunrise: { armL: [65, -55], armR: [-65, 55], legL: [-18, 0], legR: [30, -12] },
-  sunset: { armL: [65, -55], armR: [-65, 55], legL: [-18, 0], legR: [30, -12] }
+  sunset: { armL: [65, -55], armR: [-65, 55], legL: [-18, 0], legR: [30, -12] },
+  // Same raised-arm geometry as "pointing" -- gesturing at the
+  // Christmas tree beside him reads the same way pointing out at the
+  // ocean does. Kept as its own named pose (like turkey/coffee above)
+  // purely so it gets its own Imagen cache entry/scene hint -- sharing
+  // "pointing"'s cache key would mean a high-tide render and this one
+  // reuse the exact same cached illustration.
+  christmasTree: { armL: [-12, 0], armR: [80, 0], legL: [-10, 0], legR: [10, 0] }
 };
 
 // Draws one stick figure WITH a small face (two dot eyes, a smile arc) --
@@ -2470,6 +2477,44 @@ function drawProp(ctx, kind, x, y, s) {
       ctx.lineTo(x + dx - s * 0.1, y + dy0 + s * 1.3);
       ctx.stroke();
     }
+  } else if (kind === "christmasTree") {
+    // A simple pine tree standing beside Buddy on the sand -- this rig
+    // has no way to draw him next to a tree taller than himself any
+    // other way, same "prop supplies what the limb rig can't" idea
+    // bike/surfboard/paddleboard already use above. `y` here is GROUND
+    // level (the trunk's base), with everything else built upward from
+    // there: a short trunk, three stacked triangles narrowing toward
+    // the top (each tier's base overlapping into the tier below so the
+    // silhouette reads as one continuous tree, not three stacked
+    // ones), and a small star on top. Solid black fills throughout, no
+    // gray/gradients, same flat-prop style as donut/moon above (see
+    // STYLE_PREFIX in lib/imagen.js for why the Imagen version holds to
+    // the same rule).
+    const trunkH = s * 0.3;
+    ctx.beginPath();
+    ctx.rect(x - s * 0.08, y - trunkH, s * 0.16, trunkH);
+    ctx.fill();
+    const tier = (baseY, halfW, h) => {
+      ctx.beginPath();
+      ctx.moveTo(x, baseY - h);
+      ctx.lineTo(x + halfW, baseY);
+      ctx.lineTo(x - halfW, baseY);
+      ctx.closePath();
+      ctx.fill();
+    };
+    tier(y - trunkH * 0.6, s * 0.55, s * 0.55);
+    tier(y - trunkH - s * 0.35, s * 0.44, s * 0.5);
+    tier(y - trunkH - s * 0.7, s * 0.32, s * 0.45);
+    const topY = y - trunkH - s * 1.15;
+    ctx.beginPath();
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI / 2 + (i * 4 * Math.PI) / 5;
+      const px = x + Math.cos(a) * s * 0.16, py = topY + Math.sin(a) * s * 0.16;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
   }
 }
 
@@ -2496,6 +2541,11 @@ const BUDDY_PROP_OFFSET = {
   // Near the coffee pose's own raised hand.
   coffeeCup: { dx: 1.1, dy: -1.7 },
   donut: { dx: -1.4, dy: -0.3 },
+  // Standing beside Buddy on his left, base at the same ground level
+  // his feet are (legs run STICK_THIGH+STICK_SHIN = 1.7u below the
+  // hip), well clear of his body so the tree doesn't overlap the
+  // raised "pointing" arm this pose reuses (see STICK_POSES.christmasTree).
+  christmasTree: { dx: -2.1, dy: 1.7 },
   // Same raised hand as "coffee" (identical arm geometry), same offset.
   turkey: { dx: 1.1, dy: -1.7 },
   // Centered above the head (headR 0.42u, head top sits around -2.4u
@@ -2544,6 +2594,18 @@ function isThanksgiving(at, timeZone) {
   if (get("weekday") !== "Thu" || Number(get("month")) !== 11) return false;
   const day = Number(get("day"));
   return day >= 22 && day <= 28;
+}
+
+// U.S. December, checked against the device's own LOCAL calendar month
+// (data.timeZone) -- same reasoning isThanksgiving's own comment gives
+// for why raw UTC alone isn't right near a month boundary. Unlike
+// Thanksgiving (one specific day, overriding everything), this just
+// widens the CALM_DAY_VARIANTS rotation below for the whole month --
+// a monthlong "last resort" mood should actually feel seasonal most of
+// the times it fires, not just once a year.
+function isDecember(at, timeZone) {
+  const month = new Intl.DateTimeFormat("en-US", { timeZone, month: "numeric" }).format(at);
+  return Number(month) === 12;
 }
 
 function moodForBeachData(data, now) {
@@ -2738,6 +2800,14 @@ function moodForBeachData(data, now) {
     { pose: "biking", headline: "BIKE RIDE", props: ["bike"] },
     { pose: "coffee", headline: "COFFEE & DONUTS", props: ["coffeeCup", "donut"] }
   ];
+  // Widens the rotation for the whole month, rather than a single
+  // Thanksgiving-style one-off day -- see isDecember's own comment for
+  // why. Appended, not prepended, so the existing three variants keep
+  // their exact dayNumber%3 mapping outside December (adding a variant
+  // at the FRONT would shift every other day's pick too).
+  if (isDecember(at, data.timeZone || "America/New_York")) {
+    CALM_DAY_VARIANTS.push({ pose: "christmasTree", headline: "HAPPY HOLIDAYS", props: ["christmasTree"] });
+  }
   const dayNumber = Math.floor(nowMs / 86400000);
   const variant = CALM_DAY_VARIANTS[dayNumber % CALM_DAY_VARIANTS.length];
   return {
@@ -3447,6 +3517,7 @@ module.exports = {
   drawProp,
   moodForBeachData,
   isThanksgiving,
+  isDecember,
   drawBeachBuddyCard,
   drawBeachBuddyArtCard,
   ditheredArtCoverCanvas,

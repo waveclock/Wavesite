@@ -227,7 +227,14 @@ const IMAGEN_SCENE_HINTS = {
   // at the user's request: rain falling right on top of him while he
   // eats, undeterred, rather than a clear/sunny table -- no umbrella
   // or shelter of any kind, that's the joke.
-  turkey: "Buddy is sitting at a small beachside picnic table, happily eating a turkey drumstick even though it's pouring rain down right on top of him -- rain streaks visibly falling around his head and shoulders -- completely unbothered and content, with no umbrella or shelter of any kind"
+  turkey: "Buddy is sitting at a small beachside picnic table, happily eating a turkey drumstick even though it's pouring rain down right on top of him -- rain streaks visibly falling around his head and shoulders -- completely unbothered and content, with no umbrella or shelter of any kind",
+  // December-long calm-day variant (see isDecember/CALM_DAY_VARIANTS in
+  // dynamic.js) -- a beach-themed take on the holiday season, same
+  // "stay consistent with every other scene" reasoning turkey's own
+  // comment gives for Thanksgiving. A real pine tree decorated with
+  // ornaments, not a palm tree or anything else STYLE_PREFIX already
+  // forbids above.
+  christmasTree: "Buddy is standing on the beach next to a decorated Christmas tree planted in the sand, pointing at it proudly, a star on top and ornaments hanging from its branches"
 };
 
 // `mood.props` including "sun" (see moodForBeachData's businessHoursCloudCoverPct
