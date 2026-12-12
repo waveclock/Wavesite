@@ -54,6 +54,7 @@ const {
   drawProp,
   moodForBeachData,
   isThanksgiving,
+  isDecember,
   drawBeachBuddyCard,
   drawBeachBuddyArtCard,
   ditheredArtCoverCanvas,
@@ -2193,7 +2194,7 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
   await test("drawProp accepts every prop kind moodForBeachData can pick without throwing", () => {
     const canvas = whiteCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
     const ctx = canvas.getContext("2d");
-    ["sun", "cloud", "moon", "star", "wave", "umbrella", "windLines", "surfboard", "paddleboard", "kite", "fishingRod", "bike", "coffeeCup", "donut", "turkey", "rainDrops"].forEach((kind) => {
+    ["sun", "cloud", "moon", "star", "wave", "umbrella", "windLines", "surfboard", "paddleboard", "kite", "fishingRod", "bike", "coffeeCup", "donut", "turkey", "rainDrops", "christmasTree"].forEach((kind) => {
       assert.doesNotThrow(() => drawProp(ctx, kind, 396, 120, 60), kind + " threw while drawing");
     });
   });
@@ -2239,6 +2240,18 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
     // UTC day-of-week.
     assert.strictEqual(isThanksgiving(new Date("2026-11-27T03:00:00.000Z"), "America/New_York"), true, "still Thursday evening on the US east coast");
     assert.strictEqual(isThanksgiving(new Date("2026-11-27T03:00:00.000Z"), "UTC"), false, "already Friday in UTC itself");
+  });
+
+  await test("isDecember is true for the whole month, checked against local date not raw UTC", () => {
+    assert.strictEqual(isDecember(new Date("2026-12-01T05:00:00.000Z"), "America/New_York"), true, "the 1st");
+    assert.strictEqual(isDecember(new Date("2026-12-31T23:00:00.000Z"), "America/New_York"), true, "the 31st");
+    assert.strictEqual(isDecember(new Date("2026-11-30T23:00:00.000Z"), "America/New_York"), false, "the day before");
+    assert.strictEqual(isDecember(new Date("2027-01-01T12:00:00.000Z"), "America/New_York"), false, "the day after, into January");
+    // 2026-12-01T03:00:00Z is already December in UTC, but still 10 PM
+    // November 30th on the US west coast (PST, UTC-8) -- confirms this
+    // checks the LOCAL date, same as isThanksgiving's own UTC-boundary test.
+    assert.strictEqual(isDecember(new Date("2026-12-01T03:00:00.000Z"), "America/Los_Angeles"), false, "still November evening on the US west coast");
+    assert.strictEqual(isDecember(new Date("2026-12-01T03:00:00.000Z"), "UTC"), true, "already December in UTC itself");
   });
 
   await test("Thanksgiving overrides active rain -- turkey pose, every other branch skipped entirely", () => {
@@ -2527,6 +2540,32 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
     const day3 = moodForBeachData(data, new Date(NOON.getTime() + 3 * 86400000));
     assert.strictEqual(day3.pose, "lounging");
   });
+  await test("in December, the calm-day rotation widens to a 4th Christmas tree variant", () => {
+    // 2026-12-04T16:00:00Z is 11:00 AM EST (UTC-5 in December) --
+    // dayNumber % 4 lands on index 3 (the appended christmasTree
+    // variant), confirmed by the plain node calculation this test's
+    // own fixture was picked from.
+    const data = wideOpenDaytimeData({});
+    const mood = moodForBeachData(data, new Date("2026-12-04T16:00:00.000Z"));
+    assert.strictEqual(mood.pose, "christmasTree");
+    assert.strictEqual(mood.headline, "HAPPY HOLIDAYS");
+    assert.deepStrictEqual(mood.props, ["christmasTree"]);
+  });
+  await test("the December Christmas tree variant still gets a sun added on top of its own props, same as any other calm-day variant", () => {
+    const data = wideOpenDaytimeData({ weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: null, businessHoursCloudCoverPct: 5 } });
+    const mood = moodForBeachData(data, new Date("2026-12-04T16:00:00.000Z"));
+    assert.strictEqual(mood.pose, "christmasTree");
+    assert.deepStrictEqual(mood.props, ["christmasTree", "sun"]);
+  });
+  await test("outside December, the calm-day rotation stays the original 3 variants (no 4th index to land on)", () => {
+    // Same calendar day-of-cycle math as the December test above, one
+    // exact year earlier (2025, not a leap-year boundary issue here) --
+    // confirms the rotation array itself is only widened to 4 entries
+    // while isDecember is true, not a permanent change.
+    const data = wideOpenDaytimeData({});
+    const mood = moodForBeachData(data, new Date("2025-11-04T16:00:00.000Z"));
+    assert.notStrictEqual(mood.pose, "christmasTree");
+  });
   await test("a sunny non-lounging calm-day variant still gets a sun added on top of its own props", () => {
     const data = wideOpenDaytimeData({ weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: null, businessHoursCloudCoverPct: 5 } });
     const biking = moodForBeachData(data, new Date(NOON.getTime() + 86400000));
@@ -2566,7 +2605,8 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
       { pose: "fishing", headline: "GOOD FISHING", sub: null, props: ["fishingRod"] },
       { pose: "lounging", headline: "PERFECT DAY", sub: "WATER 74°F", props: [] },
       { pose: "biking", headline: "BIKE RIDE", sub: "WATER 74°F", props: ["bike"] },
-      { pose: "coffee", headline: "COFFEE & DONUTS", sub: "WATER 74°F", props: ["coffeeCup", "donut"] }
+      { pose: "coffee", headline: "COFFEE & DONUTS", sub: "WATER 74°F", props: ["coffeeCup", "donut"] },
+      { pose: "christmasTree", headline: "HAPPY HOLIDAYS", sub: "WATER 74°F", props: ["christmasTree"] }
     ];
     moods.forEach((mood) => {
       const canvas = whiteCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
