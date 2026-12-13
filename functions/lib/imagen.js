@@ -246,7 +246,26 @@ const IMAGEN_SCENE_HINTS = {
   sandcastle: "Buddy is crouched in the sand actively building a sandcastle, patting the walls into shape, a toy pail and shovel beside him, focused and happy",
   beachcombing: "Buddy is walking along the shoreline looking down, bending to pick up a seashell, a small bag of shells in his other hand",
   dogwalk: "Buddy is walking along the beach with a small dog on a leash, both of them happy, the dog trotting along beside him",
-  bonfire: "Buddy is sitting beside a small beach bonfire at dusk, warming his hands, relaxed and content, the fire's flames rendered with fine curved texture lines for motion and detail"
+  bonfire: "Buddy is sitting beside a small beach bonfire at dusk, warming his hands, relaxed and content, the fire's flames rendered with fine curved texture lines for motion and detail",
+  // Real-forecast cold condition (see businessHoursAirTempF/the "CHILLY"
+  // branch in moodForBeachData, dynamic.js) -- Buddy still has no
+  // clothing beyond his signature hat/sunglasses/shorts (see
+  // STYLE_PREFIX's own fixed-outfit rule above), so "bundled up" is
+  // conveyed through POSTURE alone, arms wrapped around himself, not an
+  // added hoodie or jacket.
+  bundledUp: "Buddy is standing with his arms wrapped tightly around himself, shivering a little but smiling, clearly cold but still happy to be at the beach",
+  // New Year's/July 4th fixed-date holidays (see isFixedHoliday in
+  // dynamic.js) -- fireworks over the ocean, not over a city skyline, to
+  // stay a beach scene like every other pose here.
+  newyear: "Buddy is standing on the beach at night looking up with delight at a big firework bursting over the ocean, one arm raised, arms covered in nothing but his usual shorts -- it's a warm night",
+  july4th: "Buddy is standing on the beach looking up with delight at a big firework bursting over the ocean in the evening sky, one arm raised",
+  // Valentine's Day/Halloween fixed-date holidays -- same "pointing at
+  // an object beside him" idea christmasTree already uses.
+  valentines: "Buddy is standing on the beach pointing proudly at a big heart he's drawn in the sand beside him",
+  halloween: "Buddy is standing on the beach pointing proudly at a carved jack-o-lantern sitting in the sand beside him, glowing face visible",
+  // Winter (Dec/Jan/Feb) calm-day variant, alongside christmasTree above
+  // -- a mug of hot cocoa, same gesture coffee/turkey already use.
+  cocoa: "Buddy is sitting on the beach sipping a mug of hot cocoa with marshmallows floating on top, cozy and content"
 };
 
 // `mood.props` including "sun" (see moodForBeachData's businessHoursCloudCoverPct

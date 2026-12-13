@@ -615,6 +615,18 @@ function buildHourlySeries(startHour, endHour, fields) {
     assert.strictEqual(series[0].pressureHpa, 1018);
     assert.strictEqual(series[0].precipProbability, 40);
   });
+  await test("fetchOpenMeteoWeather parses temperature_2m into airTempF", async () => {
+    const hourly = buildHourlySeries(0, 1, { temperature_2m: () => 38 });
+    const fetchImpl = async () => ({ json: async () => ({ hourly }) });
+    const series = await fetchOpenMeteoWeather(39.27, -74.57, fetchImpl);
+    assert.strictEqual(series[0].airTempF, 38);
+  });
+  await test("fetchOpenMeteoWeather requests Fahrenheit explicitly (Open-Meteo defaults to Celsius otherwise)", async () => {
+    let capturedUrl = null;
+    const fetchImpl = async (url) => { capturedUrl = url; return { json: async () => ({ hourly: { time: [] } }) }; };
+    await fetchOpenMeteoWeather(39.27, -74.57, fetchImpl);
+    assert.strictEqual(new URL(capturedUrl).searchParams.get("temperature_unit"), "fahrenheit");
+  });
   await test("fetchOpenMeteoWeather throws on an Open-Meteo-reported error instead of returning garbage", async () => {
     const errorFetch = async () => ({ json: async () => ({ error: true, reason: "Latitude must be in range of -90 to 90 degrees" }) });
     await assert.rejects(() => fetchOpenMeteoWeather(999, -74.57, errorFetch), /Latitude must be in range/);
@@ -668,6 +680,24 @@ function buildHourlySeries(startHour, endHour, fields) {
     const weather = await fetchWeatherSignals({ lat: 30.35, lon: -86.15, dawn: now, dusk: now, now, timeZone: "America/Chicago", fetchImpl });
     assert.strictEqual(weather.swell.heightFt, 4.5);
     assert.strictEqual(weather.ripRisk, "HIGH");
+  });
+
+  await test("fetchWeatherSignals computes businessHoursAirTempF as an average over the window, not a peak", async () => {
+    const weatherHourly = buildHourlySeries(10, 20, { temperature_2m: (h) => h });
+    const fetchImpl = mockAllApisFetch({ weatherHourly });
+    const businessHoursStart = new Date("2026-07-15T14:00:00Z"), businessHoursEnd = new Date("2026-07-15T16:00:00Z");
+    const now = new Date("2026-07-15T15:00:00Z");
+    const weather = await fetchWeatherSignals({ lat: 39.27, lon: -74.57, dawn: now, dusk: now, now, timeZone: "America/New_York", businessHoursStart, businessHoursEnd, fetchImpl });
+    // Hours 14, 15, 16 -> temps 14, 15, 16 -> average 15, not the
+    // window's peak (16).
+    assert.strictEqual(weather.businessHoursAirTempF, 15);
+  });
+  await test("fetchWeatherSignals omits businessHoursAirTempF when no business-hours window is given", async () => {
+    const weatherHourly = buildHourlySeries(10, 20, { temperature_2m: (h) => h });
+    const fetchImpl = mockAllApisFetch({ weatherHourly });
+    const now = new Date("2026-07-15T15:00:00Z");
+    const weather = await fetchWeatherSignals({ lat: 39.27, lon: -74.57, dawn: now, dusk: now, now, timeZone: "America/New_York", fetchImpl });
+    assert.strictEqual(weather.businessHoursAirTempF, null);
   });
 
   console.log("ripCurrentRisk");
