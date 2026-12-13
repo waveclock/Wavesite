@@ -2202,7 +2202,30 @@ const STICK_POSES = {
   // purely so it gets its own Imagen cache entry/scene hint -- sharing
   // "pointing"'s cache key would mean a high-tide render and this one
   // reuse the exact same cached illustration.
-  christmasTree: { armL: [-12, 0], armR: [80, 0], legL: [-10, 0], legR: [10, 0] }
+  christmasTree: { armL: [-12, 0], armR: [80, 0], legL: [-10, 0], legR: [10, 0] },
+  // Both forearms bent in toward the center, as if holding an open book
+  // at chest height -- legs kept the same relaxed cross-legged geometry
+  // "lounging" already uses (this rig can't truly sit any more than it
+  // can kneel, see that pose's own comment), just paired with a
+  // different arm gesture instead of arms-crossed.
+  reading: { armL: [35, -50], armR: [-35, 50], legL: [-18, 0], legR: [30, -12] },
+  // A low, wide stance (same spread "biking" uses, standing in for a
+  // crouch this rig can't draw any more than it can draw sitting) with
+  // one arm reaching down and out, as if patting the sand into shape.
+  sandcastle: { armL: [-15, 0], armR: [50, 30], legL: [-25, 15], legR: [25, -15] },
+  // A gentle, asymmetric walking stride (unlike biking's symmetric
+  // spread) with one arm reaching down and slightly forward, as if
+  // bending to pick up a shell.
+  beachcombing: { armL: [-15, 0], armR: [25, 20], legL: [-25, 10], legR: [18, -8] },
+  // Another gentle walking stride, this one with one arm down at a
+  // shallower angle holding a leash (see the "dog" prop below) rather
+  // than reaching down to the sand.
+  dogwalk: { armL: [-15, 0], armR: [15, 5], legL: [-20, 8], legR: [18, -8] },
+  // Same relaxed arms-crossed geometry as lounging/stargazing/sunrise/
+  // sunset above -- sitting by a fire looks fine with this same
+  // posture -- kept as its own named pose purely for its own Imagen
+  // cache entry/scene hint, same reasoning those poses already give.
+  bonfire: { armL: [65, -55], armR: [-65, 55], legL: [-18, 0], legR: [30, -12] }
 };
 
 // Draws one stick figure WITH a small face (two dot eyes, a smile arc) --
@@ -2515,6 +2538,128 @@ function drawProp(ctx, kind, x, y, s) {
     }
     ctx.closePath();
     ctx.fill();
+  } else if (kind === "book") {
+    // A simple open book -- two flat pages meeting at a spine, held at
+    // chest height between both hands (see "reading" in STICK_POSES).
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x - s * 0.5, y - s * 0.12);
+    ctx.lineTo(x - s * 0.5, y + s * 0.28);
+    ctx.lineTo(x, y + s * 0.4);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x + s * 0.5, y - s * 0.12);
+    ctx.lineTo(x + s * 0.5, y + s * 0.28);
+    ctx.lineTo(x, y + s * 0.4);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.lineTo(x, y + s * 0.4);
+    ctx.stroke();
+  } else if (kind === "sandcastleProp") {
+    // A simple sandcastle beside Buddy -- `y` is GROUND level, built
+    // upward from there same as christmasTree above. A wide base
+    // block, three crenellation teeth on top, and a small flag.
+    const baseH = s * 0.4;
+    ctx.beginPath();
+    ctx.rect(x - s * 0.55, y - baseH, s * 1.1, baseH);
+    ctx.fill();
+    const toothW = s * 0.22, toothH = s * 0.2;
+    [-0.45, 0, 0.45].forEach((dx) => {
+      ctx.beginPath();
+      ctx.rect(x + dx * s - toothW / 2, y - baseH - toothH, toothW, toothH);
+      ctx.fill();
+    });
+    ctx.beginPath();
+    ctx.moveTo(x, y - baseH - toothH);
+    ctx.lineTo(x, y - baseH - toothH - s * 0.3);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(x, y - baseH - toothH - s * 0.3);
+    ctx.lineTo(x + s * 0.2, y - baseH - toothH - s * 0.22);
+    ctx.lineTo(x, y - baseH - toothH - s * 0.14);
+    ctx.closePath();
+    ctx.fill();
+  } else if (kind === "shells") {
+    // A couple of small shells in the sand near Buddy's feet -- each a
+    // shallow fanned outline with a handful of radiating ridge lines,
+    // same "a prop can be smaller than the figure itself" idea
+    // donut/star already use.
+    const shell = (cx, cy, r) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, Math.PI, 0);
+      ctx.closePath();
+      ctx.stroke();
+      for (let i = 0; i <= 4; i++) {
+        const a = Math.PI + (i / 4) * Math.PI;
+        ctx.beginPath();
+        ctx.moveTo(cx, cy);
+        ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+        ctx.stroke();
+      }
+    };
+    shell(x, y, s * 0.26);
+    shell(x + s * 0.5, y + s * 0.08, s * 0.16);
+  } else if (kind === "dog") {
+    // A simple dog walking beside Buddy, facing back toward him -- body,
+    // four short legs, a head with two triangle ears, a tail trailing
+    // to the far side, and a leash line from the collar back up toward
+    // the "dogwalk" pose's own lowered hand (see BUDDY_PROP_OFFSET.dog,
+    // placed to Buddy's side so this reads correctly).
+    ctx.beginPath();
+    ctx.ellipse(x, y, s * 0.4, s * 0.18, 0, 0, Math.PI * 2);
+    ctx.fill();
+    [-0.2, 0.2].forEach((dx) => {
+      ctx.beginPath();
+      ctx.moveTo(x + dx * s, y + s * 0.14);
+      ctx.lineTo(x + dx * s, y + s * 0.34);
+      ctx.stroke();
+    });
+    const headX = x - s * 0.46, headY = y - s * 0.06;
+    ctx.beginPath();
+    ctx.arc(headX, headY, s * 0.16, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(headX - s * 0.04, headY - s * 0.14);
+    ctx.lineTo(headX + s * 0.04, headY - s * 0.3);
+    ctx.lineTo(headX + s * 0.12, headY - s * 0.14);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(x + s * 0.38, y - s * 0.02);
+    ctx.quadraticCurveTo(x + s * 0.58, y - s * 0.2, x + s * 0.5, y - s * 0.36);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(headX - s * 0.12, headY - s * 0.02);
+    ctx.lineTo(headX - s * 0.55, headY - s * 0.85);
+    ctx.stroke();
+  } else if (kind === "bonfire") {
+    // A small campfire beside Buddy -- `y` is GROUND level, same
+    // upward-build convention as christmasTree/sandcastleProp above. A
+    // teepee of crossed logs at the base, with a few flame shapes
+    // (simple curved teardrops) rising above it.
+    ctx.beginPath();
+    ctx.moveTo(x - s * 0.4, y);
+    ctx.lineTo(x + s * 0.4, y - s * 0.35);
+    ctx.moveTo(x + s * 0.4, y);
+    ctx.lineTo(x - s * 0.4, y - s * 0.35);
+    ctx.moveTo(x - s * 0.45, y - s * 0.05);
+    ctx.lineTo(x + s * 0.45, y - s * 0.05);
+    ctx.stroke();
+    const flame = (cx, topY, baseY, w) => {
+      ctx.beginPath();
+      ctx.moveTo(cx, topY);
+      ctx.quadraticCurveTo(cx + w, (topY + baseY) / 2, cx, baseY);
+      ctx.quadraticCurveTo(cx - w, (topY + baseY) / 2, cx, topY);
+      ctx.closePath();
+      ctx.fill();
+    };
+    flame(x, y - s * 0.9, y - s * 0.3, s * 0.22);
+    flame(x - s * 0.22, y - s * 0.65, y - s * 0.3, s * 0.14);
+    flame(x + s * 0.22, y - s * 0.6, y - s * 0.3, s * 0.13);
   }
 }
 
@@ -2551,7 +2696,23 @@ const BUDDY_PROP_OFFSET = {
   // Centered above the head (headR 0.42u, head top sits around -2.4u
   // below the shoulder's own -1.5u) -- the streaks drawn in drawProp
   // extend down from there across the head/shoulders.
-  rainDrops: { dx: 0, dy: -2.6 }
+  rainDrops: { dx: 0, dy: -2.6 },
+  // Where both forearms converge in the "reading" pose -- roughly
+  // chest height, centered (both arms bend in toward the middle, not
+  // off to one side like a single-raised-hand pose).
+  book: { dx: 0, dy: -1.1 },
+  // To the side of the "sandcastle" pose's own reaching-down arm (armR
+  // angles down and out), ground level same as bike/christmasTree.
+  sandcastleProp: { dx: 1.8, dy: 1.6 },
+  // Near the "beachcombing" pose's own reaching-down arm, ground level.
+  shells: { dx: 1.0, dy: 1.5 },
+  // To Buddy's side at ground level, near the "dogwalk" pose's own
+  // lowered hand -- drawn facing back toward him (see drawProp's own
+  // comment on "dog").
+  dog: { dx: 2.7, dy: 1.6 },
+  // Standing beside Buddy at ground level, same scale/placement idea as
+  // christmasTree/sandcastleProp above, just on the opposite side.
+  bonfire: { dx: -2.0, dy: 1.5 }
 };
 
 // Picks today's headline + pose from the SAME payload fetchTideCardData
@@ -2798,12 +2959,17 @@ function moodForBeachData(data, now) {
   const CALM_DAY_VARIANTS = [
     { pose: "lounging", headline: "PERFECT DAY", props: [] },
     { pose: "biking", headline: "BIKE RIDE", props: ["bike"] },
-    { pose: "coffee", headline: "COFFEE & DONUTS", props: ["coffeeCup", "donut"] }
+    { pose: "coffee", headline: "COFFEE & DONUTS", props: ["coffeeCup", "donut"] },
+    { pose: "reading", headline: "GOOD BOOK", props: ["book"] },
+    { pose: "sandcastle", headline: "SANDCASTLE TIME", props: ["sandcastleProp"] },
+    { pose: "beachcombing", headline: "BEACHCOMBING", props: ["shells"] },
+    { pose: "dogwalk", headline: "DOG WALK", props: ["dog"] },
+    { pose: "bonfire", headline: "BONFIRE NIGHT", props: ["bonfire"] }
   ];
   // Widens the rotation for the whole month, rather than a single
   // Thanksgiving-style one-off day -- see isDecember's own comment for
-  // why. Appended, not prepended, so the existing three variants keep
-  // their exact dayNumber%3 mapping outside December (adding a variant
+  // why. Appended, not prepended, so the existing eight variants keep
+  // their exact dayNumber%8 mapping outside December (adding a variant
   // at the FRONT would shift every other day's pick too).
   if (isDecember(at, data.timeZone || "America/New_York")) {
     CALM_DAY_VARIANTS.push({ pose: "christmasTree", headline: "HAPPY HOLIDAYS", props: ["christmasTree"] });

@@ -388,35 +388,77 @@
       sunny: false
     },
     {
-      pose: "lounging", label: "Calm day (variant 1 of 3)", headline: "PERFECT DAY", sub: "WATER 74°F",
-      condition: "Daytime, nothing above fired. The generic calm-day fallback rotates through 3 variants by calendar day (UTC day number mod 3) so it's not the identical scene every calm day &mdash; this is day-number-mod-3 = 0.",
+      pose: "turkey", label: "Thanksgiving", headline: "HAPPY THANKSGIVING", sub: null,
+      condition: "The 4th Thursday of November, checked against the device's own local date. Overrides EVERY other branch above, including active rain -- always this exact scene, rain or shine, no umbrella.",
+      sunny: false
+    },
+    {
+      pose: "lounging", label: "Calm day (variant 1 of 8)", headline: "PERFECT DAY", sub: "WATER 74°F",
+      condition: "Daytime, nothing above fired. The generic calm-day fallback rotates through 8 variants by calendar day (UTC day number mod 8, or mod 9 during December -- see below) so it's not the identical scene every calm day &mdash; this is day-number-mod-8 = 0.",
       sunny: true
     },
     {
-      pose: "biking", label: "Calm day (variant 2 of 3)", headline: "BIKE RIDE", sub: "WATER 74°F",
-      condition: "Same calm-day fallback, day-number-mod-3 = 1.",
+      pose: "biking", label: "Calm day (variant 2 of 8)", headline: "BIKE RIDE", sub: "WATER 74°F",
+      condition: "Same calm-day fallback, day-number-mod-8 = 1.",
       sunny: true
     },
     {
-      pose: "coffee", label: "Calm day (variant 3 of 3)", headline: "COFFEE & DONUTS", sub: "WATER 74°F",
-      condition: "Same calm-day fallback, day-number-mod-3 = 2.",
+      pose: "coffee", label: "Calm day (variant 3 of 8)", headline: "COFFEE & DONUTS", sub: "WATER 74°F",
+      condition: "Same calm-day fallback, day-number-mod-8 = 2.",
+      sunny: true
+    },
+    {
+      pose: "reading", label: "Calm day (variant 4 of 8)", headline: "GOOD BOOK", sub: "WATER 74°F",
+      condition: "Same calm-day fallback, day-number-mod-8 = 3.",
+      sunny: true
+    },
+    {
+      pose: "sandcastle", label: "Calm day (variant 5 of 8)", headline: "SANDCASTLE TIME", sub: "WATER 74°F",
+      condition: "Same calm-day fallback, day-number-mod-8 = 4.",
+      sunny: true
+    },
+    {
+      pose: "beachcombing", label: "Calm day (variant 6 of 8)", headline: "BEACHCOMBING", sub: "WATER 74°F",
+      condition: "Same calm-day fallback, day-number-mod-8 = 5.",
+      sunny: true
+    },
+    {
+      pose: "dogwalk", label: "Calm day (variant 7 of 8)", headline: "DOG WALK", sub: "WATER 74°F",
+      condition: "Same calm-day fallback, day-number-mod-8 = 6.",
+      sunny: true
+    },
+    {
+      pose: "bonfire", label: "Calm day (variant 8 of 8)", headline: "BONFIRE NIGHT", sub: "WATER 74°F",
+      condition: "Same calm-day fallback, day-number-mod-8 = 7.",
+      sunny: true
+    },
+    {
+      pose: "christmasTree", label: "Calm day (December only, 9th variant)", headline: "HAPPY HOLIDAYS", sub: "WATER 74°F",
+      condition: "December only (device's own local calendar month) -- the calm-day rotation widens to 9 variants for the whole month, this being the appended 9th (day-number-mod-9 = 8). Outside December this variant never appears and the rotation is the 8 above.",
       sunny: true
     }
   ];
 
   const SCENE_HINTS = {
-    umbrella: "Jake is holding a big beach umbrella overhead for shelter, smiling contentedly in the rain",
-    windy: "Jake is flying a kite on a breezy day, looking up at it with delight, the kite's string taut and the kite tilted against the wind",
-    surfing: "Jake is crouched on a surfboard riding a cresting wave, the wave rendered with fine curved texture lines for motion and detail, arms out for balance, thrilled",
-    paddleboard: "Jake is standing upright on a long paddleboard on calm water, one arm reaching down with a paddle, gliding along peacefully",
-    lounging: "Jake is relaxing in a low beach lounge chair, shaded by a large beach umbrella, completely at ease, with a freshly-built sandcastle and a toy pail and shovel sitting in the sand nearby",
-    pointing: "Jake is standing at the shoreline pointing excitedly out at the ocean",
-    stargazing: "Jake is lying back in a low beach lounge chair, hands behind his head, gazing up at a big bright moon and a sky full of stars, peaceful and content",
-    sunrise: "Jake is sitting on the beach watching the sunrise over the ocean, peaceful and reflective, the sun just rising above the horizon",
-    sunset: "Jake is standing at the end of a bayside dock watching the sunset over the water, peaceful and content, the sun low near the horizon",
-    fishing: "Jake is fishing from the end of a wooden jetty, casting a line out into the water below, relaxed and focused",
-    biking: "Jake is riding a beach cruiser bicycle along the boardwalk, one hand up waving, having a great time",
-    coffee: "Jake is sitting at a small beachside cafe table, sipping a cup of coffee and eating a donut, completely content"
+    umbrella: "Buddy is holding a big beach umbrella overhead for shelter, smiling contentedly in the rain",
+    windy: "Buddy is flying a kite on a breezy day, looking up at it with delight, the kite's string taut and the kite tilted against the wind",
+    surfing: "Buddy is crouched on a surfboard riding a cresting wave, the wave rendered with fine curved texture lines for motion and detail, arms out for balance, thrilled",
+    paddleboard: "Buddy is standing upright on a long paddleboard on calm water, one arm reaching down with a paddle, gliding along peacefully",
+    lounging: "Buddy is relaxing in a low beach lounge chair, shaded by a large beach umbrella, completely at ease, with a freshly-built sandcastle and a toy pail and shovel sitting in the sand nearby",
+    pointing: "Buddy is standing at the shoreline pointing excitedly out at the ocean",
+    stargazing: "Buddy is lying back in a low beach lounge chair, hands behind his head, gazing up at a big bright moon and a sky full of stars, peaceful and content",
+    sunrise: "Buddy is sitting on the beach watching the sunrise over the ocean, peaceful and reflective, the sun just rising above the horizon",
+    sunset: "Buddy is standing at the end of a bayside dock watching the sunset over the water, peaceful and content, the sun low near the horizon",
+    fishing: "Buddy is fishing from the end of a wooden jetty, casting a line out into the water below, relaxed and focused",
+    biking: "Buddy is riding a beach cruiser bicycle along the boardwalk, one hand up waving, having a great time",
+    coffee: "Buddy is sitting at a small beachside cafe table, sipping a cup of coffee and eating a donut, completely content",
+    turkey: "Buddy is sitting at a small beachside picnic table, happily eating a turkey drumstick even though it's pouring rain down right on top of him -- rain streaks visibly falling around his head and shoulders -- completely unbothered and content, with no umbrella or shelter of any kind",
+    christmasTree: "Buddy is standing on the beach next to a decorated Christmas tree planted in the sand, pointing at it proudly, a star on top and ornaments hanging from its branches",
+    reading: "Buddy is sitting on the beach reading an open book, completely absorbed and relaxed",
+    sandcastle: "Buddy is crouched in the sand actively building a sandcastle, patting the walls into shape, a toy pail and shovel beside him, focused and happy",
+    beachcombing: "Buddy is walking along the shoreline looking down, bending to pick up a seashell, a small bag of shells in his other hand",
+    dogwalk: "Buddy is walking along the beach with a small dog on a leash, both of them happy, the dog trotting along beside him",
+    bonfire: "Buddy is sitting beside a small beach bonfire at dusk, warming his hands, relaxed and content, the fire's flames rendered with fine curved texture lines for motion and detail"
   };
 
   async function fetchArt(pose, sunny) {
