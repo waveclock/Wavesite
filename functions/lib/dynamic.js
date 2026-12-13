@@ -2225,7 +2225,28 @@ const STICK_POSES = {
   // sunset above -- sitting by a fire looks fine with this same
   // posture -- kept as its own named pose purely for its own Imagen
   // cache entry/scene hint, same reasoning those poses already give.
-  bonfire: { armL: [65, -55], armR: [-65, 55], legL: [-18, 0], legR: [30, -12] }
+  bonfire: { armL: [65, -55], armR: [-65, 55], legL: [-18, 0], legR: [30, -12] },
+  // Same relaxed arms-crossed geometry as lounging/stargazing/sunrise/
+  // sunset/bonfire above -- this one happens to double as "hugging
+  // himself for warmth" without needing any different angles. Its own
+  // named pose purely for its own Imagen cache entry/scene hint, same
+  // reasoning those poses already give.
+  bundledUp: { armL: [65, -55], armR: [-65, 55], legL: [-18, 0], legR: [30, -12] },
+  // One arm raised straight up, watching fireworks burst overhead --
+  // shared by both newyear and july4th below (same arm geometry, each
+  // its own named pose purely for a separate Imagen cache entry/scene
+  // hint, same reasoning sunrise/sunset already give).
+  newyear: { armL: [-15, 0], armR: [100, -10], legL: [-10, 0], legR: [10, 0] },
+  july4th: { armL: [-15, 0], armR: [100, -10], legL: [-10, 0], legR: [10, 0] },
+  // Same raised-arm "pointing" geometry as christmasTree above --
+  // gesturing at the heart/pumpkin beside him, same reasoning.
+  valentines: { armL: [-12, 0], armR: [80, 0], legL: [-10, 0], legR: [10, 0] },
+  halloween: { armL: [-12, 0], armR: [80, 0], legL: [-10, 0], legR: [10, 0] },
+  // Same raised-arm-to-mouth geometry as "coffee"/"turkey" above --
+  // holding a cocoa mug is the same gesture, just a different prop (see
+  // drawProp's "cocoaCup" branch) and its own Imagen scene hint/cache
+  // entry.
+  cocoa: { armL: [-15, 0], armR: [130, -60], legL: [-10, 0], legR: [10, 0] }
 };
 
 // Draws one stick figure WITH a small face (two dot eyes, a smile arc) --
@@ -2452,6 +2473,21 @@ function drawProp(ctx, kind, x, y, s) {
     ctx.moveTo(x + s * 0.1, y - s * 0.1);
     ctx.quadraticCurveTo(x + s * 0.02, y - s * 0.3, x + s * 0.15, y - s * 0.45);
     ctx.stroke();
+  } else if (kind === "cocoaCup") {
+    // Same mug body as coffeeCup, but two small marshmallow circles
+    // floating on top instead of steam wisps -- the one visual detail
+    // that distinguishes this from an ordinary coffee without needing a
+    // whole different mug shape.
+    ctx.beginPath();
+    ctx.rect(x - s * 0.28, y - s * 0.05, s * 0.56, s * 0.4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x + s * 0.28, y + s * 0.15, s * 0.16, -Math.PI * 0.5, Math.PI * 0.5);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(x - s * 0.1, y - s * 0.1, s * 0.09, 0, Math.PI * 2);
+    ctx.arc(x + s * 0.08, y - s * 0.13, s * 0.07, 0, Math.PI * 2);
+    ctx.stroke();
   } else if (kind === "donut") {
     // A ring (outer circle + white inner circle, same "punch a hole"
     // technique the moon prop already uses).
@@ -2660,6 +2696,74 @@ function drawProp(ctx, kind, x, y, s) {
     flame(x, y - s * 0.9, y - s * 0.3, s * 0.22);
     flame(x - s * 0.22, y - s * 0.65, y - s * 0.3, s * 0.14);
     flame(x + s * 0.22, y - s * 0.6, y - s * 0.3, s * 0.13);
+  } else if (kind === "fireworksBurst") {
+    // A firework bursting overhead -- unlike "sun" (a filled circle with
+    // short even rays), this is just the rays themselves, longer and at
+    // slightly uneven lengths, radiating from a single point with no
+    // center shape, and a small spark dot at the tip of every other ray.
+    const rayCount = 12;
+    for (let i = 0; i < rayCount; i++) {
+      const a = (i / rayCount) * Math.PI * 2;
+      const len = s * (0.55 + (i % 3) * 0.08);
+      const tipX = x + Math.cos(a) * len, tipY = y + Math.sin(a) * len;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(tipX, tipY);
+      ctx.stroke();
+      if (i % 2 === 0) {
+        ctx.beginPath();
+        ctx.arc(tipX, tipY, s * 0.04, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  } else if (kind === "heart") {
+    // A heart beside Buddy -- two lobes meeting at a bottom point, via
+    // two bezier curves, filled solid same as donut/moon's flat-fill
+    // style.
+    const w = s * 0.5, h = s * 0.46;
+    ctx.beginPath();
+    ctx.moveTo(x, y + h * 0.5);
+    ctx.bezierCurveTo(x - w, y - h * 0.3, x - w * 0.5, y - h, x, y - h * 0.3);
+    ctx.bezierCurveTo(x + w * 0.5, y - h, x + w, y - h * 0.3, x, y + h * 0.5);
+    ctx.closePath();
+    ctx.fill();
+  } else if (kind === "pumpkin") {
+    // A jack-o-lantern beside Buddy -- `y` is GROUND level (base of the
+    // pumpkin), same upward-build convention as christmasTree/
+    // sandcastleProp/bonfire above. A round body with a short stem, and
+    // bigger triangle eyes plus a jagged zigzag mouth punched out in
+    // white (same "punch a hole" technique moon/donut already use) --
+    // sized generously since a subtler face vanishes at this icon's
+    // small scale.
+    const r = s * 0.48;
+    const cy = y - r;
+    ctx.beginPath();
+    ctx.arc(x, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.rect(x - s * 0.06, cy - r - s * 0.16, s * 0.12, s * 0.18);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    const eye = (ex) => {
+      ctx.beginPath();
+      ctx.moveTo(x + ex - r * 0.22, cy - r * 0.08);
+      ctx.lineTo(x + ex + r * 0.22, cy - r * 0.08);
+      ctx.lineTo(x + ex, cy - r * 0.38);
+      ctx.closePath();
+      ctx.fill();
+    };
+    eye(-r * 0.42);
+    eye(r * 0.42);
+    ctx.beginPath();
+    ctx.moveTo(x - r * 0.5, cy + r * 0.3);
+    for (let i = 1; i <= 4; i++) {
+      const tx = x - r * 0.5 + i * (r * 1.0 / 4);
+      const ty = cy + r * (i % 2 ? 0.55 : 0.3);
+      ctx.lineTo(tx, ty);
+    }
+    ctx.lineTo(x + r * 0.5, cy + r * 0.3);
+    ctx.closePath();
+    ctx.fill();
   }
 }
 
@@ -2712,7 +2816,23 @@ const BUDDY_PROP_OFFSET = {
   dog: { dx: 2.7, dy: 1.6 },
   // Standing beside Buddy at ground level, same scale/placement idea as
   // christmasTree/sandcastleProp above, just on the opposite side.
-  bonfire: { dx: -2.0, dy: 1.5 }
+  bonfire: { dx: -2.0, dy: 1.5 },
+  // Up and to the side of the newyear/july4th poses' own raised arm
+  // (armR swings up past horizontal, same idea umbrella/kite's offsets
+  // already use) -- NOT directly overhead: the rays' own reach (up to
+  // ~0.7 of the prop's size, see drawProp) would otherwise run straight
+  // into the headline text above.
+  fireworksBurst: { dx: 1.6, dy: -1.2 },
+  // In the sand beside Buddy's own "pointing"-style raised arm (see
+  // STICK_POSES.valentines), ground level.
+  heart: { dx: 1.8, dy: 1.3 },
+  // Beside Buddy's own "pointing"-style raised arm (see
+  // STICK_POSES.halloween), ground level, same placement idea
+  // christmasTree/sandcastleProp already use.
+  pumpkin: { dx: 1.8, dy: 1.6 },
+  // Same raised hand as "coffee"/"turkey" (identical arm geometry), same
+  // offset.
+  cocoaCup: { dx: 1.1, dy: -1.7 }
 };
 
 // Picks today's headline + pose from the SAME payload fetchTideCardData
@@ -2769,6 +2889,26 @@ function isDecember(at, timeZone) {
   return Number(month) === 12;
 }
 
+// Winter, for the "bundled up" calm-day variant below -- a wider window
+// than isDecember's own month (Jan/Feb get genuinely cold too), checked
+// the same local-calendar-month way.
+function isWinter(at, timeZone) {
+  const month = Number(new Intl.DateTimeFormat("en-US", { timeZone, month: "numeric" }).format(at));
+  return month === 12 || month === 1 || month === 2;
+}
+
+// A fixed U.S.-calendar month/day holiday (New Year's/Valentine's/July
+// 4th/Halloween below) -- unlike Thanksgiving (a specific WEEKDAY) or
+// December (a whole month), these just land on the same calendar date
+// every year, so one shared helper covers all four. Checked against the
+// device's own LOCAL calendar date, same isThanksgiving/isDecember
+// reasoning for why raw UTC alone isn't right near a day boundary.
+function isFixedHoliday(at, timeZone, month, day) {
+  const parts = new Intl.DateTimeFormat("en-US", { timeZone, month: "numeric", day: "numeric" }).formatToParts(at);
+  const get = (type) => Number(parts.find((p) => p.type === type).value);
+  return get("month") === month && get("day") === day;
+}
+
 function moodForBeachData(data, now) {
   const at = now || new Date();
   const nowMs = at.getTime();
@@ -2783,6 +2923,23 @@ function moodForBeachData(data, now) {
   // other branch below.
   if (isThanksgiving(at, data.timeZone || "America/New_York")) {
     return { pose: "turkey", headline: "HAPPY THANKSGIVING", sub: null, props: ["turkey", "rainDrops"] };
+  }
+  // Four more fixed-date holidays, same "overrides everything, checked
+  // first" treatment Thanksgiving gets above -- each is just one day a
+  // year, so forcing the scene regardless of the actual forecast is the
+  // same acceptable tradeoff Thanksgiving's own comment already makes.
+  const tz = data.timeZone || "America/New_York";
+  if (isFixedHoliday(at, tz, 1, 1)) {
+    return { pose: "newyear", headline: "HAPPY NEW YEAR", sub: null, props: ["fireworksBurst"] };
+  }
+  if (isFixedHoliday(at, tz, 2, 14)) {
+    return { pose: "valentines", headline: "HAPPY VALENTINE'S DAY", sub: null, props: ["heart"] };
+  }
+  if (isFixedHoliday(at, tz, 7, 4)) {
+    return { pose: "july4th", headline: "HAPPY 4TH OF JULY", sub: null, props: ["fireworksBurst"] };
+  }
+  if (isFixedHoliday(at, tz, 10, 31)) {
+    return { pose: "halloween", headline: "HAPPY HALLOWEEN", sub: null, props: ["pumpkin"] };
   }
   const bhStartMs = data.businessHoursStart ? new Date(data.businessHoursStart.t).getTime() : null;
   const bhEndMs = data.businessHoursEnd ? new Date(data.businessHoursEnd.t).getTime() : null;
@@ -2842,6 +2999,19 @@ function moodForBeachData(data, now) {
       sub: windRamp ? windRamp.gustMph + " MPH GUSTS" : bhWindMph + " MPH",
       props: ["kite"]
     };
+  }
+
+  // A genuinely cold business-hours forecast (not just a chilly dawn --
+  // see businessHoursAirTempF's own "average, not peak" comment in
+  // astro.js). 45°F is a rough "most people would bundle up at the
+  // beach" line for the continental US coast this product targets, not
+  // a precise meteorological threshold. Checked ahead of surf/paddleboard
+  // (water-activity suitability doesn't care about air temperature) but
+  // after rain/wind (the two conditions that already read as "stay
+  // inside" on their own).
+  const bhAirTempF = weather.businessHoursAirTempF;
+  if (!businessHoursOver && bhAirTempF != null && bhAirTempF <= 45) {
+    return { pose: "bundledUp", headline: "CHILLY", sub: bhAirTempF + "°F", props: [] };
   }
 
   const bhSwellFt = weather.businessHoursSwell ? weather.businessHoursSwell.heightFt : null;
@@ -2966,12 +3136,17 @@ function moodForBeachData(data, now) {
     { pose: "dogwalk", headline: "DOG WALK", props: ["dog"] },
     { pose: "bonfire", headline: "BONFIRE NIGHT", props: ["bonfire"] }
   ];
-  // Widens the rotation for the whole month, rather than a single
-  // Thanksgiving-style one-off day -- see isDecember's own comment for
-  // why. Appended, not prepended, so the existing eight variants keep
-  // their exact dayNumber%8 mapping outside December (adding a variant
-  // at the FRONT would shift every other day's pick too).
-  if (isDecember(at, data.timeZone || "America/New_York")) {
+  // Widens the rotation across Dec/Jan/Feb (see isWinter's own comment
+  // for why that's wider than isDecember below), and again just for
+  // December on top of that -- both appended, not prepended, so the
+  // existing eight variants keep their exact dayNumber%8 mapping outside
+  // winter (adding a variant at the FRONT would shift every other day's
+  // pick too).
+  const tzForSeason = data.timeZone || "America/New_York";
+  if (isWinter(at, tzForSeason)) {
+    CALM_DAY_VARIANTS.push({ pose: "cocoa", headline: "HOT COCOA", props: ["cocoaCup"] });
+  }
+  if (isDecember(at, tzForSeason)) {
     CALM_DAY_VARIANTS.push({ pose: "christmasTree", headline: "HAPPY HOLIDAYS", props: ["christmasTree"] });
   }
   const dayNumber = Math.floor(nowMs / 86400000);
@@ -3684,6 +3859,8 @@ module.exports = {
   moodForBeachData,
   isThanksgiving,
   isDecember,
+  isWinter,
+  isFixedHoliday,
   drawBeachBuddyCard,
   drawBeachBuddyArtCard,
   ditheredArtCoverCanvas,

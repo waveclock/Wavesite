@@ -538,8 +538,12 @@ async function fetchOpenMeteoWeather(lat, lon, fetchImpl) {
   const params = new URLSearchParams({
     latitude: String(lat),
     longitude: String(lon),
-    hourly: "wind_speed_10m,wind_direction_10m,surface_pressure,precipitation_probability,cloud_cover",
+    hourly: "wind_speed_10m,wind_direction_10m,surface_pressure,precipitation_probability,cloud_cover,temperature_2m",
     wind_speed_unit: "mph",
+    // Open-Meteo defaults to Celsius when this isn't set -- the marine
+    // call below already sets this explicitly for the same reason, this
+    // one just never needed a temperature field until now.
+    temperature_unit: "fahrenheit",
     timezone: "UTC",
     past_hours: "6",
     forecast_hours: "30"
@@ -558,7 +562,11 @@ async function fetchOpenMeteoWeather(lat, lon, fetchImpl) {
     // Percent (0-100) of sky covered by cloud -- drives Beach Buddy's
     // "sunny, no clouds" signal (see businessHoursCloudCoverPct below),
     // not used by the Tide & Fishing card.
-    cloudCoverPct: h.cloud_cover ? h.cloud_cover[i] : null
+    cloudCoverPct: h.cloud_cover ? h.cloud_cover[i] : null,
+    // Air temperature (not water -- see waterTempF from the marine call
+    // below), drives Beach Buddy's "bundle up" cold-day signal (see
+    // businessHoursAirTempF below), not used by the Tide & Fishing card.
+    airTempF: h.temperature_2m ? h.temperature_2m[i] : null
   }));
 }
 
@@ -757,6 +765,11 @@ async function fetchWeatherSignals({ lat, lon, dawn, dusk, now, timeZone, busine
   const bhWindPeak = bhStartMs != null ? computeWindowPeak(weatherSeries, "windMph", bhStartMs, bhEndMs) : null;
   const bhSwellPeak = bhStartMs != null ? computeWindowPeak(marineSeries, "waveHeightFt", bhStartMs, bhEndMs) : null;
   const bhCloudCoverAvg = bhStartMs != null ? computeWindowAverage(weatherSeries, "cloudCoverPct", bhStartMs, bhEndMs) : null;
+  // Average, not peak -- a cold MORNING with a mild afternoon isn't
+  // really a "bundle up" day overall, same "whole day, not one extreme
+  // hour" reasoning computeWindowAverage's own comment gives for cloud
+  // cover.
+  const bhAirTempAvg = bhStartMs != null ? computeWindowAverage(weatherSeries, "airTempF", bhStartMs, bhEndMs) : null;
   const swell = currentMarine && currentMarine.waveHeightFt != null
     ? { heightFt: Math.round(currentMarine.waveHeightFt * 10) / 10, periodS: currentMarine.wavePeriodS != null ? Math.round(currentMarine.wavePeriodS) : null }
     : null;
@@ -782,7 +795,8 @@ async function fetchWeatherSignals({ lat, lon, dawn, dusk, now, timeZone, busine
     // Average, not peak (see computeWindowAverage) -- Beach Buddy's "big
     // sun" detail (moodForBeachData in dynamic.js) wants "is today
     // mostly clear," not "was there one especially clear hour."
-    businessHoursCloudCoverPct: bhCloudCoverAvg != null ? Math.round(bhCloudCoverAvg) : null
+    businessHoursCloudCoverPct: bhCloudCoverAvg != null ? Math.round(bhCloudCoverAvg) : null,
+    businessHoursAirTempF: bhAirTempAvg != null ? Math.round(bhAirTempAvg) : null
   };
 }
 

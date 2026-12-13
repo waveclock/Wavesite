@@ -348,6 +348,11 @@
       sunny: false
     },
     {
+      pose: "bundledUp", label: "Cold", headline: "CHILLY", sub: "38°F",
+      condition: "Business-hours average air temperature ≤<b>45°F</b> (a rough \"most people would bundle up at the beach\" line, not a precise meteorological threshold), business hours not yet over. Checked after rain/wind (both already read as \"stay inside\" on their own) but ahead of surf/paddleboard (water-activity suitability doesn't care about air temperature).",
+      sunny: false
+    },
+    {
       pose: "surfing", label: "Surfing", headline: "SURF'S UP", sub: "4.5 FT SWELL",
       condition: "Business-hours peak swell ≥<b>3ft</b>, business hours not yet over.",
       sunny: false
@@ -393,8 +398,28 @@
       sunny: false
     },
     {
+      pose: "newyear", label: "New Year's Day", headline: "HAPPY NEW YEAR", sub: null,
+      condition: "January 1st, device's own local date. Same \"overrides everything, including active rain\" treatment as Thanksgiving.",
+      sunny: false
+    },
+    {
+      pose: "valentines", label: "Valentine's Day", headline: "HAPPY VALENTINE'S DAY", sub: null,
+      condition: "February 14th, device's own local date. Same \"overrides everything\" treatment.",
+      sunny: false
+    },
+    {
+      pose: "july4th", label: "July 4th", headline: "HAPPY 4TH OF JULY", sub: null,
+      condition: "July 4th, device's own local date. Same \"overrides everything\" treatment.",
+      sunny: false
+    },
+    {
+      pose: "halloween", label: "Halloween", headline: "HAPPY HALLOWEEN", sub: null,
+      condition: "October 31st, device's own local date. Same \"overrides everything\" treatment.",
+      sunny: false
+    },
+    {
       pose: "lounging", label: "Calm day (variant 1 of 8)", headline: "PERFECT DAY", sub: "WATER 74°F",
-      condition: "Daytime, nothing above fired. The generic calm-day fallback rotates through 8 variants by calendar day (UTC day number mod 8, or mod 9 during December -- see below) so it's not the identical scene every calm day &mdash; this is day-number-mod-8 = 0.",
+      condition: "Daytime, nothing above fired. The generic calm-day fallback rotates through 8 variants by calendar day (UTC day number mod 8 -- mod 9 in Jan/Feb, mod 10 in December -- see below) so it's not the identical scene every calm day &mdash; this is day-number-mod-8 = 0.",
       sunny: true
     },
     {
@@ -433,8 +458,13 @@
       sunny: true
     },
     {
-      pose: "christmasTree", label: "Calm day (December only, 9th variant)", headline: "HAPPY HOLIDAYS", sub: "WATER 74°F",
-      condition: "December only (device's own local calendar month) -- the calm-day rotation widens to 9 variants for the whole month, this being the appended 9th (day-number-mod-9 = 8). Outside December this variant never appears and the rotation is the 8 above.",
+      pose: "cocoa", label: "Calm day (Dec/Jan/Feb only, 9th variant)", headline: "HOT COCOA", sub: "WATER 74°F",
+      condition: "Winter only (Dec/Jan/Feb, device's own local calendar month) -- the calm-day rotation widens to 9 variants (or 10 in December, see below) for the whole season, this being the appended 9th (day-number-mod-9 = 8, or mod-10 = 8 in December). Outside Dec/Jan/Feb this variant never appears and the rotation is the 8 above.",
+      sunny: true
+    },
+    {
+      pose: "christmasTree", label: "Calm day (December only, 10th variant)", headline: "HAPPY HOLIDAYS", sub: "WATER 74°F",
+      condition: "December only (device's own local calendar month) -- on top of the winter-wide 9-variant rotation above, December widens it one more, to 10, this being the appended 10th (day-number-mod-10 = 9). Outside December this variant never appears.",
       sunny: true
     }
   ];
@@ -458,7 +488,13 @@
     sandcastle: "Buddy is crouched in the sand actively building a sandcastle, patting the walls into shape, a toy pail and shovel beside him, focused and happy",
     beachcombing: "Buddy is walking along the shoreline looking down, bending to pick up a seashell, a small bag of shells in his other hand",
     dogwalk: "Buddy is walking along the beach with a small dog on a leash, both of them happy, the dog trotting along beside him",
-    bonfire: "Buddy is sitting beside a small beach bonfire at dusk, warming his hands, relaxed and content, the fire's flames rendered with fine curved texture lines for motion and detail"
+    bonfire: "Buddy is sitting beside a small beach bonfire at dusk, warming his hands, relaxed and content, the fire's flames rendered with fine curved texture lines for motion and detail",
+    bundledUp: "Buddy is standing with his arms wrapped tightly around himself, shivering a little but smiling, clearly cold but still happy to be at the beach",
+    newyear: "Buddy is standing on the beach at night looking up with delight at a big firework bursting over the ocean, one arm raised, arms covered in nothing but his usual shorts -- it's a warm night",
+    july4th: "Buddy is standing on the beach looking up with delight at a big firework bursting over the ocean in the evening sky, one arm raised",
+    valentines: "Buddy is standing on the beach pointing proudly at a big heart he's drawn in the sand beside him",
+    halloween: "Buddy is standing on the beach pointing proudly at a carved jack-o-lantern sitting in the sand beside him, glowing face visible",
+    cocoa: "Buddy is sitting on the beach sipping a mug of hot cocoa with marshmallows floating on top, cozy and content"
   };
 
   async function fetchArt(pose, sunny) {
