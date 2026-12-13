@@ -2194,7 +2194,7 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
   await test("drawProp accepts every prop kind moodForBeachData can pick without throwing", () => {
     const canvas = whiteCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);
     const ctx = canvas.getContext("2d");
-    ["sun", "cloud", "moon", "star", "wave", "umbrella", "windLines", "surfboard", "paddleboard", "kite", "fishingRod", "bike", "coffeeCup", "donut", "turkey", "rainDrops", "christmasTree"].forEach((kind) => {
+    ["sun", "cloud", "moon", "star", "wave", "umbrella", "windLines", "surfboard", "paddleboard", "kite", "fishingRod", "bike", "coffeeCup", "donut", "turkey", "rainDrops", "christmasTree", "book", "sandcastleProp", "shells", "dog", "bonfire"].forEach((kind) => {
       assert.doesNotThrow(() => drawProp(ctx, kind, 396, 120, 60), kind + " threw while drawing");
     });
   });
@@ -2226,6 +2226,16 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
   const MIDNIGHT = new Date("2026-07-15T05:00:00.000Z"); // 1 AM Eastern, outside both
   const PREDAWN = new Date("2026-07-15T09:00:00.000Z"); // 5 AM Eastern -- roughly when the once-daily job actually runs (regenerateCountdownDesigns is 9am UTC), well before business hours or sunrise
   const THANKSGIVING_NOON = new Date("2026-11-26T16:00:00.000Z"); // 11 AM Eastern (EST, UTC-5) on Thu Nov 26, 2026 -- a real Thanksgiving
+  // NOON's own calendar day lands on index 1/biking in the 8-long
+  // CALM_DAY_VARIANTS rotation (see that rotation's own test), not
+  // index 0/lounging -- one day earlier lands back on lounging, which
+  // is what every "falls through to a calm PERFECT DAY" test below
+  // actually wants, not NOON itself. Needs wideOpenDaytimeData (not
+  // plain beachData) wherever daytime-ness matters, since beachData's
+  // own fixed sunrise/sunset are pinned to NOON's own calendar day and
+  // would otherwise misreport this shifted-by-a-day timestamp as
+  // nighttime.
+  const LOUNGING_NOON = new Date(NOON.getTime() - 86400000);
 
   await test("isThanksgiving is true only for the 4th Thursday of November, checked against local date not raw UTC", () => {
     assert.strictEqual(isThanksgiving(new Date("2025-11-27T17:00:00.000Z"), "America/New_York"), true, "2025's Thanksgiving");
@@ -2309,10 +2319,10 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
     assert.strictEqual(mood.sub, "24 MPH");
   });
   await test("calm current wind doesn't matter if business hours are forecast calm too -- 'current' conditions are never consulted for this branch", () => {
-    const data = beachData({
+    const data = wideOpenDaytimeData({
       weather: { wind: { mph: 24, dir: "NW" }, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: null, businessHoursWind: { mph: 5, dir: "NW" }, businessHoursSwell: null }
     });
-    const mood = moodForBeachData(data, NOON);
+    const mood = moodForBeachData(data, LOUNGING_NOON);
     assert.strictEqual(mood.headline, "PERFECT DAY", "a windy INSTANT shouldn't matter if business hours themselves are forecast calm");
   });
   await test("a business-hours swell forecast (and nothing worse) reads SURF'S UP", () => {
@@ -2520,40 +2530,46 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
       sunset: { t: "2030-01-01T00:00:00.000Z", label: "12:00 AM" }
     }, overrides));
   }
-  await test("the calm-day fallback rotates through lounging/biking/coffee by calendar day, not always the same scene", () => {
+  await test("the calm-day fallback rotates through all 8 variants by calendar day, not always the same scene", () => {
     const data = wideOpenDaytimeData({});
-    // Three consecutive days -- 86400000ms apart -- should cycle through
-    // all three CALM_DAY_VARIANTS in order (NOON's own day lands on
-    // index 0/lounging, confirmed by the existing PERFECT DAY tests).
-    const day0 = moodForBeachData(data, NOON);
-    const day1 = moodForBeachData(data, new Date(NOON.getTime() + 86400000));
-    const day2 = moodForBeachData(data, new Date(NOON.getTime() + 2 * 86400000));
-    assert.strictEqual(day0.pose, "lounging");
-    assert.strictEqual(day0.headline, "PERFECT DAY");
-    assert.strictEqual(day1.pose, "biking");
-    assert.strictEqual(day1.headline, "BIKE RIDE");
-    assert.deepStrictEqual(day1.props, ["bike"]);
-    assert.strictEqual(day2.pose, "coffee");
-    assert.strictEqual(day2.headline, "COFFEE & DONUTS");
-    assert.deepStrictEqual(day2.props, ["coffeeCup", "donut"]);
-    // And a fourth day should land back on lounging again (period-3 cycle).
-    const day3 = moodForBeachData(data, new Date(NOON.getTime() + 3 * 86400000));
-    assert.strictEqual(day3.pose, "lounging");
+    // Eight consecutive days -- 86400000ms apart -- should cycle through
+    // all eight CALM_DAY_VARIANTS in order. NOON's own day lands on
+    // index 1/biking, not index 0 -- confirmed by the plain node
+    // calculation these fixtures were picked from (dayNumber % 8 == 1
+    // for NOON's own calendar day).
+    const expected = [
+      ["biking", "BIKE RIDE"],
+      ["coffee", "COFFEE & DONUTS"],
+      ["reading", "GOOD BOOK"],
+      ["sandcastle", "SANDCASTLE TIME"],
+      ["beachcombing", "BEACHCOMBING"],
+      ["dogwalk", "DOG WALK"],
+      ["bonfire", "BONFIRE NIGHT"],
+      ["lounging", "PERFECT DAY"]
+    ];
+    expected.forEach(([pose, headline], i) => {
+      const mood = moodForBeachData(data, new Date(NOON.getTime() + i * 86400000));
+      assert.strictEqual(mood.pose, pose, "day " + i + " pose");
+      assert.strictEqual(mood.headline, headline, "day " + i + " headline");
+    });
+    // A ninth day should land back on biking again (period-8 cycle).
+    const day8 = moodForBeachData(data, new Date(NOON.getTime() + 8 * 86400000));
+    assert.strictEqual(day8.pose, "biking");
   });
-  await test("in December, the calm-day rotation widens to a 4th Christmas tree variant", () => {
-    // 2026-12-04T16:00:00Z is 11:00 AM EST (UTC-5 in December) --
-    // dayNumber % 4 lands on index 3 (the appended christmasTree
+  await test("in December, the calm-day rotation widens to a 9th Christmas tree variant", () => {
+    // 2026-12-02T16:00:00Z is 11:00 AM EST (UTC-5 in December) --
+    // dayNumber % 9 lands on index 8 (the appended christmasTree
     // variant), confirmed by the plain node calculation this test's
     // own fixture was picked from.
     const data = wideOpenDaytimeData({});
-    const mood = moodForBeachData(data, new Date("2026-12-04T16:00:00.000Z"));
+    const mood = moodForBeachData(data, new Date("2026-12-02T16:00:00.000Z"));
     assert.strictEqual(mood.pose, "christmasTree");
     assert.strictEqual(mood.headline, "HAPPY HOLIDAYS");
     assert.deepStrictEqual(mood.props, ["christmasTree"]);
   });
   await test("the December Christmas tree variant still gets a sun added on top of its own props, same as any other calm-day variant", () => {
     const data = wideOpenDaytimeData({ weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: null, businessHoursCloudCoverPct: 5 } });
-    const mood = moodForBeachData(data, new Date("2026-12-04T16:00:00.000Z"));
+    const mood = moodForBeachData(data, new Date("2026-12-02T16:00:00.000Z"));
     assert.strictEqual(mood.pose, "christmasTree");
     assert.deepStrictEqual(mood.props, ["christmasTree", "sun"]);
   });
@@ -2568,26 +2584,26 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
   });
   await test("a sunny non-lounging calm-day variant still gets a sun added on top of its own props", () => {
     const data = wideOpenDaytimeData({ weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: null, businessHoursCloudCoverPct: 5 } });
-    const biking = moodForBeachData(data, new Date(NOON.getTime() + 86400000));
+    const biking = moodForBeachData(data, NOON);
     assert.strictEqual(biking.pose, "biking");
     assert.deepStrictEqual(biking.props, ["bike", "sun"]);
   });
   await test("with no tide extrema left today and no other signal, falls back to a calm PERFECT DAY (with water temp if known)", () => {
-    const data = beachData({ weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: 74 } });
-    const mood = moodForBeachData(data, NOON);
+    const data = wideOpenDaytimeData({ weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: 74 } });
+    const mood = moodForBeachData(data, LOUNGING_NOON);
     assert.strictEqual(mood.pose, "lounging");
     assert.strictEqual(mood.headline, "PERFECT DAY");
     assert.strictEqual(mood.sub, "WATER 74°F");
     assert.deepStrictEqual(mood.props, [], "no cloud cover data at all shouldn't be treated as sunny");
   });
   await test("PERFECT DAY with a mostly-clear forecast gets a sun in its otherwise-empty props", () => {
-    const data = beachData({ weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: 74, businessHoursCloudCoverPct: 10 } });
-    const mood = moodForBeachData(data, NOON);
+    const data = wideOpenDaytimeData({ weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: 74, businessHoursCloudCoverPct: 10 } });
+    const mood = moodForBeachData(data, LOUNGING_NOON);
     assert.strictEqual(mood.headline, "PERFECT DAY");
     assert.deepStrictEqual(mood.props, ["sun"]);
   });
   await test("the calm-day fallback tolerates weather being entirely null (a down Open-Meteo call)", () => {
-    const mood = moodForBeachData(beachData({}), NOON);
+    const mood = moodForBeachData(wideOpenDaytimeData({}), LOUNGING_NOON);
     assert.strictEqual(mood.headline, "PERFECT DAY");
     assert.strictEqual(mood.sub, null);
   });
@@ -2606,7 +2622,12 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
       { pose: "lounging", headline: "PERFECT DAY", sub: "WATER 74°F", props: [] },
       { pose: "biking", headline: "BIKE RIDE", sub: "WATER 74°F", props: ["bike"] },
       { pose: "coffee", headline: "COFFEE & DONUTS", sub: "WATER 74°F", props: ["coffeeCup", "donut"] },
-      { pose: "christmasTree", headline: "HAPPY HOLIDAYS", sub: "WATER 74°F", props: ["christmasTree"] }
+      { pose: "christmasTree", headline: "HAPPY HOLIDAYS", sub: "WATER 74°F", props: ["christmasTree"] },
+      { pose: "reading", headline: "GOOD BOOK", sub: "WATER 74°F", props: ["book"] },
+      { pose: "sandcastle", headline: "SANDCASTLE TIME", sub: "WATER 74°F", props: ["sandcastleProp"] },
+      { pose: "beachcombing", headline: "BEACHCOMBING", sub: "WATER 74°F", props: ["shells"] },
+      { pose: "dogwalk", headline: "DOG WALK", sub: "WATER 74°F", props: ["dog"] },
+      { pose: "bonfire", headline: "BONFIRE NIGHT", sub: "WATER 74°F", props: ["bonfire"] }
     ];
     moods.forEach((mood) => {
       const canvas = whiteCanvas(CANVAS_WIDTH, CANVAS_HEIGHT);

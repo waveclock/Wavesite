@@ -234,7 +234,19 @@ const IMAGEN_SCENE_HINTS = {
   // comment gives for Thanksgiving. A real pine tree decorated with
   // ornaments, not a palm tree or anything else STYLE_PREFIX already
   // forbids above.
-  christmasTree: "Buddy is standing on the beach next to a decorated Christmas tree planted in the sand, pointing at it proudly, a star on top and ornaments hanging from its branches"
+  christmasTree: "Buddy is standing on the beach next to a decorated Christmas tree planted in the sand, pointing at it proudly, a star on top and ornaments hanging from its branches",
+  // Added alongside sandcastle/beachcombing/dogwalk/bonfire below, more
+  // calm-day variety for CALM_DAY_VARIANTS (same reasoning biking's own
+  // comment gives for widening this rotation).
+  reading: "Buddy is sitting on the beach reading an open book, completely absorbed and relaxed",
+  // Distinct from "lounging"'s own sandcastle (already built, sitting
+  // nearby while Buddy relaxes in a chair) -- this one is Buddy himself
+  // actively building it, crouched over and patting the sand into
+  // shape, a toy pail and shovel beside him.
+  sandcastle: "Buddy is crouched in the sand actively building a sandcastle, patting the walls into shape, a toy pail and shovel beside him, focused and happy",
+  beachcombing: "Buddy is walking along the shoreline looking down, bending to pick up a seashell, a small bag of shells in his other hand",
+  dogwalk: "Buddy is walking along the beach with a small dog on a leash, both of them happy, the dog trotting along beside him",
+  bonfire: "Buddy is sitting beside a small beach bonfire at dusk, warming his hands, relaxed and content, the fire's flames rendered with fine curved texture lines for motion and detail"
 };
 
 // `mood.props` including "sun" (see moodForBeachData's businessHoursCloudCoverPct
