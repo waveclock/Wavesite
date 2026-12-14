@@ -7,7 +7,7 @@ name: Deploy Firebase Functions
 # mobile web UI, or via the Actions API), for a deploy that isn't tied to
 # a fresh push -- e.g. re-running after a transient failure.
 #
-# Needs two repo secrets to work:
+# Needs three repo secrets to work:
 # - FIREBASE_SERVICE_ACCOUNT, a Google Cloud service account key (JSON)
 #   with permission to deploy Cloud Functions for the waveclock Firebase
 #   project. See functions/README.md for how to create it.
@@ -18,6 +18,16 @@ name: Deploy Firebase Functions
 #   codebase. Deliberately NOT a Secret Manager-backed secret (see that
 #   same comment in index.js for why) -- a repo secret here gives the
 #   exact same "never in the repo" guarantee without it.
+# - STRIPE_TEST_SECRET_KEY, a Stripe TEST MODE secret key (starts with
+#   sk_test_, from the Stripe Dashboard switched to Test mode -- never
+#   the live secret key) that createTestCheckoutIntent (see functions/
+#   index.js) uses to create PaymentIntents for checkout-preview.html,
+#   an unlinked page used only to test the real Apple Pay/Google Pay
+#   sheet before building the live version. Written to the same
+#   .env.waveclock file, same reasoning as WAVECLOCK_MINT_SECRET above.
+#   The function itself also refuses to run at all unless this value
+#   starts with sk_test_, as a second guard against it ever moving real
+#   money.
 on:
   push:
     branches: [main]
@@ -67,7 +77,9 @@ jobs:
       # other ${{ secrets.* }} reference.
       - name: Write the mint secret's env file
         working-directory: functions
-        run: echo "WAVECLOCK_MINT_SECRET=${{ secrets.WAVECLOCK_MINT_SECRET }}" > .env.waveclock
+        run: |
+          echo "WAVECLOCK_MINT_SECRET=${{ secrets.WAVECLOCK_MINT_SECRET }}" > .env.waveclock
+          echo "STRIPE_TEST_SECRET_KEY=${{ secrets.STRIPE_TEST_SECRET_KEY }}" >> .env.waveclock
 
       - name: Deploy to Firebase
         run: npx firebase-tools@13 deploy --only functions --project waveclock --non-interactive

@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Checkout preview (test mode) — Wave Clock</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script src="https://js.stripe.com/v3/"></script>
+<style>
+  :root {
+    --sand: #F1E6CF;
+    --foam: #F8F2E4;
+    --ink: #1F3347;
+    --ink-soft: #4C6478;
+    --coral: #C97456;
+    --coral-dark: #A85C42;
+    --wax: #D9A441;
+    --aqua: #5FADA6;
+    --navy: #2C4A63;
+    --navy-dark: #1B2E3F;
+    --line: rgba(31, 51, 71, 0.14);
+
+    --display: 'Bungee', system-ui, sans-serif;
+    --heading: 'Fraunces', Georgia, serif;
+    --body: 'Work Sans', -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; }
+
+  body {
+    margin: 0;
+    background: var(--sand);
+    color: var(--ink);
+    font-family: var(--body);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: inherit; }
+
+  .wrap { max-width: 480px; margin: 0 auto; padding: 36px 20px 70px; }
+
+  .test-banner {
+    background: #fff3cd;
+    border: 2px solid #c99700;
+    color: #5c4600;
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 24px;
+    line-height: 1.5;
+  }
+
+  h1 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 24px;
+    margin: 0 0 8px;
+  }
+
+  .lede {
+    color: var(--ink-soft);
+    font-size: 14.5px;
+    margin: 0 0 26px;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 14px;
+    padding: 11px 20px;
+    border-radius: 999px;
+    text-decoration: none;
+    border: 2px solid var(--ink);
+    background: transparent;
+    color: var(--ink);
+    margin-bottom: 26px;
+  }
+
+  /* ---------- Mock buy panel, matching waveclock.net's real one ---------- */
+  .buy-panel {
+    background: var(--ink);
+    color: var(--foam);
+    border-radius: 10px;
+    padding: 32px 24px 26px;
+    text-align: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .buy-panel::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse 420px 220px at 50% 0%, rgba(201,116,86,0.2), transparent 70%);
+  }
+  .buy-panel > * { position: relative; }
+
+  .kicker {
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--aqua);
+    margin: 0 0 6px;
+  }
+  .buy-panel h2 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 22px;
+    margin: 0 0 16px;
+    color: var(--foam);
+  }
+  .price-tag {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 32px;
+    color: var(--aqua);
+    margin-bottom: 24px;
+  }
+
+  .option-group { text-align: left; margin-bottom: 20px; }
+  .option-label {
+    display: block;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgba(247,244,236,0.65);
+    margin-bottom: 7px;
+  }
+  .option-select, .option-input {
+    width: 100%;
+    font-family: var(--body);
+    font-size: 14.5px;
+    padding: 11px 13px;
+    border-radius: 8px;
+    border: 1.5px solid rgba(247,244,236,0.3);
+    background: rgba(247,244,236,0.08);
+    color: var(--foam);
+  }
+  .option-select option { color: #1c1c1e; }
+  .option-input::placeholder { color: rgba(247,244,236,0.45); }
+  .personalize-fields { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+
+  #express-checkout-element { min-height: 44px; margin-bottom: 10px; }
+
+  .checkout-status {
+    font-size: 13px;
+    color: rgba(247,244,236,0.65);
+    text-align: center;
+    margin-top: 4px;
+  }
+  .checkout-status.error { color: #ffb4a8; font-weight: 600; }
+
+  .success-box {
+    display: none;
+    text-align: center;
+    padding: 10px 0 4px;
+  }
+  .success-box.visible { display: block; }
+  .success-check {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #34c759;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 12px;
+  }
+  .success-box p { margin: 0 0 4px; font-weight: 700; font-size: 16px; }
+  .success-box span { font-size: 13px; color: rgba(247,244,236,0.7); }
+
+  footer {
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 13px;
+    margin-top: 26px;
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="test-banner">
+    TEST MODE &mdash; this page is not linked from waveclock.net and uses Stripe test keys only. Nothing here can ever charge a real card. Built to try the real Apple Pay / Google Pay sheet on an actual phone before this goes live.
+  </div>
+
+  <a class="btn" href="index.html">&larr; Back to Wave Clock</a>
+
+  <h1>Checkout preview</h1>
+  <p class="lede">Pick your stand below, then use Apple Pay or Google Pay if your browser offers it. If neither shows up, your browser/device doesn't have a wallet set up &mdash; that's expected, try it on an iPhone (Safari) or Android (Chrome).</p>
+
+  <div class="buy-panel">
+    <p class="kicker">Own one</p>
+    <h2>Get your Wave Clock</h2>
+    <div class="price-tag">$114</div>
+
+    <div class="option-group">
+      <label class="option-label" for="standSelect">Stand and Case</label>
+      <select id="standSelect" class="option-select">
+        <option value="standard" selected>Wooden Block Stand — White Case, Shark Gray Accent</option>
+        <option value="personalized">Personalized Stand</option>
+      </select>
+      <div class="personalize-fields" id="personalizeFields" hidden>
+        <input type="text" class="option-input" id="standText" placeholder="Stand text (e.g. The Smith Family)" maxlength="40">
+        <input type="text" class="option-input" id="standColors" placeholder="Colors (e.g. Navy / White)" maxlength="60">
+      </div>
+    </div>
+
+    <div id="express-checkout-element"></div>
+    <p class="checkout-status" id="checkoutStatus">Loading payment options&hellip;</p>
+
+    <div class="success-box" id="successBox">
+      <div class="success-check">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 10 18 20 6"/></svg>
+      </div>
+      <p>Test payment confirmed</p>
+      <span>No card was charged &mdash; this was a Stripe test-mode PaymentIntent.</span>
+    </div>
+  </div>
+
+  <footer>waveclock.net &mdash; internal test page</footer>
+</div>
+
+<script>
+  // Fill this in with your Stripe TEST publishable key (Dashboard, Test
+  // mode toggled on, Developers -> API keys). Publishable keys are safe
+  // to put directly in client-side code -- unlike the secret key, which
+  // only ever lives server-side in STRIPE_TEST_SECRET_KEY.
+  const STRIPE_TEST_PUBLISHABLE_KEY = "pk_test_REPLACE_ME";
+
+  const CREATE_INTENT_URL = "https://us-central1-waveclock.cloudfunctions.net/createTestCheckoutIntent";
+
+  const FREE_SHIPPING_RATE = {
+    id: "free",
+    amount: 0,
+    displayName: "Free shipping",
+    deliveryEstimate: {
+      minimum: { unit: "business_day", value: 5 },
+      maximum: { unit: "business_day", value: 10 }
+    }
+  };
+
+  const standSelect = document.getElementById("standSelect");
+  const personalizeFields = document.getElementById("personalizeFields");
+  const standText = document.getElementById("standText");
+  const standColors = document.getElementById("standColors");
+  const statusEl = document.getElementById("checkoutStatus");
+  const mountEl = document.getElementById("express-checkout-element");
+  const successBox = document.getElementById("successBox");
+
+  standSelect.addEventListener("change", function () {
+    personalizeFields.hidden = standSelect.value !== "personalized";
+    scheduleRefresh();
+  });
+
+  let refreshTimer = null;
+  function scheduleRefresh() {
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(refreshCheckout, 500);
+  }
+  standText.addEventListener("input", scheduleRefresh);
+  standColors.addEventListener("input", scheduleRefresh);
+
+  if (!STRIPE_TEST_PUBLISHABLE_KEY || STRIPE_TEST_PUBLISHABLE_KEY.indexOf("REPLACE_ME") !== -1) {
+    statusEl.textContent = "Stripe test publishable key isn't set yet -- edit checkout-preview.html.";
+    statusEl.classList.add("error");
+  } else {
+    const stripe = Stripe(STRIPE_TEST_PUBLISHABLE_KEY);
+    refreshCheckout();
+  }
+
+  async function refreshCheckout() {
+    statusEl.classList.remove("error");
+    statusEl.textContent = "Loading payment options…";
+    mountEl.innerHTML = "";
+
+    let clientSecret;
+    try {
+      const resp = await fetch(CREATE_INTENT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          standOption: standSelect.value,
+          standText: standText.value,
+          standColors: standColors.value
+        })
+      });
+      if (!resp.ok) throw new Error("server returned " + resp.status);
+      const data = await resp.json();
+      clientSecret = data.clientSecret;
+    } catch (err) {
+      statusEl.textContent = "Couldn't reach test checkout: " + err.message;
+      statusEl.classList.add("error");
+      return;
+    }
+
+    const stripe = Stripe(STRIPE_TEST_PUBLISHABLE_KEY);
+    const elements = stripe.elements({ clientSecret });
+    const expressCheckoutElement = elements.create("expressCheckout", {
+      emailRequired: true,
+      shippingAddressRequired: true,
+      shippingRates: [FREE_SHIPPING_RATE]
+    });
+
+    expressCheckoutElement.on("ready", function (event) {
+      if (!event.availablePaymentMethods) {
+        statusEl.textContent = "No Apple Pay or Google Pay available in this browser.";
+      } else {
+        statusEl.textContent = "";
+      }
+    });
+
+    expressCheckoutElement.on("shippingaddresschange", function (event) {
+      event.resolve({ shippingRates: [FREE_SHIPPING_RATE] });
+    });
+
+    expressCheckoutElement.on("confirm", async function () {
+      const { error } = await stripe.confirmPayment({
+        elements,
+        clientSecret,
+        confirmParams: { return_url: window.location.href },
+        redirect: "if_required"
+      });
+      if (error) {
+        statusEl.textContent = error.message || "Payment failed.";
+        statusEl.classList.add("error");
+      } else {
+        mountEl.style.display = "none";
+        statusEl.style.display = "none";
+        successBox.classList.add("visible");
+      }
+    });
+
+    expressCheckoutElement.mount(mountEl);
+  }
+</script>
+</body>
+</html>

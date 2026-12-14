@@ -1832,7 +1832,61 @@ async function coastOrientationReportHandler(req, res, bucketImpl) {
 
 exports.coastOrientationReport = onRequest({ cors: false, region: "us-central1" }, coastOrientationReportHandler);
 
+// ================= Test-mode checkout preview =================
+// Backs checkout-preview.html's inline Apple Pay / Google Pay button --
+// an UNLINKED page (never linked from the real site nav or buy panel)
+// used only to test the real native wallet sheet against Stripe TEST
+// MODE before building the live version. Creates a PaymentIntent for a
+// fixed $114 (the one real product) with STRIPE_TEST_SECRET_KEY, a
+// repo secret separate from any live Stripe key, written to
+// .env.waveclock the same way WAVECLOCK_MINT_SECRET is (see that
+// comment in deploy-functions.yml). Refuses to run at all unless that
+// key is present and starts with "sk_test_" -- a hard guard against
+// this ever moving real money, even by future misconfiguration.
+const CHECKOUT_PREVIEW_AMOUNT_CENTS = 11400; // $114, matches the real product's price
+const STAND_TEXT_MAX_LENGTH = 40; // matches the real Payment Link's "Stand text" custom field
+const STAND_COLORS_MAX_LENGTH = 60; // matches the real Payment Link's "Colors" custom field
+
+async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl) {
+  if (req.method !== "POST") {
+    res.status(405).json({ error: "POST required" });
+    return;
+  }
+
+  const secretKey = process.env.STRIPE_TEST_SECRET_KEY;
+  if (!secretKey || !secretKey.startsWith("sk_test_")) {
+    logger.error("createTestCheckoutIntent: STRIPE_TEST_SECRET_KEY missing or not a test key");
+    res.status(500).json({ error: "Test checkout isn't configured yet" });
+    return;
+  }
+
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const standOption = body.standOption === "personalized" ? "personalized" : "standard";
+  const standText = standOption === "personalized" && typeof body.standText === "string"
+    ? body.standText.slice(0, STAND_TEXT_MAX_LENGTH)
+    : "";
+  const standColors = standOption === "personalized" && typeof body.standColors === "string"
+    ? body.standColors.slice(0, STAND_COLORS_MAX_LENGTH)
+    : "";
+
+  try {
+    const createPaymentIntent = createPaymentIntentImpl || ((params) => require("stripe")(secretKey).paymentIntents.create(params));
+    const paymentIntent = await createPaymentIntent({
+      amount: CHECKOUT_PREVIEW_AMOUNT_CENTS,
+      currency: "usd",
+      automatic_payment_methods: { enabled: true },
+      metadata: { source: "checkout-preview-page", standOption, standText, standColors }
+    });
+    res.status(200).json({ clientSecret: paymentIntent.client_secret });
+  } catch (err) {
+    logger.error("createTestCheckoutIntent failed:", err);
+    res.status(502).json({ error: "Couldn't start test checkout" });
+  }
+}
+
+exports.createTestCheckoutIntent = onRequest({ cors: true, region: "us-central1" }, createTestCheckoutIntentHandler);
+
 // Exposed for the mocked-bucket/mocked-req-res tests in test/orchestration.test.js
 // -- harmless extra export, Firebase only picks up trigger-shaped exports
 // when deploying.
-exports._internal = { processDevice, deviceIdFromDynamicPath, deleteIfExists, getOrGenerateBeachBuddyArt, espnProxyHandler, newsProxyHandler, astroProxyHandler, astroTimelineProxyHandler, beachDayProxyHandler, beachFlagProxyHandler, liveMusicProxyHandler, ocnjEventsProxyHandler, hurricaneTrackerProxyHandler, streetWaterProxyHandler, imagenProxyHandler, inkBlotProxyHandler, teamsnapProxyHandler, tideTagProxyHandler, keychainScreensProxyHandler, pairTideTagHandler, requestPairCodeHandler, redeemPairCodeHandler, deviceLinkStatusHandler, unpairDeviceHandler, mintTideTagBatchHandler, backfillDeviceTagLinksHandler, coastOrientationReportHandler, coastlineProxyHandler, ALLOWED_LEAGUES, isEspnCdnUrl };
+exports._internal = { processDevice, deviceIdFromDynamicPath, deleteIfExists, getOrGenerateBeachBuddyArt, espnProxyHandler, newsProxyHandler, astroProxyHandler, astroTimelineProxyHandler, beachDayProxyHandler, beachFlagProxyHandler, liveMusicProxyHandler, ocnjEventsProxyHandler, hurricaneTrackerProxyHandler, streetWaterProxyHandler, imagenProxyHandler, inkBlotProxyHandler, teamsnapProxyHandler, tideTagProxyHandler, keychainScreensProxyHandler, pairTideTagHandler, requestPairCodeHandler, redeemPairCodeHandler, deviceLinkStatusHandler, unpairDeviceHandler, mintTideTagBatchHandler, backfillDeviceTagLinksHandler, coastOrientationReportHandler, coastlineProxyHandler, createTestCheckoutIntentHandler, ALLOWED_LEAGUES, isEspnCdnUrl };
