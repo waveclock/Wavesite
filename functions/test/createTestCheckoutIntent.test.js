@@ -178,9 +178,9 @@ async function test(name, fn) {
     assert.strictEqual(seenParams.metadata.text_color, "White");
   });
 
-  await test("accepts each of the three real swatch choices for both stand color and text color", async () => {
+  await test("accepts each of the four swatch choices for both stand color and text color", async () => {
     process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
-    const colors = ["Navy", "Marine Blue", "White"];
+    const colors = ["Navy", "Marine Blue", "White", "Shark Gray"];
     for (const standColor of colors) {
       for (const textColor of colors) {
         if (standColor === textColor) continue;

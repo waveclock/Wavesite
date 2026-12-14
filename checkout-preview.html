@@ -363,14 +363,15 @@
   const FACE_CENTER_X = 91, FACE_CENTER_Y = 12;
   const MAX_LINE_LENGTH = 40;
 
-  // Only three colors in the real print spec -- not the four the Payment
-  // Link's free-text "Colors" field names (which also lists Shark Gray).
-  // This swatch picker follows the spec, since it's what generates the
-  // actual print file.
+  // Navy/Marine Blue/White hex values come straight from the fulfillment
+  // spec's Colours table. Shark Gray isn't in that table (it's only in the
+  // Payment Link's older free-text "Colors" field) -- this hex is an
+  // unverified placeholder until we get the exact print color.
   const COLOR_HEX = {
     "Navy": "#1B2A4E",
     "Marine Blue": "#1E62AA",
-    "White": "#FAFAF7"
+    "White": "#FAFAF7",
+    "Shark Gray": "#86888D"
   };
   const COLOR_NAMES = Object.keys(COLOR_HEX);
   const FONT_URLS = { block: "fonts/AlfaSlabOne-Regular.ttf", script: "fonts/Pacifico-Regular.ttf" };
