@@ -345,6 +345,7 @@
   const STRIPE_TEST_PUBLISHABLE_KEY = "pk_test_51Tr661RxLETQHOMNplOJhtSPKZymzYOSNmLF4AODWCFJWG1zW2atqLJGMYvjEyb0AxYahEgtJ1bDfM95TOYn2xmX00sFIi7tra";
 
   const CREATE_INTENT_URL = "https://us-central1-waveclock.cloudfunctions.net/createTestCheckoutIntent";
+  const UPDATE_INTENT_URL = "https://us-central1-waveclock.cloudfunctions.net/updateTestCheckoutIntentMetadata";
 
   const FREE_SHIPPING_RATE = {
     id: "free",
@@ -542,7 +543,7 @@
       selectedStandColor = name;
       renderStandColorRow();
       schedulePreviewRender();
-      scheduleRefresh();
+      scheduleMetadataUpdate();
     });
   }
   function renderTextColorRow() {
@@ -550,7 +551,7 @@
       selectedTextColor = name;
       renderTextColorRow();
       schedulePreviewRender();
-      scheduleRefresh();
+      scheduleMetadataUpdate();
     });
   }
   renderStandColorRow();
@@ -561,7 +562,7 @@
       selectedStyle = btn.dataset.style;
       styleToggle.querySelectorAll(".toggle-btn").forEach(function (b) { b.classList.toggle("active", b === btn); });
       schedulePreviewRender();
-      scheduleRefresh();
+      scheduleMetadataUpdate();
     });
   });
 
@@ -569,13 +570,13 @@
     personalizeFields.hidden = standSelect.value !== "personalized";
     standardStandPhoto.hidden = standSelect.value === "personalized";
     if (!personalizeFields.hidden) schedulePreviewRender();
-    scheduleRefresh();
+    scheduleMetadataUpdate();
   });
 
-  let refreshTimer = null;
-  function scheduleRefresh() {
-    clearTimeout(refreshTimer);
-    refreshTimer = setTimeout(refreshCheckout, 500);
+  let metadataUpdateTimer = null;
+  function scheduleMetadataUpdate() {
+    clearTimeout(metadataUpdateTimer);
+    metadataUpdateTimer = setTimeout(updateCheckoutMetadata, 500);
   }
 
   // Enter adds a second line (max two); caps each line at MAX_LINE_LENGTH.
@@ -592,38 +593,66 @@
       try { standText.setSelectionRange(pos, pos); } catch (e) {}
     }
     schedulePreviewRender();
-    scheduleRefresh();
+    scheduleMetadataUpdate();
   });
+
+  // One PaymentIntent for the life of the page, created once below and
+  // then just re-described via updateCheckoutMetadata as the customer
+  // changes stand options -- NOT recreated on every change. The $114
+  // amount never changes, so there's no reason to tear down and remount
+  // the Apple Pay / Google Pay button (which used to visibly flash
+  // "Loading payment options..." on every keystroke) just to update what
+  // the order is for.
+  let currentPaymentIntentId = null;
+
+  function currentStandFields() {
+    return {
+      stand_option: standSelect.value,
+      stand_text: standText.value,
+      stand_style: selectedStyle,
+      stand_color: selectedStandColor,
+      text_color: selectedTextColor
+    };
+  }
+
+  async function updateCheckoutMetadata() {
+    if (!currentPaymentIntentId) return; // initial create hasn't finished yet
+    try {
+      const resp = await fetch(UPDATE_INTENT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ payment_intent_id: currentPaymentIntentId }, currentStandFields()))
+      });
+      if (!resp.ok) throw new Error("server returned " + resp.status);
+    } catch (err) {
+      // Non-fatal for this preview -- the button stays usable either way,
+      // worst case the order's metadata reflects an earlier edit.
+      console.warn("Couldn't update test checkout metadata:", err.message);
+    }
+  }
 
   if (!STRIPE_TEST_PUBLISHABLE_KEY || STRIPE_TEST_PUBLISHABLE_KEY.indexOf("REPLACE_ME") !== -1) {
     statusEl.textContent = "Stripe test publishable key isn't set yet -- edit checkout-preview.html.";
     statusEl.classList.add("error");
   } else {
-    const stripe = Stripe(STRIPE_TEST_PUBLISHABLE_KEY);
-    refreshCheckout();
+    initCheckout();
   }
 
-  async function refreshCheckout() {
+  async function initCheckout() {
     statusEl.classList.remove("error");
     statusEl.textContent = "Loading payment options…";
-    mountEl.innerHTML = "";
 
     let clientSecret;
     try {
       const resp = await fetch(CREATE_INTENT_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          stand_option: standSelect.value,
-          stand_text: standText.value,
-          stand_style: selectedStyle,
-          stand_color: selectedStandColor,
-          text_color: selectedTextColor
-        })
+        body: JSON.stringify(currentStandFields())
       });
       if (!resp.ok) throw new Error("server returned " + resp.status);
       const data = await resp.json();
       clientSecret = data.clientSecret;
+      currentPaymentIntentId = data.id;
     } catch (err) {
       statusEl.textContent = "Couldn't reach test checkout: " + err.message;
       statusEl.classList.add("error");
@@ -651,6 +680,11 @@
     });
 
     expressCheckoutElement.on("confirm", async function () {
+      // Flush any pending debounced edit first, so a change made less than
+      // 500ms before tapping Pay isn't lost.
+      clearTimeout(metadataUpdateTimer);
+      await updateCheckoutMetadata();
+
       const { error } = await stripe.confirmPayment({
         elements,
         clientSecret,
