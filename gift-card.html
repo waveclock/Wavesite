@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Print a Gift Card — Wave Clock</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="description" content="Ordering a Wave Clock as a gift but it won't arrive in time? Print a card to put under the tree so they know it's on the way.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://waveclock.net/gift-card.html">
+<meta property="og:title" content="Print a Gift Card — Wave Clock">
+<meta property="og:description" content="Ordering a Wave Clock as a gift but it won't arrive in time? Print a card to put under the tree so they know it's on the way.">
+<meta property="og:image" content="https://waveclock.net/social_preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Print a Gift Card — Wave Clock">
+<meta name="twitter:description" content="Ordering a Wave Clock as a gift but it won't arrive in time? Print a card to put under the tree so they know it's on the way.">
+<meta name="twitter:image" content="https://waveclock.net/social_preview.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@400;500;600;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sand: #F1E6CF;
+    --foam: #F8F2E4;
+    --ink: #1F3347;
+    --ink-soft: #4C6478;
+    --coral: #C97456;
+    --coral-dark: #A85C42;
+    --wax: #D9A441;
+    --aqua: #5FADA6;
+    --navy: #2C4A63;
+    --navy-dark: #1B2E3F;
+    --driftwood: #A68A6D;
+    --line: rgba(31, 51, 71, 0.14);
+
+    --display: 'Bungee', system-ui, sans-serif;
+    --heading: 'Fraunces', Georgia, serif;
+    --body: 'Work Sans', -apple-system, sans-serif;
+    --script: 'Caveat', cursive;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--sand);
+    color: var(--ink);
+    font-family: var(--body);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: inherit; }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 28px;
+  }
+
+  section { padding: 64px 0; }
+
+  .kicker {
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--navy);
+    margin: 0 0 10px;
+  }
+
+  h2 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: clamp(26px, 3.4vw, 38px);
+    margin: 0 0 14px;
+    color: var(--ink);
+  }
+
+  .lede {
+    max-width: 62ch;
+    color: var(--ink-soft);
+    font-size: 17px;
+    margin-bottom: 8px;
+  }
+
+  .cta-row { display: flex; gap: 14px; margin-top: 30px; flex-wrap: wrap; align-items: center; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 15px;
+    padding: 14px 26px;
+    border-radius: 999px;
+    text-decoration: none;
+    border: 2px solid var(--ink);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+    cursor: pointer;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn:focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; }
+
+  .btn-ghost { background: transparent; color: var(--ink); }
+  .btn-ghost:hover { background: rgba(20,48,45,0.06); }
+
+  .btn-primary {
+    background: var(--navy);
+    color: var(--foam);
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+  .btn-primary:hover { box-shadow: 5px 5px 0 var(--ink); }
+
+  .btn-aqua {
+    background: var(--aqua);
+    color: #fff;
+    border-color: var(--aqua);
+    box-shadow: 3px 3px 0 rgba(0,0,0,0.3);
+  }
+  .btn-aqua:hover { box-shadow: 5px 5px 0 rgba(0,0,0,0.3); }
+
+  /* ---------- Personalize fields ---------- */
+  .personalize {
+    display: flex;
+    gap: 16px;
+    flex-wrap: wrap;
+    margin-top: 28px;
+  }
+  .personalize label {
+    display: block;
+    font-weight: 700;
+    font-size: 13px;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--navy);
+    margin-bottom: 6px;
+  }
+  .personalize input {
+    font-family: var(--body);
+    font-size: 16px;
+    padding: 10px 14px;
+    border: 2px solid var(--ink);
+    border-radius: 6px;
+    background: #fff;
+    color: var(--ink);
+    min-width: 220px;
+  }
+  .personalize input:focus-visible { outline: 3px solid var(--coral); outline-offset: 2px; }
+
+  /* ---------- Printable card ---------- */
+  .card-stage {
+    margin-top: 40px;
+    display: flex;
+    justify-content: center;
+  }
+  .card {
+    width: 5in;
+    height: 7in;
+    background: var(--foam);
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    box-shadow: 8px 8px 0 rgba(31,51,71,0.18);
+    padding: 44px 40px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+  .card-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .card-brand img { width: 32px; height: 32px; }
+  .card-brand span {
+    font-family: var(--display);
+    font-size: 20px;
+    letter-spacing: 0.02em;
+    color: var(--navy);
+  }
+  .card-wave {
+    width: 140px;
+    height: 24px;
+    color: var(--aqua);
+    margin-bottom: 26px;
+  }
+  .card h3 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 30px;
+    color: var(--ink);
+    margin: 0 0 18px;
+    line-height: 1.25;
+  }
+  .card-to {
+    font-family: var(--script);
+    font-size: 26px;
+    color: var(--coral-dark);
+    margin: 10px 0 0;
+    min-height: 34px;
+  }
+  .card-body {
+    font-size: 15px;
+    color: var(--ink-soft);
+    margin: 18px 0;
+  }
+  .card-from {
+    font-family: var(--script);
+    font-size: 24px;
+    color: var(--ink);
+    margin-top: auto;
+    padding-top: 18px;
+    min-height: 32px;
+  }
+  .card-footer {
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    margin-top: 14px;
+  }
+
+  .print-hint {
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 13px;
+    margin-top: 14px;
+  }
+
+  /* ---------- Footer ---------- */
+  footer {
+    padding: 40px 0 50px;
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+  .footer-name {
+    font-family: var(--script);
+    font-size: 28px;
+    color: var(--ink);
+    display: block;
+    margin-top: 6px;
+  }
+  .footer-name a { text-decoration: none; }
+  .footer-name a:hover { text-decoration: underline; }
+
+  ::selection { background: var(--wax); color: var(--ink); }
+
+  @media print {
+    body { background: #fff; }
+    .no-print { display: none !important; }
+    section { padding: 0; }
+    .card-stage { margin: 0.5in auto 0; }
+    .card {
+      box-shadow: none;
+      border: 2px dashed var(--ink-soft);
+    }
+  }
+</style>
+</head>
+<body>
+
+<section class="no-print">
+  <div class="wrap">
+    <div class="cta-row" style="margin-top:48px;">
+      <a class="btn btn-ghost" href="index.html">&larr; Back to Wave Clock</a>
+    </div>
+  </div>
+</section>
+
+<section class="no-print" style="padding-top:0;">
+  <div class="wrap">
+    <p class="kicker">Ordering as a gift?</p>
+    <h2>Print a card for under the tree</h2>
+    <p class="lede">Since orders placed now arrive after Christmas, you can still give something on the day &mdash; print this card to let them know a Wave Clock is on its way, then place the order whenever you're ready.</p>
+
+    <div class="personalize">
+      <div>
+        <label for="toName">To</label>
+        <input type="text" id="toName" placeholder="e.g. Mom &amp; Dad" autocomplete="off">
+      </div>
+      <div>
+        <label for="fromName">From</label>
+        <input type="text" id="fromName" placeholder="e.g. The kids" autocomplete="off">
+      </div>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0;">
+  <div class="card-stage">
+    <div class="card" id="card">
+      <div class="card-brand">
+        <img src="logo.png" alt="" width="32" height="32">
+        <span>WAVE CLOCK</span>
+      </div>
+      <svg class="card-wave" viewBox="0 0 140 24" aria-hidden="true">
+        <path d="M2 12c2.3 0 2.3-8 4.7-8s2.3 8 4.7 8 2.3-8 4.7-8 2.3 8 4.7 8 2.3-8 4.7-8 2.3 8 4.7 8 2.3-8 4.7-8 2.3 8 4.7 8 2.3-8 4.7-8 2.3 8 4.7 8 2.3-8 4.7-8 2.3 8 4.7 8 2.3-8 4.7-8 2.3 8 4.7 8 2.3-8 4.7-8 2.3 8 4.7 8" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <h3>A Wave Clock is on its way!</h3>
+      <p class="card-to" id="cardTo">&nbsp;</p>
+      <p class="card-body">It's being handmade and tuned to your beach town right now &mdash; tide, surf, and sunset, all in one. It'll ship soon and land on the porch not long after the holidays.</p>
+      <p class="card-from" id="cardFrom">&nbsp;</p>
+      <p class="card-footer">waveclock.net</p>
+    </div>
+  </div>
+</section>
+
+<section class="no-print" style="padding-top:0;">
+  <div class="wrap" style="text-align:center;">
+    <div class="cta-row" style="justify-content:center;">
+      <button class="btn btn-aqua" onclick="window.print()">Print this card &rarr;</button>
+      <a class="btn btn-primary" href="https://buy.stripe.com/cNiaEZ650fVO6gx43S2cg04" target="_blank" rel="noopener">Order now &rarr;</a>
+    </div>
+    <p class="print-hint">Prints centered on a letter or A4 page &mdash; trim along the dashed line.</p>
+  </div>
+</section>
+
+<footer class="no-print">
+  <div class="wrap">
+    <p>WAVE CLOCK</p>
+    <p>Designed in OCNJ<span class="footer-name"><a href="index.html">waveclock.net</a></span></p>
+    <p><a href="index.html">&larr; Back to Wave Clock</a></p>
+    <p><a href="faq.html">Shipping, returns &amp; FAQs &rarr;</a></p>
+  </div>
+</footer>
+
+<script>
+  var toInput = document.getElementById('toName');
+  var fromInput = document.getElementById('fromName');
+  var cardTo = document.getElementById('cardTo');
+  var cardFrom = document.getElementById('cardFrom');
+
+  function updateCard() {
+    var to = toInput.value.trim();
+    var from = fromInput.value.trim();
+    cardTo.textContent = to ? 'To ' + to : ' ';
+    cardFrom.textContent = from ? 'Love, ' + from : ' ';
+  }
+
+  toInput.addEventListener('input', updateCard);
+  fromInput.addEventListener('input', updateCard);
+</script>
+
+</body>
+</html>
