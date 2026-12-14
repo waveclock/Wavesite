@@ -1844,8 +1844,24 @@ exports.coastOrientationReport = onRequest({ cors: false, region: "us-central1" 
 // key is present and starts with "sk_test_" -- a hard guard against
 // this ever moving real money, even by future misconfiguration.
 const CHECKOUT_PREVIEW_AMOUNT_CENTS = 11400; // $114, matches the real product's price
-const STAND_TEXT_MAX_LENGTH = 40; // matches the real Payment Link's "Stand text" custom field
-const STAND_COLORS_MAX_LENGTH = 60; // matches the real Payment Link's "Colors" custom field
+const STAND_TEXT_MAX_LENGTH = 40; // max characters PER LINE, per Stand_live_preview_spec_121426.md
+// Per Stand_live_preview_spec_121426.md's own Colours table -- note this is
+// only THREE colors, not the four the Payment Link's older free-text
+// "Colors" field names (which also lists Shark Gray). This is the spec that
+// drives the actual print file, so it wins.
+const STAND_COLOR_CHOICES = ["Navy", "Marine Blue", "White"];
+const STAND_STYLE_CHOICES = ["block", "script"];
+const DEFAULT_STAND_COLOR = "Navy";
+const DEFAULT_TEXT_COLOR = "White";
+const DEFAULT_STAND_STYLE = "block";
+
+// First line of standText, truncated to STAND_TEXT_MAX_LENGTH per line, at
+// most 2 lines -- mirrors checkout-preview.html's own input cap exactly, so
+// a request that bypasses the page's own JS still can't exceed it.
+function sanitizeStandText(raw) {
+  if (typeof raw !== "string") return "";
+  return raw.split("\n").slice(0, 2).map((line) => line.slice(0, STAND_TEXT_MAX_LENGTH)).join("\n");
+}
 
 async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl) {
   if (req.method !== "POST") {
@@ -1861,13 +1877,24 @@ async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl
   }
 
   const body = req.body && typeof req.body === "object" ? req.body : {};
-  const standOption = body.standOption === "personalized" ? "personalized" : "standard";
-  const standText = standOption === "personalized" && typeof body.standText === "string"
-    ? body.standText.slice(0, STAND_TEXT_MAX_LENGTH)
-    : "";
-  const standColors = standOption === "personalized" && typeof body.standColors === "string"
-    ? body.standColors.slice(0, STAND_COLORS_MAX_LENGTH)
-    : "";
+  const standOption = body.stand_option === "personalized" ? "personalized" : "standard";
+  const standText = standOption === "personalized" ? sanitizeStandText(body.stand_text) : "";
+  const standLines = standText.includes("\n") ? 2 : (standText ? 1 : 0);
+  const standStyle = standOption === "personalized" && STAND_STYLE_CHOICES.includes(body.stand_style)
+    ? body.stand_style
+    : (standOption === "personalized" ? DEFAULT_STAND_STYLE : "");
+  const standColor = standOption === "personalized" && STAND_COLOR_CHOICES.includes(body.stand_color)
+    ? body.stand_color
+    : (standOption === "personalized" ? DEFAULT_STAND_COLOR : "");
+  // Text color must differ from stand color (same rule the live preview's
+  // swatch picker enforces by disabling the matching swatch) -- fall back
+  // to the first other choice rather than erroring over a color pick.
+  let textColor = standOption === "personalized" && STAND_COLOR_CHOICES.includes(body.text_color)
+    ? body.text_color
+    : (standOption === "personalized" ? DEFAULT_TEXT_COLOR : "");
+  if (standOption === "personalized" && textColor === standColor) {
+    textColor = STAND_COLOR_CHOICES.find((c) => c !== standColor);
+  }
 
   try {
     const createPaymentIntent = createPaymentIntentImpl || ((params) => require("stripe")(secretKey).paymentIntents.create(params));
@@ -1875,7 +1902,15 @@ async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl
       amount: CHECKOUT_PREVIEW_AMOUNT_CENTS,
       currency: "usd",
       automatic_payment_methods: { enabled: true },
-      metadata: { source: "checkout-preview-page", standOption, standText, standColors }
+      metadata: {
+        source: "checkout-preview-page",
+        stand_option: standOption,
+        stand_text: standText,
+        stand_lines: standLines,
+        stand_style: standStyle,
+        stand_color: standColor,
+        text_color: textColor
+      }
     });
     res.status(200).json({ clientSecret: paymentIntent.client_secret });
   } catch (err) {

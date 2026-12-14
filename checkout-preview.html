@@ -11,6 +11,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <script src="https://js.stripe.com/v3/"></script>
+<script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
 <style>
   :root {
     --sand: #F1E6CF;
@@ -149,7 +150,67 @@
   }
   .option-select option { color: #1c1c1e; }
   .option-input::placeholder { color: rgba(247,244,236,0.45); }
-  .personalize-fields { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  textarea.option-input { resize: none; line-height: 1.3; }
+  .personalize-fields { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
+
+  .swatch-row { display: flex; gap: 10px; margin-top: 2px; }
+  .swatch {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 2px solid rgba(247,244,236,0.35);
+    cursor: pointer;
+    padding: 0;
+  }
+  .swatch.selected {
+    border-color: var(--aqua);
+    box-shadow: 0 0 0 3px rgba(95,173,166,0.35);
+  }
+  .swatch:disabled { opacity: 0.25; cursor: not-allowed; }
+
+  .toggle {
+    display: inline-flex;
+    background: rgba(247,244,236,0.08);
+    border: 1.5px solid rgba(247,244,236,0.3);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 3px;
+    margin-top: 4px;
+  }
+  .toggle-btn {
+    font-family: var(--body);
+    font-weight: 600;
+    font-size: 13px;
+    border: none;
+    background: transparent;
+    color: rgba(247,244,236,0.7);
+    padding: 6px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .toggle-btn.active { background: var(--aqua); color: #fff; }
+
+  .stand-preview-wrap { margin-top: 4px; max-width: 560px; }
+  .stand-preview-frame {
+    width: 100%;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  #standPreviewSvg { width: 100%; height: auto; display: block; }
+  .stand-preview-caption {
+    font-size: 11px;
+    color: rgba(247,244,236,0.5);
+    text-align: center;
+    margin: 6px 0 0;
+  }
+  .stand-warning {
+    font-size: 12px;
+    color: #ffcf6b;
+    text-align: center;
+    margin: 6px 0 0;
+    font-weight: 600;
+  }
+  .stand-warning.stand-warning-error { color: #ffb4a8; }
 
   #express-checkout-element { min-height: 44px; margin-bottom: 10px; }
 
@@ -212,8 +273,37 @@
         <option value="personalized">Personalized Stand</option>
       </select>
       <div class="personalize-fields" id="personalizeFields" hidden>
-        <input type="text" class="option-input" id="standText" placeholder="Stand text (e.g. The Smith Family)" maxlength="40">
-        <input type="text" class="option-input" id="standColors" placeholder="Colors (e.g. Navy / White)" maxlength="60">
+        <textarea class="option-input" id="standText" placeholder="Stand text (press Enter for a second line)" rows="2"></textarea>
+
+        <div>
+          <span class="option-label">Style</span>
+          <div class="toggle" id="styleToggle">
+            <button type="button" class="toggle-btn active" data-style="block">Block</button>
+            <button type="button" class="toggle-btn" data-style="script">Script</button>
+          </div>
+        </div>
+
+        <div>
+          <span class="option-label">Stand Color</span>
+          <div class="swatch-row" id="standColorRow" role="radiogroup" aria-label="Stand color"></div>
+        </div>
+        <div>
+          <span class="option-label">Text Color</span>
+          <div class="swatch-row" id="textColorRow" role="radiogroup" aria-label="Text color"></div>
+        </div>
+
+        <div class="stand-preview-wrap">
+          <div class="stand-preview-frame">
+            <svg id="standPreviewSvg" viewBox="0 0 182 24">
+              <path id="standFace" d="M0,24 L0,3 Q0,0 3,0 L179,0 Q182,0 182,3 L182,24 Z" stroke="#CDD0D4" stroke-width="0.3"></path>
+              <rect id="standStripe" x="0" y="22.8" width="182" height="1.2"></rect>
+              <g id="standTextGroup"></g>
+            </svg>
+          </div>
+          <p class="stand-preview-caption" id="standPreviewCaption">Loading preview&hellip;</p>
+          <p class="stand-warning" id="standWarning" hidden></p>
+          <p class="stand-warning" id="standCharWarning" hidden></p>
+        </div>
       </div>
     </div>
 
@@ -254,13 +344,211 @@
   const standSelect = document.getElementById("standSelect");
   const personalizeFields = document.getElementById("personalizeFields");
   const standText = document.getElementById("standText");
-  const standColors = document.getElementById("standColors");
   const statusEl = document.getElementById("checkoutStatus");
   const mountEl = document.getElementById("express-checkout-element");
   const successBox = document.getElementById("successBox");
 
+  // ===== Stand preview: matches the real print pipeline exactly =====
+  // Geometry, fonts, and the ink-fit algorithm below all come from
+  // Stand_live_preview_spec_121426.md (the fulfillment team's spec for
+  // this feature) -- see that file for the full reasoning. Short version:
+  // the print pipeline fits the actual glyph ink, not the font's line box
+  // or a CSS font-size, so this measures real glyph outlines via
+  // opentype.js against the exact .ttf files we print with, instead of
+  // approximating with a CSS font.
+  const FACE_W_MM = 182, FACE_H_MM = 24;
+  const SINGLE_MAX_W = 160, SINGLE_MAX_H = 19;
+  const LINE1_MAX_W = 150, LINE1_MAX_H = 10.8, LINE1_INK_BOTTOM = 12.3;
+  const LINE2_MAX_W = 150, LINE2_MAX_H = 7.8, LINE2_INK_BOTTOM = 2.5;
+  const FACE_CENTER_X = 91, FACE_CENTER_Y = 12;
+  const MAX_LINE_LENGTH = 40;
+
+  // Only three colors in the real print spec -- not the four the Payment
+  // Link's free-text "Colors" field names (which also lists Shark Gray).
+  // This swatch picker follows the spec, since it's what generates the
+  // actual print file.
+  const COLOR_HEX = {
+    "Navy": "#1B2A4E",
+    "Marine Blue": "#1E62AA",
+    "White": "#FAFAF7"
+  };
+  const COLOR_NAMES = Object.keys(COLOR_HEX);
+  const FONT_URLS = { block: "fonts/AlfaSlabOne-Regular.ttf", script: "fonts/Pacifico-Regular.ttf" };
+
+  let selectedStandColor = "Navy";
+  let selectedTextColor = "White";
+  let selectedStyle = "block";
+  let fonts = { block: null, script: null };
+  let fontsLoaded = false;
+
+  const standColorRow = document.getElementById("standColorRow");
+  const textColorRow = document.getElementById("textColorRow");
+  const styleToggle = document.getElementById("styleToggle");
+  const standFace = document.getElementById("standFace");
+  const standStripe = document.getElementById("standStripe");
+  const standTextGroup = document.getElementById("standTextGroup");
+  const standPreviewCaption = document.getElementById("standPreviewCaption");
+  const standWarning = document.getElementById("standWarning");
+  const standCharWarning = document.getElementById("standCharWarning");
+
+  function loadFont(url) {
+    return new Promise(function (resolve, reject) {
+      opentype.load(url, function (err, font) {
+        if (err) reject(err); else resolve(font);
+      });
+    });
+  }
+
+  Promise.all([loadFont(FONT_URLS.block), loadFont(FONT_URLS.script)]).then(function (loaded) {
+    fonts.block = loaded[0];
+    fonts.script = loaded[1];
+    fontsLoaded = true;
+    standPreviewCaption.textContent = "Actual size about 7¼\" × 1\". Colors on screen may vary slightly.";
+    renderStandPreview();
+  }).catch(function () {
+    standPreviewCaption.textContent = "Preview unavailable right now -- your order isn't affected.";
+  });
+
+  // Fits the ink (not the font's line box) uniformly inside maxW x maxH,
+  // centered at (cx, cy) in the 182x24mm SVG coordinate space.
+  function layoutLine(font, text, maxW, maxH, cx, cy) {
+    const p = font.getPath(text, 0, 0, 1000);
+    const b = p.getBoundingBox();
+    const w = b.x2 - b.x1, h = b.y2 - b.y1;
+    const s = Math.min(maxW / w, maxH / h);
+    const tx = cx - (b.x1 + w / 2) * s;
+    const ty = cy - (b.y1 + h / 2) * s;
+    return { d: p.toPathData(3), transform: "translate(" + tx + " " + ty + ") scale(" + s + ")", wmm: w * s, hmm: h * s };
+  }
+
+  // Two-line layout anchors each line's ink bottom at an exact mm position
+  // (matching the real two-line proofs) instead of simply centering.
+  function layoutBottomAnchored(font, text, maxW, maxH, cx, inkBottomFromBottomMm) {
+    const p = font.getPath(text, 0, 0, 1000);
+    const b = p.getBoundingBox();
+    const w = b.x2 - b.x1, h = b.y2 - b.y1;
+    const s = Math.min(maxW / w, maxH / h);
+    const scaledHeight = h * s;
+    const fromTopBottom = FACE_H_MM - inkBottomFromBottomMm;
+    const cy = fromTopBottom - scaledHeight / 2;
+    return layoutLine(font, text, maxW, maxH, cx, cy);
+  }
+
+  function appendPath(result, fill) {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", result.d);
+    path.setAttribute("transform", result.transform);
+    path.setAttribute("fill", fill);
+    standTextGroup.appendChild(path);
+  }
+
+  function findUnsupportedChars(font, text) {
+    const seen = new Set();
+    const bad = [];
+    for (const ch of text) {
+      if (ch === " " || ch === "\n" || seen.has(ch)) continue;
+      seen.add(ch);
+      try {
+        if (font.charToGlyph(ch).index === 0) bad.push(ch);
+      } catch (e) {
+        bad.push(ch);
+      }
+    }
+    return bad;
+  }
+
+  function renderStandPreview() {
+    standFace.setAttribute("fill", COLOR_HEX[selectedStandColor]);
+    standStripe.setAttribute("fill", COLOR_HEX[selectedTextColor]);
+    standTextGroup.innerHTML = "";
+    standWarning.hidden = true;
+    standCharWarning.hidden = true;
+
+    if (!fontsLoaded) return;
+
+    const font = fonts[selectedStyle];
+    const lines = standText.value.split("\n").slice(0, 2).map(function (l) { return l.slice(0, MAX_LINE_LENGTH); });
+    const line1 = lines[0] || "";
+    const line2 = lines[1] || "";
+    const isTwoLines = line2.trim() !== "";
+
+    const unsupported = findUnsupportedChars(font, line1 + line2);
+    if (unsupported.length) {
+      standCharWarning.hidden = false;
+      standCharWarning.textContent = "Not available in this style: " + unsupported.join(" ");
+    }
+
+    if (isTwoLines) {
+      if (line1.trim() !== "") appendPath(layoutBottomAnchored(font, line1, LINE1_MAX_W, LINE1_MAX_H, FACE_CENTER_X, LINE1_INK_BOTTOM), COLOR_HEX[selectedTextColor]);
+      appendPath(layoutBottomAnchored(font, line2, LINE2_MAX_W, LINE2_MAX_H, FACE_CENTER_X, LINE2_INK_BOTTOM), COLOR_HEX[selectedTextColor]);
+    } else if (line1.trim() !== "") {
+      const result = layoutLine(font, line1, SINGLE_MAX_W, SINGLE_MAX_H, FACE_CENTER_X, FACE_CENTER_Y);
+      appendPath(result, COLOR_HEX[selectedTextColor]);
+      if (result.hmm < 7) {
+        standWarning.hidden = false;
+        standWarning.className = "stand-warning stand-warning-error";
+        standWarning.textContent = "Text is too long to print clearly -- use two lines or shorter text.";
+      } else if (result.hmm < 9) {
+        standWarning.hidden = false;
+        standWarning.className = "stand-warning";
+        standWarning.textContent = "Long text prints small -- try two lines.";
+      }
+    }
+  }
+
+  let previewTimer = null;
+  function schedulePreviewRender() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(renderStandPreview, 50);
+  }
+
+  function buildSwatchRow(container, selected, otherSelected, onPick) {
+    container.innerHTML = "";
+    COLOR_NAMES.forEach(function (name) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isDisabled = name === otherSelected;
+      btn.className = "swatch" + (name === selected ? " selected" : "");
+      btn.disabled = isDisabled;
+      btn.style.background = COLOR_HEX[name];
+      btn.setAttribute("aria-label", name);
+      btn.setAttribute("aria-pressed", name === selected ? "true" : "false");
+      if (!isDisabled) btn.addEventListener("click", function () { onPick(name); });
+      container.appendChild(btn);
+    });
+  }
+
+  function renderStandColorRow() {
+    buildSwatchRow(standColorRow, selectedStandColor, selectedTextColor, function (name) {
+      selectedStandColor = name;
+      renderStandColorRow();
+      schedulePreviewRender();
+      scheduleRefresh();
+    });
+  }
+  function renderTextColorRow() {
+    buildSwatchRow(textColorRow, selectedTextColor, selectedStandColor, function (name) {
+      selectedTextColor = name;
+      renderTextColorRow();
+      schedulePreviewRender();
+      scheduleRefresh();
+    });
+  }
+  renderStandColorRow();
+  renderTextColorRow();
+
+  styleToggle.querySelectorAll(".toggle-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      selectedStyle = btn.dataset.style;
+      styleToggle.querySelectorAll(".toggle-btn").forEach(function (b) { b.classList.toggle("active", b === btn); });
+      schedulePreviewRender();
+      scheduleRefresh();
+    });
+  });
+
   standSelect.addEventListener("change", function () {
     personalizeFields.hidden = standSelect.value !== "personalized";
+    if (!personalizeFields.hidden) schedulePreviewRender();
     scheduleRefresh();
   });
 
@@ -269,8 +557,23 @@
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(refreshCheckout, 500);
   }
-  standText.addEventListener("input", scheduleRefresh);
-  standColors.addEventListener("input", scheduleRefresh);
+
+  // Enter adds a second line (max two); caps each line at MAX_LINE_LENGTH.
+  standText.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && standText.value.split("\n").length >= 2) {
+      e.preventDefault();
+    }
+  });
+  standText.addEventListener("input", function () {
+    const capped = standText.value.split("\n").slice(0, 2).map(function (l) { return l.slice(0, MAX_LINE_LENGTH); }).join("\n");
+    if (capped !== standText.value) {
+      const pos = Math.min(standText.selectionStart, capped.length);
+      standText.value = capped;
+      try { standText.setSelectionRange(pos, pos); } catch (e) {}
+    }
+    schedulePreviewRender();
+    scheduleRefresh();
+  });
 
   if (!STRIPE_TEST_PUBLISHABLE_KEY || STRIPE_TEST_PUBLISHABLE_KEY.indexOf("REPLACE_ME") !== -1) {
     statusEl.textContent = "Stripe test publishable key isn't set yet -- edit checkout-preview.html.";
@@ -291,9 +594,11 @@
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          standOption: standSelect.value,
-          standText: standText.value,
-          standColors: standColors.value
+          stand_option: standSelect.value,
+          stand_text: standText.value,
+          stand_style: selectedStyle,
+          stand_color: selectedStandColor,
+          text_color: selectedTextColor
         })
       });
       if (!resp.ok) throw new Error("server returned " + resp.status);
