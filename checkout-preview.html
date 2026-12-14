@@ -748,13 +748,14 @@
     }
 
     const stripe = Stripe(STRIPE_TEST_PUBLISHABLE_KEY);
-    // All Stripe-rendered input boxes stay white (colorBackground) even on
-    // this dark panel, so every text variable here needs to read against
-    // white. Overriding colorTextSecondary alone didn't make Address
-    // Element labels (Name, Address line) visible -- the "night" theme
-    // seems to apply its own label color regardless, so force it directly
-    // with explicit rules instead of relying on the variable to cascade.
+    // Field labels (Full name, Address line...) render ABOVE the white
+    // input box, directly on this panel's dark navy page background --
+    // confirmed by inspecting the real rendered Address Element -- so they
+    // need a LIGHT color. Text actually typed/placeheld INSIDE the white
+    // boxes (card number, typed values) needs a DARK color instead. Two
+    // earlier attempts got this backwards and made the labels invisible.
     const darkOnWhite = "#1F3347";
+    const lightOnDark = "rgba(247,244,236,0.85)";
     const elements = stripe.elements({
       clientSecret,
       appearance: {
@@ -763,14 +764,15 @@
           colorPrimary: "#5FADA6",
           colorBackground: "#ffffff",
           colorText: darkOnWhite,
-          colorTextSecondary: "rgba(31,51,71,0.65)",
+          colorTextSecondary: lightOnDark,
           colorTextPlaceholder: "rgba(31,51,71,0.45)",
           fontFamily: "'Work Sans', -apple-system, sans-serif"
         },
         rules: {
-          ".Label": { color: darkOnWhite },
-          ".Label--resting": { color: darkOnWhite },
-          ".Label--floating": { color: "rgba(31,51,71,0.65)" }
+          ".Label": { color: lightOnDark },
+          ".Label--resting": { color: lightOnDark },
+          ".Label--floating": { color: lightOnDark },
+          ".Label--empty": { color: lightOnDark }
         }
       }
     });
