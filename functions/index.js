@@ -1921,10 +1921,12 @@ async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl
       currency: "usd",
       // "card" also covers Apple Pay / Google Pay -- they're the card
       // payment method presented as a wallet, not a separate type.
-      // automatic_payment_methods would let Stripe surface anything it
-      // thinks the customer is eligible for (bank debit, Amazon Pay, Link,
-      // Cash App...), which isn't what this preview is testing.
+      // Stripe's newer API versions apply "Dynamic Payment Methods" (every
+      // method enabled in the Dashboard) by default even with an explicit
+      // payment_method_types list, so automatic_payment_methods has to be
+      // turned off explicitly or Bank Pay/Klarna/etc. still show up.
       payment_method_types: ["card"],
+      automatic_payment_methods: { enabled: false },
       metadata
     });
     res.status(200).json({ clientSecret: paymentIntent.client_secret, id: paymentIntent.id });
