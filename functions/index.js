@@ -1864,20 +1864,11 @@ function sanitizeStandText(raw) {
   return raw.split("\n").slice(0, 2).map((line) => line.slice(0, STAND_TEXT_MAX_LENGTH)).join("\n");
 }
 
-async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl) {
-  if (req.method !== "POST") {
-    res.status(405).json({ error: "POST required" });
-    return;
-  }
-
-  const secretKey = process.env.STRIPE_TEST_SECRET_KEY;
-  if (!secretKey || !secretKey.startsWith("sk_test_")) {
-    logger.error("createTestCheckoutIntent: STRIPE_TEST_SECRET_KEY missing or not a test key");
-    res.status(500).json({ error: "Test checkout isn't configured yet" });
-    return;
-  }
-
-  const body = req.body && typeof req.body === "object" ? req.body : {};
+// Shared by create and update, so a personalization change (which doesn't
+// touch the $114 amount) can be sent as a metadata update against the
+// SAME PaymentIntent instead of creating a new one -- see
+// updateTestCheckoutIntentMetadata's own comment for why that matters.
+function sanitizeStandMetadata(body) {
   const standOption = body.stand_option === "personalized" ? "personalized" : "standard";
   const standText = standOption === "personalized" ? sanitizeStandText(body.stand_text) : "";
   const standLines = standText.includes("\n") ? 2 : (standText ? 1 : 0);
@@ -1896,6 +1887,32 @@ async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl
   if (standOption === "personalized" && textColor === standColor) {
     textColor = STAND_COLOR_CHOICES.find((c) => c !== standColor);
   }
+  return {
+    source: "checkout-preview-page",
+    stand_option: standOption,
+    stand_text: standText,
+    stand_lines: standLines,
+    stand_style: standStyle,
+    stand_color: standColor,
+    text_color: textColor
+  };
+}
+
+async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl) {
+  if (req.method !== "POST") {
+    res.status(405).json({ error: "POST required" });
+    return;
+  }
+
+  const secretKey = process.env.STRIPE_TEST_SECRET_KEY;
+  if (!secretKey || !secretKey.startsWith("sk_test_")) {
+    logger.error("createTestCheckoutIntent: STRIPE_TEST_SECRET_KEY missing or not a test key");
+    res.status(500).json({ error: "Test checkout isn't configured yet" });
+    return;
+  }
+
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const metadata = sanitizeStandMetadata(body);
 
   try {
     const createPaymentIntent = createPaymentIntentImpl || ((params) => require("stripe")(secretKey).paymentIntents.create(params));
@@ -1903,17 +1920,9 @@ async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl
       amount: CHECKOUT_PREVIEW_AMOUNT_CENTS,
       currency: "usd",
       automatic_payment_methods: { enabled: true },
-      metadata: {
-        source: "checkout-preview-page",
-        stand_option: standOption,
-        stand_text: standText,
-        stand_lines: standLines,
-        stand_style: standStyle,
-        stand_color: standColor,
-        text_color: textColor
-      }
+      metadata
     });
-    res.status(200).json({ clientSecret: paymentIntent.client_secret });
+    res.status(200).json({ clientSecret: paymentIntent.client_secret, id: paymentIntent.id });
   } catch (err) {
     logger.error("createTestCheckoutIntent failed:", err);
     res.status(502).json({ error: "Couldn't start test checkout" });
@@ -1922,7 +1931,46 @@ async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl
 
 exports.createTestCheckoutIntent = onRequest({ cors: true, region: "us-central1" }, createTestCheckoutIntentHandler);
 
+// Lets checkout-preview.html keep the SAME PaymentIntent (and the already-
+// mounted Apple Pay / Google Pay button) across every personalization
+// change, instead of tearing the button down and remounting it on every
+// keystroke or swatch click -- the $114 amount never changes, only the
+// metadata describing what's being personalized, and Stripe allows
+// updating a PaymentIntent's metadata any time before it's confirmed.
+async function updateTestCheckoutIntentMetadataHandler(req, res, updatePaymentIntentImpl) {
+  if (req.method !== "POST") {
+    res.status(405).json({ error: "POST required" });
+    return;
+  }
+
+  const secretKey = process.env.STRIPE_TEST_SECRET_KEY;
+  if (!secretKey || !secretKey.startsWith("sk_test_")) {
+    logger.error("updateTestCheckoutIntentMetadata: STRIPE_TEST_SECRET_KEY missing or not a test key");
+    res.status(500).json({ error: "Test checkout isn't configured yet" });
+    return;
+  }
+
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const paymentIntentId = typeof body.payment_intent_id === "string" ? body.payment_intent_id : "";
+  if (!paymentIntentId.startsWith("pi_")) {
+    res.status(400).json({ error: "payment_intent_id must be a PaymentIntent id" });
+    return;
+  }
+  const metadata = sanitizeStandMetadata(body);
+
+  try {
+    const updatePaymentIntent = updatePaymentIntentImpl || ((id, params) => require("stripe")(secretKey).paymentIntents.update(id, params));
+    await updatePaymentIntent(paymentIntentId, { metadata });
+    res.status(200).json({ ok: true });
+  } catch (err) {
+    logger.error("updateTestCheckoutIntentMetadata failed:", err);
+    res.status(502).json({ error: "Couldn't update test checkout" });
+  }
+}
+
+exports.updateTestCheckoutIntentMetadata = onRequest({ cors: true, region: "us-central1" }, updateTestCheckoutIntentMetadataHandler);
+
 // Exposed for the mocked-bucket/mocked-req-res tests in test/orchestration.test.js
 // -- harmless extra export, Firebase only picks up trigger-shaped exports
 // when deploying.
-exports._internal = { processDevice, deviceIdFromDynamicPath, deleteIfExists, getOrGenerateBeachBuddyArt, espnProxyHandler, newsProxyHandler, astroProxyHandler, astroTimelineProxyHandler, beachDayProxyHandler, beachFlagProxyHandler, liveMusicProxyHandler, ocnjEventsProxyHandler, hurricaneTrackerProxyHandler, streetWaterProxyHandler, imagenProxyHandler, inkBlotProxyHandler, teamsnapProxyHandler, tideTagProxyHandler, keychainScreensProxyHandler, pairTideTagHandler, requestPairCodeHandler, redeemPairCodeHandler, deviceLinkStatusHandler, unpairDeviceHandler, mintTideTagBatchHandler, backfillDeviceTagLinksHandler, coastOrientationReportHandler, coastlineProxyHandler, createTestCheckoutIntentHandler, ALLOWED_LEAGUES, isEspnCdnUrl };
+exports._internal = { processDevice, deviceIdFromDynamicPath, deleteIfExists, getOrGenerateBeachBuddyArt, espnProxyHandler, newsProxyHandler, astroProxyHandler, astroTimelineProxyHandler, beachDayProxyHandler, beachFlagProxyHandler, liveMusicProxyHandler, ocnjEventsProxyHandler, hurricaneTrackerProxyHandler, streetWaterProxyHandler, imagenProxyHandler, inkBlotProxyHandler, teamsnapProxyHandler, tideTagProxyHandler, keychainScreensProxyHandler, pairTideTagHandler, requestPairCodeHandler, redeemPairCodeHandler, deviceLinkStatusHandler, unpairDeviceHandler, mintTideTagBatchHandler, backfillDeviceTagLinksHandler, coastOrientationReportHandler, coastlineProxyHandler, createTestCheckoutIntentHandler, updateTestCheckoutIntentMetadataHandler, ALLOWED_LEAGUES, isEspnCdnUrl };
