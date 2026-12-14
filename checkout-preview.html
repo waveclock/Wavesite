@@ -32,6 +32,12 @@
   }
 
   * { box-sizing: border-box; }
+  /* Author rules with a `display` of their own (e.g. the swatch rows'
+     `display: flex`) otherwise beat the browser's default [hidden] rule,
+     even though hidden's a plain attribute toggle with no !important --
+     normal author CSS always wins over the UA stylesheet regardless of
+     specificity. This restores the expected "hidden actually hides it". */
+  [hidden] { display: none !important; }
 
   body {
     margin: 0;
@@ -153,6 +159,13 @@
   textarea.option-input { resize: none; line-height: 1.3; }
   .personalize-fields { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
 
+  .standard-stand-photo {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    margin: 14px auto 0;
+  }
+
   .swatch-row { display: flex; gap: 10px; margin-top: 2px; }
   .swatch {
     width: 34px;
@@ -272,6 +285,7 @@
         <option value="standard" selected>Wooden Block Stand — White Case, Shark Gray Accent</option>
         <option value="personalized">Personalized Stand</option>
       </select>
+      <img class="standard-stand-photo" id="standardStandPhoto" src="wooden_stand_product_photo.png" alt="Wave Clock on the Wooden Block Stand, white case">
       <div class="personalize-fields" id="personalizeFields" hidden>
         <textarea class="option-input" id="standText" placeholder="Stand text (press Enter for a second line)" rows="2"></textarea>
 
@@ -343,6 +357,7 @@
 
   const standSelect = document.getElementById("standSelect");
   const personalizeFields = document.getElementById("personalizeFields");
+  const standardStandPhoto = document.getElementById("standardStandPhoto");
   const standText = document.getElementById("standText");
   const statusEl = document.getElementById("checkoutStatus");
   const mountEl = document.getElementById("express-checkout-element");
@@ -363,14 +378,17 @@
   const FACE_CENTER_X = 91, FACE_CENTER_Y = 12;
   const MAX_LINE_LENGTH = 40;
 
-  // Only three colors in the real print spec -- not the four the Payment
-  // Link's free-text "Colors" field names (which also lists Shark Gray).
-  // This swatch picker follows the spec, since it's what generates the
-  // actual print file.
+  // Navy/Marine Blue/White hex values come straight from the fulfillment
+  // spec's Colours table. Shark Gray isn't in that table (it's only in the
+  // Payment Link's older free-text "Colors" field) -- this hex is sampled
+  // directly from a real printed "West Wildwood Weather" stand photo
+  // (averaged a clean patch of the gray surface, away from text, the
+  // specular highlight streak, and the bottom shadow).
   const COLOR_HEX = {
     "Navy": "#1B2A4E",
     "Marine Blue": "#1E62AA",
-    "White": "#FAFAF7"
+    "White": "#FAFAF7",
+    "Shark Gray": "#818285"
   };
   const COLOR_NAMES = Object.keys(COLOR_HEX);
   const FONT_URLS = { block: "fonts/AlfaSlabOne-Regular.ttf", script: "fonts/Pacifico-Regular.ttf" };
@@ -548,6 +566,7 @@
 
   standSelect.addEventListener("change", function () {
     personalizeFields.hidden = standSelect.value !== "personalized";
+    standardStandPhoto.hidden = standSelect.value === "personalized";
     if (!personalizeFields.hidden) schedulePreviewRender();
     scheduleRefresh();
   });

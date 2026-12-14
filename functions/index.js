@@ -1845,11 +1845,12 @@ exports.coastOrientationReport = onRequest({ cors: false, region: "us-central1" 
 // this ever moving real money, even by future misconfiguration.
 const CHECKOUT_PREVIEW_AMOUNT_CENTS = 11400; // $114, matches the real product's price
 const STAND_TEXT_MAX_LENGTH = 40; // max characters PER LINE, per Stand_live_preview_spec_121426.md
-// Per Stand_live_preview_spec_121426.md's own Colours table -- note this is
-// only THREE colors, not the four the Payment Link's older free-text
-// "Colors" field names (which also lists Shark Gray). This is the spec that
-// drives the actual print file, so it wins.
-const STAND_COLOR_CHOICES = ["Navy", "Marine Blue", "White"];
+// Navy/Marine Blue/White match Stand_live_preview_spec_121426.md's own
+// Colours table exactly. Shark Gray isn't in that table (only in the
+// Payment Link's older free-text "Colors" field), but the business still
+// wants it offered -- checkout-preview.html's hex for it is sampled from
+// a real printed stand photo, same color names list either way.
+const STAND_COLOR_CHOICES = ["Navy", "Marine Blue", "White", "Shark Gray"];
 const STAND_STYLE_CHOICES = ["block", "script"];
 const DEFAULT_STAND_COLOR = "Navy";
 const DEFAULT_TEXT_COLOR = "White";
