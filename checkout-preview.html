@@ -236,6 +236,39 @@
   }
   .checkout-status.error { color: #ffb4a8; font-weight: 600; }
 
+  /* ---------- Card fallback -- only shown when no wallet is available ---------- */
+  .card-fallback { margin-top: 4px; }
+  .card-fallback-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: rgba(247,244,236,0.55);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    margin-bottom: 12px;
+  }
+  .card-fallback-divider::before, .card-fallback-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: rgba(247,244,236,0.22);
+  }
+  .pay-card-btn {
+    display: block;
+    width: 100%;
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 15px;
+    padding: 13px 20px;
+    border-radius: 999px;
+    border: 2px solid var(--aqua);
+    background: var(--aqua);
+    color: #fff;
+    cursor: pointer;
+  }
+  .pay-card-btn:disabled { opacity: 0.6; cursor: default; }
+
   .success-box {
     display: none;
     text-align: center;
@@ -325,6 +358,14 @@
     <div id="express-checkout-element"></div>
     <p class="checkout-status" id="checkoutStatus">Loading payment options&hellip;</p>
 
+    <div class="card-fallback" id="cardFallback" hidden>
+      <div class="card-fallback-divider">No wallet on this browser &mdash; pay with card instead</div>
+      <div id="address-element"></div>
+      <div id="payment-element" style="margin-top:12px;"></div>
+      <button type="button" class="pay-card-btn" id="cardPayBtn">Pay $114 &rarr;</button>
+      <p class="checkout-status" id="cardStatus"></p>
+    </div>
+
     <div class="success-box" id="successBox">
       <div class="success-check">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 10 18 20 6"/></svg>
@@ -364,6 +405,9 @@
   const statusEl = document.getElementById("checkoutStatus");
   const mountEl = document.getElementById("express-checkout-element");
   const successBox = document.getElementById("successBox");
+  const cardFallback = document.getElementById("cardFallback");
+  const cardPayBtn = document.getElementById("cardPayBtn");
+  const cardStatus = document.getElementById("cardStatus");
 
   // ===== Stand preview: matches the real print pipeline exactly =====
   // Geometry, fonts, and the ink-fit algorithm below all come from
@@ -667,21 +711,13 @@
       shippingRates: [FREE_SHIPPING_RATE]
     });
 
-    expressCheckoutElement.on("ready", function (event) {
-      if (!event.availablePaymentMethods) {
-        statusEl.textContent = "No Apple Pay or Google Pay available in this browser.";
-      } else {
-        statusEl.textContent = "";
-      }
-    });
-
-    expressCheckoutElement.on("shippingaddresschange", function (event) {
-      event.resolve({ shippingRates: [FREE_SHIPPING_RATE] });
-    });
-
-    expressCheckoutElement.on("confirm", async function () {
+    // Shared by the wallet button's own confirm step and the card
+    // fallback's "Pay" button -- both confirm the SAME PaymentIntent, just
+    // triggered by a different UI. targetStatusEl gets the error message
+    // (if any) so it shows up next to whichever control was used.
+    async function completeCheckout(targetStatusEl) {
       // Flush any pending debounced edit first, so a change made less than
-      // 500ms before tapping Pay isn't lost.
+      // 500ms before paying isn't lost.
       clearTimeout(metadataUpdateTimer);
       await updateCheckoutMetadata();
 
@@ -692,16 +728,58 @@
         redirect: "if_required"
       });
       if (error) {
-        statusEl.textContent = error.message || "Payment failed.";
-        statusEl.classList.add("error");
+        targetStatusEl.textContent = error.message || "Payment failed.";
+        targetStatusEl.classList.add("error");
+        return false;
+      }
+      mountEl.style.display = "none";
+      statusEl.style.display = "none";
+      cardFallback.hidden = true;
+      successBox.classList.add("visible");
+      return true;
+    }
+
+    // Card form only shows up if this browser/device has no Apple Pay or
+    // Google Pay -- the whole point of the express button is a one-tap
+    // wallet, so a plain card form stays hidden unless it's actually needed.
+    let cardElementsMounted = false;
+    function mountCardFallback() {
+      if (cardElementsMounted) return;
+      cardElementsMounted = true;
+      const addressElement = elements.create("address", { mode: "shipping" });
+      addressElement.mount("#address-element");
+      const paymentElement = elements.create("payment");
+      paymentElement.mount("#payment-element");
+      cardFallback.hidden = false;
+    }
+
+    expressCheckoutElement.on("ready", function (event) {
+      if (!event.availablePaymentMethods) {
+        statusEl.textContent = "";
+        mountCardFallback();
       } else {
-        mountEl.style.display = "none";
-        statusEl.style.display = "none";
-        successBox.classList.add("visible");
+        statusEl.textContent = "";
       }
     });
 
+    expressCheckoutElement.on("shippingaddresschange", function (event) {
+      event.resolve({ shippingRates: [FREE_SHIPPING_RATE] });
+    });
+
+    expressCheckoutElement.on("confirm", function () {
+      completeCheckout(statusEl);
+    });
+
     expressCheckoutElement.mount(mountEl);
+
+    cardPayBtn.addEventListener("click", async function () {
+      cardPayBtn.disabled = true;
+      cardStatus.classList.remove("error");
+      cardStatus.textContent = "Processing…";
+      const ok = await completeCheckout(cardStatus);
+      if (!ok) cardPayBtn.disabled = false;
+      else cardStatus.textContent = "";
+    });
   }
 </script>
 </body>
