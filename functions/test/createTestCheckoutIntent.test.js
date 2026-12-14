@@ -83,12 +83,13 @@ async function test(name, fn) {
     assert.strictEqual(seenParams.currency, "usd");
     assert.strictEqual(seenParams.metadata.standOption, "standard");
     assert.strictEqual(seenParams.metadata.standText, "");
-    assert.strictEqual(seenParams.metadata.standColors, "");
+    assert.strictEqual(seenParams.metadata.standColor, "");
+    assert.strictEqual(seenParams.metadata.textColor, "");
   });
 
-  await test("carries personalized stand text and colors into metadata", async () => {
+  await test("carries personalized stand text and chosen swatch colors into metadata", async () => {
     process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
-    const req = fakeReq("POST", { standOption: "personalized", standText: "The Smith Family", standColors: "Navy / White" });
+    const req = fakeReq("POST", { standOption: "personalized", standText: "The Smith Family", standColor: "Navy", textColor: "White" });
     const res = fakeRes();
     let seenParams = null;
     await createTestCheckoutIntentHandler(req, res, async (params) => {
@@ -97,15 +98,17 @@ async function test(name, fn) {
     });
     assert.strictEqual(seenParams.metadata.standOption, "personalized");
     assert.strictEqual(seenParams.metadata.standText, "The Smith Family");
-    assert.strictEqual(seenParams.metadata.standColors, "Navy / White");
+    assert.strictEqual(seenParams.metadata.standColor, "Navy");
+    assert.strictEqual(seenParams.metadata.textColor, "White");
   });
 
-  await test("truncates stand text and colors to the real Payment Link's field lengths", async () => {
+  await test("truncates stand text to the real Payment Link's field length", async () => {
     process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
     const req = fakeReq("POST", {
       standOption: "personalized",
       standText: "x".repeat(100),
-      standColors: "y".repeat(100)
+      standColor: "Navy",
+      textColor: "White"
     });
     const res = fakeRes();
     let seenParams = null;
@@ -114,12 +117,44 @@ async function test(name, fn) {
       return { client_secret: "pi_fake_secret" };
     });
     assert.strictEqual(seenParams.metadata.standText.length, 40);
-    assert.strictEqual(seenParams.metadata.standColors.length, 60);
+  });
+
+  await test("falls back to Navy/White when an unrecognized color is sent -- never an open free-text relay", async () => {
+    process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
+    const req = fakeReq("POST", {
+      standOption: "personalized",
+      standText: "The Smith Family",
+      standColor: "literally anything the customer typed into devtools",
+      textColor: "also anything"
+    });
+    const res = fakeRes();
+    let seenParams = null;
+    await createTestCheckoutIntentHandler(req, res, async (params) => {
+      seenParams = params;
+      return { client_secret: "pi_fake_secret" };
+    });
+    assert.strictEqual(seenParams.metadata.standColor, "Navy");
+    assert.strictEqual(seenParams.metadata.textColor, "White");
+  });
+
+  await test("accepts each of the four swatch choices for both stand color and text color", async () => {
+    process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
+    for (const color of ["Navy", "Marine Blue", "White", "Shark Gray"]) {
+      const req = fakeReq("POST", { standOption: "personalized", standText: "Test", standColor: color, textColor: color });
+      const res = fakeRes();
+      let seenParams = null;
+      await createTestCheckoutIntentHandler(req, res, async (params) => {
+        seenParams = params;
+        return { client_secret: "pi_fake_secret" };
+      });
+      assert.strictEqual(seenParams.metadata.standColor, color);
+      assert.strictEqual(seenParams.metadata.textColor, color);
+    }
   });
 
   await test("ignores stand text/colors when the standard (non-personalized) stand is chosen", async () => {
     process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
-    const req = fakeReq("POST", { standOption: "standard", standText: "Should be dropped", standColors: "Should be dropped" });
+    const req = fakeReq("POST", { standOption: "standard", standText: "Should be dropped", standColor: "Navy", textColor: "White" });
     const res = fakeRes();
     let seenParams = null;
     await createTestCheckoutIntentHandler(req, res, async (params) => {
@@ -127,7 +162,8 @@ async function test(name, fn) {
       return { client_secret: "pi_fake_secret" };
     });
     assert.strictEqual(seenParams.metadata.standText, "");
-    assert.strictEqual(seenParams.metadata.standColors, "");
+    assert.strictEqual(seenParams.metadata.standColor, "");
+    assert.strictEqual(seenParams.metadata.textColor, "");
   });
 
   await test("returns 502 when Stripe's own call fails", async () => {

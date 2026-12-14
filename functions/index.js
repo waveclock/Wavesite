@@ -1845,7 +1845,13 @@ exports.coastOrientationReport = onRequest({ cors: false, region: "us-central1" 
 // this ever moving real money, even by future misconfiguration.
 const CHECKOUT_PREVIEW_AMOUNT_CENTS = 11400; // $114, matches the real product's price
 const STAND_TEXT_MAX_LENGTH = 40; // matches the real Payment Link's "Stand text" custom field
-const STAND_COLORS_MAX_LENGTH = 60; // matches the real Payment Link's "Colors" custom field
+// The real Payment Link's "Colors" field is free text ("write stand color /
+// text color"), but checkout-preview.html offers a closed swatch picker
+// instead (so it can show a live preview) -- these are that picker's options,
+// same four named in that field's own instructions.
+const STAND_COLOR_CHOICES = ["Navy", "Marine Blue", "White", "Shark Gray"];
+const DEFAULT_STAND_COLOR = "Navy";
+const DEFAULT_TEXT_COLOR = "White";
 
 async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl) {
   if (req.method !== "POST") {
@@ -1865,9 +1871,12 @@ async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl
   const standText = standOption === "personalized" && typeof body.standText === "string"
     ? body.standText.slice(0, STAND_TEXT_MAX_LENGTH)
     : "";
-  const standColors = standOption === "personalized" && typeof body.standColors === "string"
-    ? body.standColors.slice(0, STAND_COLORS_MAX_LENGTH)
-    : "";
+  const standColor = standOption === "personalized" && STAND_COLOR_CHOICES.includes(body.standColor)
+    ? body.standColor
+    : (standOption === "personalized" ? DEFAULT_STAND_COLOR : "");
+  const textColor = standOption === "personalized" && STAND_COLOR_CHOICES.includes(body.textColor)
+    ? body.textColor
+    : (standOption === "personalized" ? DEFAULT_TEXT_COLOR : "");
 
   try {
     const createPaymentIntent = createPaymentIntentImpl || ((params) => require("stripe")(secretKey).paymentIntents.create(params));
@@ -1875,7 +1884,7 @@ async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl
       amount: CHECKOUT_PREVIEW_AMOUNT_CENTS,
       currency: "usd",
       automatic_payment_methods: { enabled: true },
-      metadata: { source: "checkout-preview-page", standOption, standText, standColors }
+      metadata: { source: "checkout-preview-page", standOption, standText, standColor, textColor }
     });
     res.status(200).json({ clientSecret: paymentIntent.client_secret });
   } catch (err) {

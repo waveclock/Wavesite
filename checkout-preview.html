@@ -149,7 +149,49 @@
   }
   .option-select option { color: #1c1c1e; }
   .option-input::placeholder { color: rgba(247,244,236,0.45); }
-  .personalize-fields { display: flex; flex-direction: column; gap: 10px; margin-top: 10px; }
+  .personalize-fields { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; }
+
+  .swatch-row { display: flex; gap: 10px; margin-top: 2px; }
+  .swatch {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 2px solid rgba(247,244,236,0.35);
+    cursor: pointer;
+    padding: 0;
+  }
+  .swatch.selected {
+    border-color: var(--aqua);
+    box-shadow: 0 0 0 3px rgba(95,173,166,0.35);
+  }
+
+  .stand-preview-wrap { margin-top: 4px; }
+  .stand-preview {
+    width: 100%;
+    aspect-ratio: 7.25 / 1;
+    border-radius: 4px;
+    border: 1px solid rgba(247,244,236,0.15);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0 14px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  .stand-preview span {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: clamp(13px, 4.6vw, 21px);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    max-width: 100%;
+  }
+  .stand-preview-caption {
+    font-size: 11px;
+    color: rgba(247,244,236,0.5);
+    text-align: center;
+    margin: 6px 0 0;
+  }
 
   #express-checkout-element { min-height: 44px; margin-bottom: 10px; }
 
@@ -213,7 +255,18 @@
       </select>
       <div class="personalize-fields" id="personalizeFields" hidden>
         <input type="text" class="option-input" id="standText" placeholder="Stand text (e.g. The Smith Family)" maxlength="40">
-        <input type="text" class="option-input" id="standColors" placeholder="Colors (e.g. Navy / White)" maxlength="60">
+        <div>
+          <span class="option-label">Stand Color</span>
+          <div class="swatch-row" id="standColorRow" role="radiogroup" aria-label="Stand color"></div>
+        </div>
+        <div>
+          <span class="option-label">Text Color</span>
+          <div class="swatch-row" id="textColorRow" role="radiogroup" aria-label="Text color"></div>
+        </div>
+        <div class="stand-preview-wrap">
+          <div class="stand-preview" id="standPreview"><span id="standPreviewText">Your text here</span></div>
+          <p class="stand-preview-caption">Live preview &mdash; actual stand is about 7 1/4&quot; wide</p>
+        </div>
       </div>
     </div>
 
@@ -254,13 +307,70 @@
   const standSelect = document.getElementById("standSelect");
   const personalizeFields = document.getElementById("personalizeFields");
   const standText = document.getElementById("standText");
-  const standColors = document.getElementById("standColors");
   const statusEl = document.getElementById("checkoutStatus");
   const mountEl = document.getElementById("express-checkout-element");
   const successBox = document.getElementById("successBox");
 
+  // Closed swatch set instead of free text -- matches the four colors the
+  // real Payment Link's "Colors" field instructions name (Marine Blue,
+  // Navy, White, Shark Gray), and lets this page show a live preview.
+  const COLOR_HEX = {
+    "Navy": "#1F3347",
+    "Marine Blue": "#2C6CB0",
+    "White": "#FFFFFF",
+    "Shark Gray": "#8A9096"
+  };
+  const COLOR_NAMES = Object.keys(COLOR_HEX);
+  let selectedStandColor = "Navy";
+  let selectedTextColor = "White";
+
+  const standColorRow = document.getElementById("standColorRow");
+  const textColorRow = document.getElementById("textColorRow");
+  const standPreview = document.getElementById("standPreview");
+  const standPreviewText = document.getElementById("standPreviewText");
+
+  function buildSwatchRow(container, selected, onPick) {
+    container.innerHTML = "";
+    COLOR_NAMES.forEach(function (name) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "swatch" + (name === selected ? " selected" : "");
+      btn.style.background = COLOR_HEX[name];
+      btn.setAttribute("aria-label", name);
+      btn.setAttribute("aria-pressed", name === selected ? "true" : "false");
+      btn.addEventListener("click", function () { onPick(name); });
+      container.appendChild(btn);
+    });
+  }
+
+  function renderStandColorRow() {
+    buildSwatchRow(standColorRow, selectedStandColor, function (name) {
+      selectedStandColor = name;
+      renderStandColorRow();
+      updatePreview();
+      scheduleRefresh();
+    });
+  }
+  function renderTextColorRow() {
+    buildSwatchRow(textColorRow, selectedTextColor, function (name) {
+      selectedTextColor = name;
+      renderTextColorRow();
+      updatePreview();
+      scheduleRefresh();
+    });
+  }
+  function updatePreview() {
+    standPreview.style.background = COLOR_HEX[selectedStandColor];
+    standPreview.style.color = COLOR_HEX[selectedTextColor];
+    standPreviewText.textContent = standText.value.trim() || "Your text here";
+  }
+  renderStandColorRow();
+  renderTextColorRow();
+  updatePreview();
+
   standSelect.addEventListener("change", function () {
     personalizeFields.hidden = standSelect.value !== "personalized";
+    if (!personalizeFields.hidden) updatePreview();
     scheduleRefresh();
   });
 
@@ -269,8 +379,10 @@
     clearTimeout(refreshTimer);
     refreshTimer = setTimeout(refreshCheckout, 500);
   }
-  standText.addEventListener("input", scheduleRefresh);
-  standColors.addEventListener("input", scheduleRefresh);
+  standText.addEventListener("input", function () {
+    updatePreview();
+    scheduleRefresh();
+  });
 
   if (!STRIPE_TEST_PUBLISHABLE_KEY || STRIPE_TEST_PUBLISHABLE_KEY.indexOf("REPLACE_ME") !== -1) {
     statusEl.textContent = "Stripe test publishable key isn't set yet -- edit checkout-preview.html.";
@@ -293,7 +405,8 @@
         body: JSON.stringify({
           standOption: standSelect.value,
           standText: standText.value,
-          standColors: standColors.value
+          standColor: selectedStandColor,
+          textColor: selectedTextColor
         })
       });
       if (!resp.ok) throw new Error("server returned " + resp.status);
