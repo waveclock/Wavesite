@@ -746,7 +746,24 @@
     }
 
     const stripe = Stripe(STRIPE_TEST_PUBLISHABLE_KEY);
-    const elements = stripe.elements({ clientSecret });
+    // Stripe's own labels default to dark-gray text meant for a light page
+    // -- invisible against this panel's dark navy background. "night"
+    // starts from a dark-page preset, then colorBackground is pushed back
+    // to white so the actual input boxes stay light and legible.
+    const elements = stripe.elements({
+      clientSecret,
+      appearance: {
+        theme: "night",
+        variables: {
+          colorPrimary: "#5FADA6",
+          colorBackground: "#ffffff",
+          colorText: "#1F3347",
+          colorTextSecondary: "rgba(247,244,236,0.8)",
+          colorTextPlaceholder: "rgba(31,51,71,0.45)",
+          fontFamily: "'Work Sans', -apple-system, sans-serif"
+        }
+      }
+    });
     const expressCheckoutElement = elements.create("expressCheckout", {
       emailRequired: true,
       shippingAddressRequired: true,

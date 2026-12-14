@@ -1919,7 +1919,12 @@ async function createTestCheckoutIntentHandler(req, res, createPaymentIntentImpl
     const paymentIntent = await createPaymentIntent({
       amount: CHECKOUT_PREVIEW_AMOUNT_CENTS,
       currency: "usd",
-      automatic_payment_methods: { enabled: true },
+      // "card" also covers Apple Pay / Google Pay -- they're the card
+      // payment method presented as a wallet, not a separate type.
+      // automatic_payment_methods would let Stripe surface anything it
+      // thinks the customer is eligible for (bank debit, Amazon Pay, Link,
+      // Cash App...), which isn't what this preview is testing.
+      payment_method_types: ["card"],
       metadata
     });
     res.status(200).json({ clientSecret: paymentIntent.client_secret, id: paymentIntent.id });
