@@ -457,6 +457,45 @@
     padding: 16px 32px;
   }
 
+  /* ---------- Sticky bottom buy bar ---------- */
+  .sticky-buy-bar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    background: var(--ink);
+    border-top: 2px solid var(--navy-dark);
+    box-shadow: 0 -6px 18px rgba(0,0,0,0.2);
+    padding: 12px 20px calc(12px + env(safe-area-inset-bottom, 0px));
+    transform: translateY(100%);
+    transition: transform 0.25s ease;
+  }
+  .sticky-buy-bar.is-visible { transform: translateY(0); }
+  .sticky-buy-inner {
+    max-width: 1080px;
+    margin: 0 auto;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .sticky-buy-price {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 22px;
+    color: var(--aqua);
+    white-space: nowrap;
+  }
+  .sticky-buy-bar .btn {
+    padding: 11px 22px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sticky-buy-bar { transition: none; }
+  }
+
   /* ---------- Free keychain bonus callout ---------- */
   .keychain-bonus { margin: 30px auto 0; max-width: 340px; }
   .keychain-bonus-label {
@@ -741,6 +780,7 @@
       <div class="price-tag" id="priceDisplay">$114</div>
 
       <div class="holiday-deadline-note">Orders now arrive <u>after</u> Christmas</div>
+      <p style="margin:0 0 14px; font-size:13px;"><a href="gift-card.html" style="color:rgba(247,244,236,0.85); text-decoration:underline;">Giving it as a gift? Print a card for the tree &rarr;</a></p>
       <div class="free-shipping-note">Free shipping</div>
       <div class="cta-row" style="justify-content:center;">
         <a class="btn btn-aqua" id="orderNowBtn" href="https://buy.stripe.com/cNiaEZ650fVO6gx43S2cg04" target="_blank" rel="noopener">Order now &rarr;</a>
@@ -816,6 +856,39 @@
     <p><a href="https://www.facebook.com/share/1DAkabBYXD/?mibextid=wwXIfr" target="_blank" rel="noopener">Follow along on Facebook &rarr;</a></p>
   </div>
 </footer>
+
+<div class="sticky-buy-bar" id="stickyBuyBar">
+  <div class="sticky-buy-inner">
+    <span class="sticky-buy-price" id="stickyBuyPrice">$114</span>
+    <a class="btn btn-aqua" href="https://buy.stripe.com/cNiaEZ650fVO6gx43S2cg04" target="_blank" rel="noopener">Order now &rarr;</a>
+  </div>
+</div>
+
+<script>
+  (function () {
+    var bar = document.getElementById("stickyBuyBar");
+    var hero = document.querySelector("header.hero");
+    var realBuyBtn = document.getElementById("orderNowBtn");
+    if (!bar || !hero || !realBuyBtn || !("IntersectionObserver" in window)) return;
+
+    var heroVisible = true;
+    var buyBtnVisible = false;
+
+    function sync() {
+      bar.classList.toggle("is-visible", !heroVisible && !buyBtnVisible);
+    }
+
+    new IntersectionObserver(function (entries) {
+      heroVisible = entries[0].isIntersecting;
+      sync();
+    }).observe(hero);
+
+    new IntersectionObserver(function (entries) {
+      buyBtnVisible = entries[0].isIntersecting;
+      sync();
+    }).observe(realBuyBtn);
+  })();
+</script>
 
 <script type="module">
   // Same approach reviews/index.html uses for its own rating-summary --
