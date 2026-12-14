@@ -252,8 +252,28 @@
   }
   .checkout-status.error { color: #ffb4a8; font-weight: 600; }
 
-  /* ---------- Card fallback -- only shown when no wallet is available ---------- */
-  .card-fallback { margin-top: 4px; }
+  /* ---------- Card option -- always offered, form stays closed until tapped ---------- */
+  .card-toggle-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    height: 44px;
+    font-family: var(--body);
+    font-weight: 600;
+    font-size: 15px;
+    border-radius: 10px;
+    border: 1.5px solid rgba(247,244,236,0.4);
+    background: transparent;
+    color: var(--foam);
+    cursor: pointer;
+    margin-bottom: 4px;
+  }
+  .card-toggle-btn:hover { background: rgba(247,244,236,0.08); }
+  .card-toggle-btn[hidden] { display: none; }
+
+  .card-fallback { margin-top: 12px; }
   .card-fallback-divider {
     display: flex;
     align-items: center;
@@ -374,8 +394,13 @@
     <div id="express-checkout-element"></div>
     <p class="checkout-status" id="checkoutStatus">Loading payment options&hellip;</p>
 
+    <button type="button" class="card-toggle-btn" id="cardToggleBtn" hidden>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+      Pay with card
+    </button>
+
     <div class="card-fallback" id="cardFallback" hidden>
-      <div class="card-fallback-divider">No wallet on this browser &mdash; pay with card instead</div>
+      <div class="card-fallback-divider">Card details</div>
       <div id="address-element"></div>
       <div id="payment-element" style="margin-top:12px;"></div>
       <button type="button" class="pay-card-btn" id="cardPayBtn">Pay $114 &rarr;</button>
@@ -421,6 +446,7 @@
   const statusEl = document.getElementById("checkoutStatus");
   const mountEl = document.getElementById("express-checkout-element");
   const successBox = document.getElementById("successBox");
+  const cardToggleBtn = document.getElementById("cardToggleBtn");
   const cardFallback = document.getElementById("cardFallback");
   const cardPayBtn = document.getElementById("cardPayBtn");
   const cardStatus = document.getElementById("cardStatus");
@@ -750,14 +776,16 @@
       }
       mountEl.style.display = "none";
       statusEl.style.display = "none";
+      cardToggleBtn.hidden = true;
       cardFallback.hidden = true;
       successBox.classList.add("visible");
       return true;
     }
 
-    // Card form only shows up if this browser/device has no Apple Pay or
-    // Google Pay -- the whole point of the express button is a one-tap
-    // wallet, so a plain card form stays hidden unless it's actually needed.
+    // Offered to every customer, not just ones without a wallet -- the
+    // form itself (card number, shipping address) stays closed until they
+    // actually tap this, so it doesn't compete with the one-tap Apple Pay /
+    // Google Pay button for attention.
     let cardElementsMounted = false;
     function mountCardFallback() {
       if (cardElementsMounted) return;
@@ -766,16 +794,17 @@
       addressElement.mount("#address-element");
       const paymentElement = elements.create("payment");
       paymentElement.mount("#payment-element");
-      cardFallback.hidden = false;
     }
 
+    cardToggleBtn.hidden = false;
+    cardToggleBtn.addEventListener("click", function () {
+      mountCardFallback();
+      cardFallback.hidden = false;
+      cardToggleBtn.hidden = true;
+    });
+
     expressCheckoutElement.on("ready", function (event) {
-      if (!event.availablePaymentMethods) {
-        statusEl.textContent = "";
-        mountCardFallback();
-      } else {
-        statusEl.textContent = "";
-      }
+      statusEl.textContent = event.availablePaymentMethods ? "" : "No Apple Pay or Google Pay available in this browser.";
     });
 
     expressCheckoutElement.on("shippingaddresschange", function (event) {
