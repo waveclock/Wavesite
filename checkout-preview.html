@@ -169,6 +169,7 @@
 
   .swatch-row { display: flex; gap: 10px; margin-top: 2px; }
   .swatch {
+    position: relative;
     width: 34px;
     height: 34px;
     border-radius: 50%;
@@ -180,7 +181,22 @@
     border-color: var(--aqua);
     box-shadow: 0 0 0 3px rgba(95,173,166,0.35);
   }
-  .swatch:disabled { opacity: 0.25; cursor: not-allowed; }
+  /* Disabled (matches the other row's color) keeps its true color --
+     a diagonal line marks it unselectable instead of fading it out. */
+  .swatch:disabled { cursor: not-allowed; }
+  .swatch:disabled::after {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    border-radius: 50%;
+    background: linear-gradient(
+      to bottom right,
+      transparent calc(50% - 1.5px),
+      rgba(255,255,255,0.9) calc(50% - 1.5px),
+      rgba(255,255,255,0.9) calc(50% + 1.5px),
+      transparent calc(50% + 1.5px)
+    );
+  }
 
   .toggle {
     display: inline-flex;
