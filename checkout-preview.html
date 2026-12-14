@@ -401,6 +401,7 @@
 
     <div class="card-fallback" id="cardFallback" hidden>
       <div class="card-fallback-divider">Card details</div>
+      <input type="email" class="option-input" id="cardEmail" placeholder="Email" autocomplete="email" required style="margin-bottom:12px;">
       <div id="address-element"></div>
       <div id="payment-element" style="margin-top:12px;"></div>
       <button type="button" class="pay-card-btn" id="cardPayBtn">Pay $114 &rarr;</button>
@@ -449,6 +450,7 @@
   const cardToggleBtn = document.getElementById("cardToggleBtn");
   const cardFallback = document.getElementById("cardFallback");
   const cardPayBtn = document.getElementById("cardPayBtn");
+  const cardEmail = document.getElementById("cardEmail");
   const cardStatus = document.getElementById("cardStatus");
 
   // ===== Stand preview: matches the real print pipeline exactly =====
@@ -774,16 +776,22 @@
     // fallback's "Pay" button -- both confirm the SAME PaymentIntent, just
     // triggered by a different UI. targetStatusEl gets the error message
     // (if any) so it shows up next to whichever control was used.
-    async function completeCheckout(targetStatusEl) {
+    async function completeCheckout(targetStatusEl, email) {
       // Flush any pending debounced edit first, so a change made less than
       // 500ms before paying isn't lost.
       clearTimeout(metadataUpdateTimer);
       await updateCheckoutMetadata();
 
+      // The wallet (Express Checkout Element) already collects email itself
+      // (emailRequired: true) and attaches it automatically. The card form
+      // has no email field of its own, so its caller passes one in here.
+      const confirmParams = { return_url: window.location.href };
+      if (email) confirmParams.payment_method_data = { billing_details: { email } };
+
       const { error } = await stripe.confirmPayment({
         elements,
         clientSecret,
-        confirmParams: { return_url: window.location.href },
+        confirmParams,
         redirect: "if_required"
       });
       if (error) {
@@ -835,10 +843,17 @@
     expressCheckoutElement.mount(mountEl);
 
     cardPayBtn.addEventListener("click", async function () {
+      const email = cardEmail.value.trim();
+      if (!email || !cardEmail.checkValidity()) {
+        cardStatus.classList.add("error");
+        cardStatus.textContent = "Enter your email to continue.";
+        cardEmail.focus();
+        return;
+      }
       cardPayBtn.disabled = true;
       cardStatus.classList.remove("error");
       cardStatus.textContent = "Processing…";
-      const ok = await completeCheckout(cardStatus);
+      const ok = await completeCheckout(cardStatus, email);
       if (!ok) cardPayBtn.disabled = false;
       else cardStatus.textContent = "";
     });
