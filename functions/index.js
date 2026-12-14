@@ -1848,8 +1848,8 @@ const STAND_TEXT_MAX_LENGTH = 40; // max characters PER LINE, per Stand_live_pre
 // Navy/Marine Blue/White match Stand_live_preview_spec_121426.md's own
 // Colours table exactly. Shark Gray isn't in that table (only in the
 // Payment Link's older free-text "Colors" field), but the business still
-// wants it offered, so it's included here with checkout-preview.html's
-// placeholder hex until there's a verified print color for it.
+// wants it offered -- checkout-preview.html's hex for it is sampled from
+// a real printed stand photo, same color names list either way.
 const STAND_COLOR_CHOICES = ["Navy", "Marine Blue", "White", "Shark Gray"];
 const STAND_STYLE_CHOICES = ["block", "script"];
 const DEFAULT_STAND_COLOR = "Navy";

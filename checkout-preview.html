@@ -365,13 +365,15 @@
 
   // Navy/Marine Blue/White hex values come straight from the fulfillment
   // spec's Colours table. Shark Gray isn't in that table (it's only in the
-  // Payment Link's older free-text "Colors" field) -- this hex is an
-  // unverified placeholder until we get the exact print color.
+  // Payment Link's older free-text "Colors" field) -- this hex is sampled
+  // directly from a real printed "West Wildwood Weather" stand photo
+  // (averaged a clean patch of the gray surface, away from text, the
+  // specular highlight streak, and the bottom shadow).
   const COLOR_HEX = {
     "Navy": "#1B2A4E",
     "Marine Blue": "#1E62AA",
     "White": "#FAFAF7",
-    "Shark Gray": "#86888D"
+    "Shark Gray": "#818285"
   };
   const COLOR_NAMES = Object.keys(COLOR_HEX);
   const FONT_URLS = { block: "fonts/AlfaSlabOne-Regular.ttf", script: "fonts/Pacifico-Regular.ttf" };
