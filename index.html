@@ -427,22 +427,28 @@
   .buy-panel h2 { color: var(--foam); margin-bottom: 4px; }
   .buy-panel .lede { color: rgba(247,244,236,0.78); margin-left: auto; margin-right: auto; }
 
+  .price-ship-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: center;
+    gap: 6px 16px;
+    margin: 18px 0 14px;
+  }
   .price-tag {
     display: inline-block;
     font-family: var(--heading);
     font-weight: 700;
     font-size: 38px;
-    margin: 8px 0 10px;
     color: var(--aqua);
   }
   .price-note { font-size: 13px; color: rgba(247,244,236,0.6); margin-bottom: 10px; }
   .free-shipping-note {
     font-family: var(--body);
     font-weight: 700;
-    font-size: 13px;
+    font-size: 20px;
     letter-spacing: 0.02em;
     color: var(--aqua);
-    margin-bottom: 8px;
   }
 
   .buy-panel .btn {
@@ -966,10 +972,6 @@
     <div class="buy-panel">
       <h2>Get your Wave Clock</h2>
 
-      <div class="price-tag" id="priceDisplay">$114</div>
-
-      <div class="free-shipping-note">Free shipping</div>
-
       <div id="checkoutBlock">
         <div class="option-group">
           <label class="option-label" for="standSelect">Stand and Case</label>
@@ -1011,6 +1013,11 @@
               <div class="swatch-row" id="textColorRow" role="radiogroup" aria-label="Text color"></div>
             </div>
           </div>
+        </div>
+
+        <div class="price-ship-row">
+          <span class="price-tag" id="priceDisplay">$114</span>
+          <span class="free-shipping-note">Free shipping</span>
         </div>
 
         <div id="express-checkout-element"></div>
@@ -1319,7 +1326,7 @@
     fonts.block = loaded[0];
     fonts.script = loaded[1];
     fontsLoaded = true;
-    standPreviewCaption.textContent = "Actual size about 7¼\" × 1\". Side accent color will match stand or text color.";
+    standPreviewCaption.hidden = true;
     renderStandPreview();
   }).catch(function () {
     standPreviewCaption.textContent = "Preview unavailable right now -- your order isn't affected.";

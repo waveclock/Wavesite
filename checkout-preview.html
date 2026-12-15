@@ -508,7 +508,7 @@
     fonts.block = loaded[0];
     fonts.script = loaded[1];
     fontsLoaded = true;
-    standPreviewCaption.textContent = "Actual size about 7¼\" × 1\". Side accent color will match stand or text color.";
+    standPreviewCaption.hidden = true;
     renderStandPreview();
   }).catch(function () {
     standPreviewCaption.textContent = "Preview unavailable right now -- your order isn't affected.";
