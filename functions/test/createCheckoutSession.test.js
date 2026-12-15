@@ -86,6 +86,7 @@ async function test(name, fn) {
     assert.strictEqual(seenParams.line_items[0].price_data.product, "prod_Vlava2Fmoc7hwz");
     assert.strictEqual(seenParams.line_items[0].price_data.product_data, undefined, "live sessions reference the real product, not an ad hoc inline one");
     assert.deepStrictEqual(seenParams.automatic_tax, { enabled: true });
+    assert.strictEqual(seenParams.allow_promotion_codes, true, "must accept promo codes the same way the live Payment Link does");
     assert.deepStrictEqual(seenParams.allowed_payment_method_types, ["card"]);
     assert.ok(seenParams.return_url.includes("index.html"), "the real checkout's return_url must point back at index.html, not the test preview page");
   });
