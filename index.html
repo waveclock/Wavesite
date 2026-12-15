@@ -411,7 +411,7 @@
     background: var(--ink);
     color: var(--foam);
     border-radius: 8px;
-    padding: 48px 40px;
+    padding: 32px 24px;
     text-align: center;
     position: relative;
     overflow: hidden;
@@ -424,7 +424,8 @@
   }
   .buy-panel > * { position: relative; }
 
-  .buy-panel h2 { color: var(--foam); }
+  .buy-panel .kicker { margin-bottom: 6px; }
+  .buy-panel h2 { color: var(--foam); margin-bottom: 4px; }
   .buy-panel .lede { color: rgba(247,244,236,0.78); margin-left: auto; margin-right: auto; }
 
   .price-tag {
@@ -432,10 +433,18 @@
     font-family: var(--heading);
     font-weight: 700;
     font-size: 38px;
-    margin: 18px 0 6px;
+    margin: 8px 0 10px;
     color: var(--aqua);
   }
   .price-note { font-size: 13px; color: rgba(247,244,236,0.6); margin-bottom: 10px; }
+  .buy-badges {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    gap: 8px 12px;
+    margin-bottom: 8px;
+  }
   .holiday-deadline-note {
     display: inline-block;
     font-family: var(--body);
@@ -447,15 +456,16 @@
     border: 1.5px solid var(--coral);
     border-radius: 999px;
     padding: 6px 16px;
-    margin-bottom: 14px;
   }
   .free-shipping-note {
     font-family: var(--body);
     font-weight: 700;
-    font-size: 22px;
-    color: var(--foam);
-    margin-bottom: 14px;
+    font-size: 13px;
+    letter-spacing: 0.02em;
+    color: var(--aqua);
   }
+  .gift-card-note { margin: 0 0 10px; font-size: 12px; }
+  .gift-card-note a { color: rgba(247,244,236,0.85); text-decoration: underline; }
 
   .buy-panel .btn {
     font-size: 17px;
@@ -470,7 +480,7 @@
      specificity. This restores the expected "hidden actually hides it". */
   [hidden] { display: none !important; }
 
-  .option-group { text-align: left; margin: 24px 0 20px; }
+  .option-group { text-align: left; margin: 14px 0 14px; }
   .option-label {
     display: block;
     font-weight: 700;
@@ -498,9 +508,9 @@
   .standard-stand-photo {
     display: block;
     width: 100%;
-    max-width: 420px;
-    margin: 14px auto 0;
-    border-radius: 14px;
+    max-width: 180px;
+    margin: 10px auto 0;
+    border-radius: 10px;
   }
 
   .swatch-row { display: flex; gap: 10px; margin-top: 2px; }
@@ -981,9 +991,11 @@
 
       <div class="price-tag" id="priceDisplay">$114</div>
 
-      <div class="holiday-deadline-note">Orders now arrive <u>after</u> Christmas</div>
-      <p style="margin:0 0 14px; font-size:13px;"><a href="gift-card.html" style="color:rgba(247,244,236,0.85); text-decoration:underline;">Giving it as a gift? Print a card for the tree &rarr;</a></p>
-      <div class="free-shipping-note">Free shipping</div>
+      <div class="buy-badges">
+        <span class="holiday-deadline-note">Orders now arrive <u>after</u> Christmas</span>
+        <span class="free-shipping-note">Free shipping</span>
+      </div>
+      <p class="gift-card-note"><a href="gift-card.html">Giving it as a gift? Print a card for the tree &rarr;</a></p>
 
       <div id="checkoutBlock">
         <div class="option-group">
