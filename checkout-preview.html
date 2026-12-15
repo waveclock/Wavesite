@@ -360,7 +360,20 @@
       </select>
       <img class="standard-stand-photo" id="standardStandPhoto" src="wooden_stand_product_photo.jpg" alt="Wave Clock on the Wooden Block Stand, white case, with a WaveClock.net keychain beside it">
       <div class="personalize-fields" id="personalizeFields" hidden>
-        <textarea class="option-input" id="standText" placeholder="Stand text (press Enter for a second line)" rows="2"></textarea>
+        <div class="stand-preview-wrap">
+          <div class="stand-preview-frame">
+            <svg id="standPreviewSvg" viewBox="0 0 182 24">
+              <path id="standFace" d="M0,24 L0,3 Q0,0 3,0 L179,0 Q182,0 182,3 L182,24 Z" stroke="#CDD0D4" stroke-width="0.3"></path>
+              <rect id="standStripe" x="0" y="22.8" width="182" height="1.2"></rect>
+              <g id="standTextGroup"></g>
+            </svg>
+          </div>
+          <p class="stand-preview-caption" id="standPreviewCaption">Loading preview&hellip;</p>
+          <p class="stand-warning" id="standWarning" hidden></p>
+          <p class="stand-warning" id="standCharWarning" hidden></p>
+        </div>
+
+        <textarea class="option-input" id="standText" placeholder="Stand text" rows="1"></textarea>
 
         <div>
           <span class="option-label">Style</span>
@@ -377,19 +390,6 @@
         <div>
           <span class="option-label">Text Color</span>
           <div class="swatch-row" id="textColorRow" role="radiogroup" aria-label="Text color"></div>
-        </div>
-
-        <div class="stand-preview-wrap">
-          <div class="stand-preview-frame">
-            <svg id="standPreviewSvg" viewBox="0 0 182 24">
-              <path id="standFace" d="M0,24 L0,3 Q0,0 3,0 L179,0 Q182,0 182,3 L182,24 Z" stroke="#CDD0D4" stroke-width="0.3"></path>
-              <rect id="standStripe" x="0" y="22.8" width="182" height="1.2"></rect>
-              <g id="standTextGroup"></g>
-            </svg>
-          </div>
-          <p class="stand-preview-caption" id="standPreviewCaption">Loading preview&hellip;</p>
-          <p class="stand-warning" id="standWarning" hidden></p>
-          <p class="stand-warning" id="standCharWarning" hidden></p>
         </div>
       </div>
     </div>
@@ -461,10 +461,7 @@
   // or a CSS font-size, so this measures real glyph outlines via
   // opentype.js against the exact .ttf files we print with, instead of
   // approximating with a CSS font.
-  const FACE_W_MM = 182, FACE_H_MM = 24;
   const SINGLE_MAX_W = 160, SINGLE_MAX_H = 19;
-  const LINE1_MAX_W = 150, LINE1_MAX_H = 10.8, LINE1_INK_BOTTOM = 12.3;
-  const LINE2_MAX_W = 150, LINE2_MAX_H = 7.8, LINE2_INK_BOTTOM = 2.5;
   const FACE_CENTER_X = 91, FACE_CENTER_Y = 12;
   const MAX_LINE_LENGTH = 40;
 
@@ -529,19 +526,6 @@
     return { d: p.toPathData(3), transform: "translate(" + tx + " " + ty + ") scale(" + s + ")", wmm: w * s, hmm: h * s };
   }
 
-  // Two-line layout anchors each line's ink bottom at an exact mm position
-  // (matching the real two-line proofs) instead of simply centering.
-  function layoutBottomAnchored(font, text, maxW, maxH, cx, inkBottomFromBottomMm) {
-    const p = font.getPath(text, 0, 0, 1000);
-    const b = p.getBoundingBox();
-    const w = b.x2 - b.x1, h = b.y2 - b.y1;
-    const s = Math.min(maxW / w, maxH / h);
-    const scaledHeight = h * s;
-    const fromTopBottom = FACE_H_MM - inkBottomFromBottomMm;
-    const cy = fromTopBottom - scaledHeight / 2;
-    return layoutLine(font, text, maxW, maxH, cx, cy);
-  }
-
   function appendPath(result, fill) {
     const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
     path.setAttribute("d", result.d);
@@ -575,31 +559,25 @@
     if (!fontsLoaded) return;
 
     const font = fonts[selectedStyle];
-    const lines = standText.value.split("\n").slice(0, 2).map(function (l) { return l.slice(0, MAX_LINE_LENGTH); });
-    const line1 = lines[0] || "";
-    const line2 = lines[1] || "";
-    const isTwoLines = line2.trim() !== "";
+    const line1 = standText.value.slice(0, MAX_LINE_LENGTH);
 
-    const unsupported = findUnsupportedChars(font, line1 + line2);
+    const unsupported = findUnsupportedChars(font, line1);
     if (unsupported.length) {
       standCharWarning.hidden = false;
       standCharWarning.textContent = "Not available in this style: " + unsupported.join(" ");
     }
 
-    if (isTwoLines) {
-      if (line1.trim() !== "") appendPath(layoutBottomAnchored(font, line1, LINE1_MAX_W, LINE1_MAX_H, FACE_CENTER_X, LINE1_INK_BOTTOM), COLOR_HEX[selectedTextColor]);
-      appendPath(layoutBottomAnchored(font, line2, LINE2_MAX_W, LINE2_MAX_H, FACE_CENTER_X, LINE2_INK_BOTTOM), COLOR_HEX[selectedTextColor]);
-    } else if (line1.trim() !== "") {
+    if (line1.trim() !== "") {
       const result = layoutLine(font, line1, SINGLE_MAX_W, SINGLE_MAX_H, FACE_CENTER_X, FACE_CENTER_Y);
       appendPath(result, COLOR_HEX[selectedTextColor]);
       if (result.hmm < 7) {
         standWarning.hidden = false;
         standWarning.className = "stand-warning stand-warning-error";
-        standWarning.textContent = "Text is too long to print clearly -- use two lines or shorter text.";
+        standWarning.textContent = "Text is too long to print clearly -- try shorter text.";
       } else if (result.hmm < 9) {
         standWarning.hidden = false;
         standWarning.className = "stand-warning";
-        standWarning.textContent = "Long text prints small -- try two lines.";
+        standWarning.textContent = "Long text prints small -- try shorter text.";
       }
     }
   }
@@ -667,14 +645,15 @@
     metadataUpdateTimer = setTimeout(updateCheckoutMetadata, 500);
   }
 
-  // Enter adds a second line (max two); caps each line at MAX_LINE_LENGTH.
+  // Single line only -- Enter exits the field instead of adding a line.
   standText.addEventListener("keydown", function (e) {
-    if (e.key === "Enter" && standText.value.split("\n").length >= 2) {
+    if (e.key === "Enter") {
       e.preventDefault();
+      standText.blur();
     }
   });
   standText.addEventListener("input", function () {
-    const capped = standText.value.split("\n").slice(0, 2).map(function (l) { return l.slice(0, MAX_LINE_LENGTH); }).join("\n");
+    const capped = standText.value.replace(/\n/g, "").slice(0, MAX_LINE_LENGTH);
     if (capped !== standText.value) {
       const pos = Math.min(standText.selectionStart, capped.length);
       standText.value = capped;
