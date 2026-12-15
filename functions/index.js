@@ -2109,7 +2109,16 @@ async function createCheckoutSessionHandler(req, res, createCheckoutSessionImpl)
   const secretKey = process.env.STRIPE_LIVE_SECRET_KEY;
   if (!secretKey || !secretKey.startsWith("sk_live_")) {
     logger.error("createCheckoutSession: STRIPE_LIVE_SECRET_KEY missing or not a live key");
-    res.status(500).json({ error: "Checkout isn't configured yet" });
+    res.status(500).json({
+      error: "Checkout isn't configured yet",
+      // Temporary diagnostic -- never the full secret, just enough to see
+      // why the guard above is rejecting it (present? right prefix? right
+      // length? stray whitespace?). Removed once this is sorted out.
+      debugPresent: !!secretKey,
+      debugLength: secretKey ? secretKey.length : 0,
+      debugPrefix: secretKey ? JSON.stringify(secretKey.slice(0, 4)) : null,
+      debugTrimmedDiffers: secretKey ? secretKey !== secretKey.trim() : null
+    });
     return;
   }
 
