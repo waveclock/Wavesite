@@ -1524,6 +1524,7 @@
   // updateCheckoutMetadata as the customer edits personalization -- NOT
   // recreated on every change.
   let currentPaymentIntentId = null;
+  let currentSessionId = null;
 
   function currentStandFields() {
     return {
@@ -1536,7 +1537,25 @@
   }
 
   async function updateCheckoutMetadata() {
-    if (!currentPaymentIntentId) return; // initial create hasn't finished yet
+    if (!currentPaymentIntentId) {
+      // With Stripe Tax enabled (live mode only -- test mode has no tax
+      // registration), Stripe defers creating the underlying PaymentIntent
+      // until it has a location to tax, so it's often still null right
+      // after the session itself is created. Check whether it exists yet
+      // before giving up on this edit.
+      if (!currentSessionId) return;
+      try {
+        const resp = await fetch(SESSION_STATUS_URL + "?session_id=" + encodeURIComponent(currentSessionId));
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.paymentIntentId) currentPaymentIntentId = data.paymentIntentId;
+        }
+      } catch (err) {
+        // Non-fatal -- just means this edit doesn't get saved; the next
+        // debounced call (or the pre-pay flush in completeCheckout) retries.
+      }
+      if (!currentPaymentIntentId) return; // still not created yet
+    }
     try {
       const resp = await fetch(UPDATE_INTENT_URL, {
         method: "POST",
@@ -1629,6 +1648,7 @@
     document.getElementById("address-element").innerHTML = "";
     document.getElementById("payment-element").innerHTML = "";
     currentPaymentIntentId = null;
+    currentSessionId = null;
     await initCheckout();
     reinitInFlight = false;
   }
@@ -1648,6 +1668,7 @@
       const data = await resp.json();
       clientSecret = data.clientSecret;
       currentPaymentIntentId = data.paymentIntentId;
+      currentSessionId = data.sessionId;
     } catch (err) {
       statusEl.textContent = "Couldn't reach checkout: " + err.message;
       statusEl.classList.add("error");

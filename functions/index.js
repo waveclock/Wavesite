@@ -2083,7 +2083,7 @@ async function testCheckoutSessionStatusHandler(req, res, retrieveCheckoutSessio
   try {
     const retrieveCheckoutSession = retrieveCheckoutSessionImpl || ((id) => require("stripe")(secretKey, { apiVersion: CHECKOUT_SESSIONS_API_VERSION }).checkout.sessions.retrieve(id));
     const session = await retrieveCheckoutSession(sessionId);
-    res.status(200).json({ status: session.status, paymentStatus: session.payment_status });
+    res.status(200).json({ status: session.status, paymentStatus: session.payment_status, paymentIntentId: session.payment_intent });
   } catch (err) {
     logger.error("testCheckoutSessionStatus failed:", err);
     res.status(502).json({ error: "Couldn't look up test checkout" });
@@ -2167,7 +2167,7 @@ async function checkoutSessionStatusHandler(req, res, retrieveCheckoutSessionImp
   try {
     const retrieveCheckoutSession = retrieveCheckoutSessionImpl || ((id) => require("stripe")(secretKey, { apiVersion: CHECKOUT_SESSIONS_API_VERSION }).checkout.sessions.retrieve(id));
     const session = await retrieveCheckoutSession(sessionId);
-    res.status(200).json({ status: session.status, paymentStatus: session.payment_status });
+    res.status(200).json({ status: session.status, paymentStatus: session.payment_status, paymentIntentId: session.payment_intent });
   } catch (err) {
     logger.error("checkoutSessionStatus failed:", err);
     res.status(502).json({ error: "Couldn't look up checkout" });

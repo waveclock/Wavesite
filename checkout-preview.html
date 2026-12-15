@@ -692,6 +692,7 @@
   // "Loading payment options..." on every keystroke) just to update what
   // the order is for.
   let currentPaymentIntentId = null;
+  let currentSessionId = null;
 
   function currentStandFields() {
     return {
@@ -704,7 +705,22 @@
   }
 
   async function updateCheckoutMetadata() {
-    if (!currentPaymentIntentId) return; // initial create hasn't finished yet
+    if (!currentPaymentIntentId) {
+      // Mirrors index.html's live-mode safety net: if Stripe ever defers
+      // creating the PaymentIntent here too, check whether it exists yet
+      // before giving up on this edit.
+      if (!currentSessionId) return;
+      try {
+        const resp = await fetch(SESSION_STATUS_URL + "?session_id=" + encodeURIComponent(currentSessionId));
+        if (resp.ok) {
+          const data = await resp.json();
+          if (data.paymentIntentId) currentPaymentIntentId = data.paymentIntentId;
+        }
+      } catch (err) {
+        // Non-fatal -- just means this edit doesn't get saved yet.
+      }
+      if (!currentPaymentIntentId) return; // still not created yet
+    }
     try {
       const resp = await fetch(UPDATE_INTENT_URL, {
         method: "POST",
@@ -777,6 +793,7 @@
       const data = await resp.json();
       clientSecret = data.clientSecret;
       currentPaymentIntentId = data.paymentIntentId;
+      currentSessionId = data.sessionId;
     } catch (err) {
       statusEl.textContent = "Couldn't reach test checkout: " + err.message;
       statusEl.classList.add("error");
