@@ -424,7 +424,6 @@
   }
   .buy-panel > * { position: relative; }
 
-  .buy-panel .kicker { margin-bottom: 6px; }
   .buy-panel h2 { color: var(--foam); margin-bottom: 4px; }
   .buy-panel .lede { color: rgba(247,244,236,0.78); margin-left: auto; margin-right: auto; }
 
@@ -437,35 +436,14 @@
     color: var(--aqua);
   }
   .price-note { font-size: 13px; color: rgba(247,244,236,0.6); margin-bottom: 10px; }
-  .buy-badges {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    align-items: center;
-    gap: 8px 12px;
-    margin-bottom: 8px;
-  }
-  .holiday-deadline-note {
-    display: inline-block;
-    font-family: var(--body);
-    font-weight: 700;
-    font-size: 13px;
-    letter-spacing: 0.02em;
-    color: var(--foam);
-    background: rgba(201,116,86,0.22);
-    border: 1.5px solid var(--coral);
-    border-radius: 999px;
-    padding: 6px 16px;
-  }
   .free-shipping-note {
     font-family: var(--body);
     font-weight: 700;
     font-size: 13px;
     letter-spacing: 0.02em;
     color: var(--aqua);
+    margin-bottom: 8px;
   }
-  .gift-card-note { margin: 0 0 10px; font-size: 12px; }
-  .gift-card-note a { color: rgba(247,244,236,0.85); text-decoration: underline; }
 
   .buy-panel .btn {
     font-size: 17px;
@@ -986,16 +964,11 @@
 <section id="buy">
   <div class="wrap">
     <div class="buy-panel">
-      <p class="kicker" style="color:var(--aqua);">Own one</p>
       <h2>Get your Wave Clock</h2>
 
       <div class="price-tag" id="priceDisplay">$114</div>
 
-      <div class="buy-badges">
-        <span class="holiday-deadline-note">Orders now arrive <u>after</u> Christmas</span>
-        <span class="free-shipping-note">Free shipping</span>
-      </div>
-      <p class="gift-card-note"><a href="gift-card.html">Giving it as a gift? Print a card for the tree &rarr;</a></p>
+      <div class="free-shipping-note">Free shipping</div>
 
       <div id="checkoutBlock">
         <div class="option-group">
