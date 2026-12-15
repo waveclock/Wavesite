@@ -2040,7 +2040,7 @@ async function createTestCheckoutSessionHandler(req, res, createCheckoutSessionI
     });
   } catch (err) {
     logger.error("createTestCheckoutSession failed:", err);
-    res.status(502).json({ error: "Couldn't start test checkout" });
+    res.status(502).json({ error: "Couldn't start test checkout", detail: err.message });
   }
 }
 
