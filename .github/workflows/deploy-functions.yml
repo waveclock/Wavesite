@@ -7,7 +7,7 @@ name: Deploy Firebase Functions
 # mobile web UI, or via the Actions API), for a deploy that isn't tied to
 # a fresh push -- e.g. re-running after a transient failure.
 #
-# Needs three repo secrets to work:
+# Needs four repo secrets to work:
 # - FIREBASE_SERVICE_ACCOUNT, a Google Cloud service account key (JSON)
 #   with permission to deploy Cloud Functions for the waveclock Firebase
 #   project. See functions/README.md for how to create it.
@@ -28,6 +28,12 @@ name: Deploy Firebase Functions
 #   The function itself also refuses to run at all unless this value
 #   starts with sk_test_, as a second guard against it ever moving real
 #   money.
+# - STRIPE_LIVE_SECRET_KEY, the real Stripe LIVE MODE secret key (starts
+#   with sk_live_) that createCheckoutSession (see functions/index.js)
+#   uses for the real production checkout embedded on index.html. Same
+#   .env.waveclock pattern as above; that function refuses to run at all
+#   unless this value starts with sk_live_, the mirror image of the test
+#   guard, so a misconfigured key can never run the wrong function.
 on:
   push:
     branches: [main]
@@ -80,6 +86,7 @@ jobs:
         run: |
           echo "WAVECLOCK_MINT_SECRET=${{ secrets.WAVECLOCK_MINT_SECRET }}" > .env.waveclock
           echo "STRIPE_TEST_SECRET_KEY=${{ secrets.STRIPE_TEST_SECRET_KEY }}" >> .env.waveclock
+          echo "STRIPE_LIVE_SECRET_KEY=${{ secrets.STRIPE_LIVE_SECRET_KEY }}" >> .env.waveclock
 
       - name: Deploy to Firebase
         run: npx firebase-tools@13 deploy --only functions --project waveclock --non-interactive

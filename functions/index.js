@@ -1844,6 +1844,18 @@ exports.coastOrientationReport = onRequest({ cors: false, region: "us-central1" 
 // key is present and starts with "sk_test_" -- a hard guard against
 // this ever moving real money, even by future misconfiguration.
 const CHECKOUT_PREVIEW_AMOUNT_CENTS = 11400; // $114, matches the real product's price
+const PERSONALIZED_STAND_SURCHARGE_CENTS = 500; // $5 more for a personalized stand
+function checkoutAmountCents(standOption) {
+  return CHECKOUT_PREVIEW_AMOUNT_CENTS + (standOption === "personalized" ? PERSONALIZED_STAND_SURCHARGE_CENTS : 0);
+}
+// The real "Waveclock" Product behind the live Payment Link
+// (plink_1Uk3luRxLETQHOMNw3ADEv2q) -- reused here via price_data.product so
+// live orders keep reporting under the same product instead of a disposable
+// ad hoc one, while still letting the amount vary with the stand surcharge
+// (a single fixed Price object couldn't do that). There's no test-mode
+// equivalent product, so the test session below still uses inline
+// product_data.
+const WAVECLOCK_LIVE_PRODUCT_ID = "prod_Vlava2Fmoc7hwz";
 // ui_mode: "elements" on a Checkout Session requires a newer API version
 // than this account's default -- without this, Stripe rejects the create
 // call outright with "Invalid ui_mode: elements. In order to use ui_mode:
@@ -2026,7 +2038,7 @@ async function createTestCheckoutSessionHandler(req, res, createCheckoutSessionI
       line_items: [{
         price_data: {
           currency: "usd",
-          unit_amount: CHECKOUT_PREVIEW_AMOUNT_CENTS,
+          unit_amount: checkoutAmountCents(metadata.stand_option),
           product_data: { name: "WaveClock" }
         },
         quantity: 1
@@ -2080,7 +2092,124 @@ async function testCheckoutSessionStatusHandler(req, res, retrieveCheckoutSessio
 
 exports.testCheckoutSessionStatus = onRequest({ cors: true, region: "us-central1" }, testCheckoutSessionStatusHandler);
 
+// ================= Real production checkout (index.html) =================
+// Mirrors createTestCheckoutSession/testCheckoutSessionStatus/
+// updateTestCheckoutIntentMetadata above exactly, except it uses
+// STRIPE_LIVE_SECRET_KEY (a real sk_live_ key, a separate repo secret --
+// see deploy-functions.yml) and refuses to run at all unless that key
+// starts with "sk_live_". Kept as fully separate handlers rather than one
+// shared implementation switched by a flag, so a bug or typo can never
+// blur which key a given request actually runs under.
+async function createCheckoutSessionHandler(req, res, createCheckoutSessionImpl) {
+  if (req.method !== "POST") {
+    res.status(405).json({ error: "POST required" });
+    return;
+  }
+
+  const secretKey = process.env.STRIPE_LIVE_SECRET_KEY;
+  if (!secretKey || !secretKey.startsWith("sk_live_")) {
+    logger.error("createCheckoutSession: STRIPE_LIVE_SECRET_KEY missing or not a live key");
+    res.status(500).json({ error: "Checkout isn't configured yet" });
+    return;
+  }
+
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const metadata = sanitizeStandMetadata(body);
+  const origin = (req.get && req.get("origin")) || "https://waveclock.net";
+
+  try {
+    const createCheckoutSession = createCheckoutSessionImpl || ((params) => require("stripe")(secretKey, { apiVersion: CHECKOUT_SESSIONS_API_VERSION }).checkout.sessions.create(params));
+    const session = await createCheckoutSession({
+      ui_mode: "elements",
+      mode: "payment",
+      line_items: [{
+        price_data: {
+          currency: "usd",
+          unit_amount: checkoutAmountCents(metadata.stand_option),
+          product: WAVECLOCK_LIVE_PRODUCT_ID
+        },
+        quantity: 1
+      }],
+      return_url: `${origin}/index.html?session_id={CHECKOUT_SESSION_ID}`,
+      automatic_tax: { enabled: true },
+      shipping_address_collection: { allowed_countries: ["US"] },
+      phone_number_collection: { enabled: true },
+      allowed_payment_method_types: ["card"],
+      payment_intent_data: { metadata }
+    });
+    res.status(200).json({
+      clientSecret: session.client_secret,
+      sessionId: session.id,
+      paymentIntentId: session.payment_intent
+    });
+  } catch (err) {
+    logger.error("createCheckoutSession failed:", err);
+    res.status(502).json({ error: "Couldn't start checkout" });
+  }
+}
+
+exports.createCheckoutSession = onRequest({ cors: true, region: "us-central1" }, createCheckoutSessionHandler);
+
+async function checkoutSessionStatusHandler(req, res, retrieveCheckoutSessionImpl) {
+  const sessionId = typeof req.query.session_id === "string" ? req.query.session_id : "";
+  if (!sessionId.startsWith("cs_")) {
+    res.status(400).json({ error: "session_id must be a Checkout Session id" });
+    return;
+  }
+
+  const secretKey = process.env.STRIPE_LIVE_SECRET_KEY;
+  if (!secretKey || !secretKey.startsWith("sk_live_")) {
+    logger.error("checkoutSessionStatus: STRIPE_LIVE_SECRET_KEY missing or not a live key");
+    res.status(500).json({ error: "Checkout isn't configured yet" });
+    return;
+  }
+
+  try {
+    const retrieveCheckoutSession = retrieveCheckoutSessionImpl || ((id) => require("stripe")(secretKey, { apiVersion: CHECKOUT_SESSIONS_API_VERSION }).checkout.sessions.retrieve(id));
+    const session = await retrieveCheckoutSession(sessionId);
+    res.status(200).json({ status: session.status, paymentStatus: session.payment_status });
+  } catch (err) {
+    logger.error("checkoutSessionStatus failed:", err);
+    res.status(502).json({ error: "Couldn't look up checkout" });
+  }
+}
+
+exports.checkoutSessionStatus = onRequest({ cors: true, region: "us-central1" }, checkoutSessionStatusHandler);
+
+async function updateCheckoutIntentMetadataHandler(req, res, updatePaymentIntentImpl) {
+  if (req.method !== "POST") {
+    res.status(405).json({ error: "POST required" });
+    return;
+  }
+
+  const secretKey = process.env.STRIPE_LIVE_SECRET_KEY;
+  if (!secretKey || !secretKey.startsWith("sk_live_")) {
+    logger.error("updateCheckoutIntentMetadata: STRIPE_LIVE_SECRET_KEY missing or not a live key");
+    res.status(500).json({ error: "Checkout isn't configured yet" });
+    return;
+  }
+
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const paymentIntentId = typeof body.payment_intent_id === "string" ? body.payment_intent_id : "";
+  if (!paymentIntentId.startsWith("pi_")) {
+    res.status(400).json({ error: "payment_intent_id must be a PaymentIntent id" });
+    return;
+  }
+  const metadata = sanitizeStandMetadata(body);
+
+  try {
+    const updatePaymentIntent = updatePaymentIntentImpl || ((id, params) => require("stripe")(secretKey).paymentIntents.update(id, params));
+    await updatePaymentIntent(paymentIntentId, { metadata });
+    res.status(200).json({ ok: true });
+  } catch (err) {
+    logger.error("updateCheckoutIntentMetadata failed:", err);
+    res.status(502).json({ error: "Couldn't update checkout" });
+  }
+}
+
+exports.updateCheckoutIntentMetadata = onRequest({ cors: true, region: "us-central1" }, updateCheckoutIntentMetadataHandler);
+
 // Exposed for the mocked-bucket/mocked-req-res tests in test/orchestration.test.js
 // -- harmless extra export, Firebase only picks up trigger-shaped exports
 // when deploying.
-exports._internal = { processDevice, deviceIdFromDynamicPath, deleteIfExists, getOrGenerateBeachBuddyArt, espnProxyHandler, newsProxyHandler, astroProxyHandler, astroTimelineProxyHandler, beachDayProxyHandler, beachFlagProxyHandler, liveMusicProxyHandler, ocnjEventsProxyHandler, hurricaneTrackerProxyHandler, streetWaterProxyHandler, imagenProxyHandler, inkBlotProxyHandler, teamsnapProxyHandler, tideTagProxyHandler, keychainScreensProxyHandler, pairTideTagHandler, requestPairCodeHandler, redeemPairCodeHandler, deviceLinkStatusHandler, unpairDeviceHandler, mintTideTagBatchHandler, backfillDeviceTagLinksHandler, coastOrientationReportHandler, coastlineProxyHandler, createTestCheckoutIntentHandler, updateTestCheckoutIntentMetadataHandler, createTestCheckoutSessionHandler, testCheckoutSessionStatusHandler, ALLOWED_LEAGUES, isEspnCdnUrl };
+exports._internal = { processDevice, deviceIdFromDynamicPath, deleteIfExists, getOrGenerateBeachBuddyArt, espnProxyHandler, newsProxyHandler, astroProxyHandler, astroTimelineProxyHandler, beachDayProxyHandler, beachFlagProxyHandler, liveMusicProxyHandler, ocnjEventsProxyHandler, hurricaneTrackerProxyHandler, streetWaterProxyHandler, imagenProxyHandler, inkBlotProxyHandler, teamsnapProxyHandler, tideTagProxyHandler, keychainScreensProxyHandler, pairTideTagHandler, requestPairCodeHandler, redeemPairCodeHandler, deviceLinkStatusHandler, unpairDeviceHandler, mintTideTagBatchHandler, backfillDeviceTagLinksHandler, coastOrientationReportHandler, coastlineProxyHandler, createTestCheckoutIntentHandler, updateTestCheckoutIntentMetadataHandler, createTestCheckoutSessionHandler, testCheckoutSessionStatusHandler, createCheckoutSessionHandler, checkoutSessionStatusHandler, updateCheckoutIntentMetadataHandler, ALLOWED_LEAGUES, isEspnCdnUrl };
