@@ -401,8 +401,8 @@
 
     <div class="card-fallback" id="cardFallback" hidden>
       <div class="card-fallback-divider">Card details</div>
-      <input type="email" class="option-input" id="cardEmail" placeholder="Email" autocomplete="email" required style="margin-bottom:12px;">
-      <div id="address-element"></div>
+      <div id="contact-details-element"></div>
+      <div id="address-element" style="margin-top:12px;"></div>
       <div id="payment-element" style="margin-top:12px;"></div>
       <button type="button" class="pay-card-btn" id="cardPayBtn">Pay $114 &rarr;</button>
       <p class="checkout-status" id="cardStatus"></p>
@@ -427,18 +427,16 @@
   // only ever lives server-side in STRIPE_TEST_SECRET_KEY.
   const STRIPE_TEST_PUBLISHABLE_KEY = "pk_test_51Tr661RxLETQHOMNplOJhtSPKZymzYOSNmLF4AODWCFJWG1zW2atqLJGMYvjEyb0AxYahEgtJ1bDfM95TOYn2xmX00sFIi7tra";
 
-  const CREATE_INTENT_URL = "https://us-central1-waveclock.cloudfunctions.net/createTestCheckoutIntent";
+  // Checkout Sessions, not a bare PaymentIntent -- see the matching comment
+  // in functions/index.js above createTestCheckoutSessionHandler for why
+  // (Stripe Tax, which the real live Payment Link already uses, needs a
+  // Checkout Session). updateTestCheckoutIntentMetadata is unchanged and
+  // reused: a "payment" mode session creates its PaymentIntent immediately,
+  // so the same create-once-then-patch-metadata endpoint still works --
+  // just point it at the session's payment_intent id.
+  const CREATE_SESSION_URL = "https://us-central1-waveclock.cloudfunctions.net/createTestCheckoutSession";
   const UPDATE_INTENT_URL = "https://us-central1-waveclock.cloudfunctions.net/updateTestCheckoutIntentMetadata";
-
-  const FREE_SHIPPING_RATE = {
-    id: "free",
-    amount: 0,
-    displayName: "Free shipping",
-    deliveryEstimate: {
-      minimum: { unit: "business_day", value: 5 },
-      maximum: { unit: "business_day", value: 10 }
-    }
-  };
+  const SESSION_STATUS_URL = "https://us-central1-waveclock.cloudfunctions.net/testCheckoutSessionStatus";
 
   const standSelect = document.getElementById("standSelect");
   const personalizeFields = document.getElementById("personalizeFields");
@@ -450,7 +448,6 @@
   const cardToggleBtn = document.getElementById("cardToggleBtn");
   const cardFallback = document.getElementById("cardFallback");
   const cardPayBtn = document.getElementById("cardPayBtn");
-  const cardEmail = document.getElementById("cardEmail");
   const cardStatus = document.getElementById("cardStatus");
 
   // ===== Stand preview: matches the real print pipeline exactly =====
@@ -719,11 +716,47 @@
     }
   }
 
-  if (!STRIPE_TEST_PUBLISHABLE_KEY || STRIPE_TEST_PUBLISHABLE_KEY.indexOf("REPLACE_ME") !== -1) {
+  // A return from Checkout always lands back on this same page with
+  // ?session_id=... (ui_mode: "elements" redirects to return_url after any
+  // confirm attempt, success or not -- it doesn't resolve inline the way a
+  // bare PaymentIntent confirm can). So this page has two jobs depending on
+  // whether that param is present: show the checkout, or report how a just-
+  // completed one went.
+  const returningSessionId = new URLSearchParams(window.location.search).get("session_id");
+
+  if (returningSessionId) {
+    showReturnStatus(returningSessionId);
+  } else if (!STRIPE_TEST_PUBLISHABLE_KEY || STRIPE_TEST_PUBLISHABLE_KEY.indexOf("REPLACE_ME") !== -1) {
     statusEl.textContent = "Stripe test publishable key isn't set yet -- edit checkout-preview.html.";
     statusEl.classList.add("error");
   } else {
     initCheckout();
+  }
+
+  async function showReturnStatus(sessionId) {
+    const optionGroup = document.querySelector(".option-group");
+    if (optionGroup) optionGroup.style.display = "none";
+    mountEl.style.display = "none";
+    cardToggleBtn.hidden = true;
+    cardFallback.hidden = true;
+    statusEl.classList.remove("error");
+    statusEl.textContent = "Checking your payment…";
+
+    try {
+      const resp = await fetch(SESSION_STATUS_URL + "?session_id=" + encodeURIComponent(sessionId));
+      if (!resp.ok) throw new Error("server returned " + resp.status);
+      const data = await resp.json();
+      if (data.status === "complete" && data.paymentStatus === "paid") {
+        statusEl.style.display = "none";
+        successBox.classList.add("visible");
+      } else {
+        statusEl.textContent = "Payment didn't go through. Reload this page (without changing the link) to try again.";
+        statusEl.classList.add("error");
+      }
+    } catch (err) {
+      statusEl.textContent = "Couldn't check your payment: " + err.message;
+      statusEl.classList.add("error");
+    }
   }
 
   async function initCheckout() {
@@ -732,7 +765,7 @@
 
     let clientSecret;
     try {
-      const resp = await fetch(CREATE_INTENT_URL, {
+      const resp = await fetch(CREATE_SESSION_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(currentStandFields())
@@ -740,7 +773,7 @@
       if (!resp.ok) throw new Error("server returned " + resp.status);
       const data = await resp.json();
       clientSecret = data.clientSecret;
-      currentPaymentIntentId = data.id;
+      currentPaymentIntentId = data.paymentIntentId;
     } catch (err) {
       statusEl.textContent = "Couldn't reach test checkout: " + err.message;
       statusEl.classList.add("error");
@@ -756,79 +789,70 @@
     // earlier attempts got this backwards and made the labels invisible.
     const darkOnWhite = "#1F3347";
     const lightOnDark = "rgba(247,244,236,0.85)";
-    const elements = stripe.elements({
+    const checkout = await stripe.initCheckoutElementsSdk({
       clientSecret,
-      appearance: {
-        theme: "night",
-        variables: {
-          colorPrimary: "#5FADA6",
-          colorBackground: "#ffffff",
-          colorText: darkOnWhite,
-          colorTextSecondary: lightOnDark,
-          colorTextPlaceholder: "rgba(31,51,71,0.45)",
-          fontFamily: "'Work Sans', -apple-system, sans-serif"
-        },
-        rules: {
-          ".Label": { color: lightOnDark },
-          ".Label--resting": { color: lightOnDark },
-          ".Label--floating": { color: lightOnDark },
-          ".Label--empty": { color: lightOnDark }
+      elementsOptions: {
+        appearance: {
+          theme: "night",
+          variables: {
+            colorPrimary: "#5FADA6",
+            colorBackground: "#ffffff",
+            colorText: darkOnWhite,
+            colorTextSecondary: lightOnDark,
+            colorTextPlaceholder: "rgba(31,51,71,0.45)",
+            fontFamily: "'Work Sans', -apple-system, sans-serif"
+          },
+          rules: {
+            ".Label": { color: lightOnDark },
+            ".Label--resting": { color: lightOnDark },
+            ".Label--floating": { color: lightOnDark },
+            ".Label--empty": { color: lightOnDark }
+          }
         }
       }
     });
-    const expressCheckoutElement = elements.create("expressCheckout", {
+    const expressCheckoutElement = checkout.createExpressCheckoutElement({
       emailRequired: true,
-      shippingAddressRequired: true,
-      shippingRates: [FREE_SHIPPING_RATE]
+      shippingAddressRequired: true
     });
 
     // Shared by the wallet button's own confirm step and the card
-    // fallback's "Pay" button -- both confirm the SAME PaymentIntent, just
-    // triggered by a different UI. targetStatusEl gets the error message
-    // (if any) so it shows up next to whichever control was used.
-    async function completeCheckout(targetStatusEl, email) {
+    // fallback's "Pay" button -- both confirm the SAME Checkout Session,
+    // just triggered by a different UI. targetStatusEl gets the error
+    // message (if any) so it shows up next to whichever control was used.
+    // On success there's nothing left to do here: Checkout itself
+    // redirects to return_url, which is this same page with ?session_id=.
+    async function completeCheckout(targetStatusEl) {
       // Flush any pending debounced edit first, so a change made less than
       // 500ms before paying isn't lost.
       clearTimeout(metadataUpdateTimer);
       await updateCheckoutMetadata();
 
-      // The wallet (Express Checkout Element) already collects email itself
-      // (emailRequired: true) and attaches it automatically. The card form
-      // has no email field of its own, so its caller passes one in here.
-      const confirmParams = { return_url: window.location.href };
-      if (email) confirmParams.payment_method_data = { billing_details: { email } };
-
-      const { error } = await stripe.confirmPayment({
-        elements,
-        clientSecret,
-        confirmParams,
-        redirect: "if_required"
-      });
+      const { actions } = await checkout.loadActions();
+      const error = await actions.confirm();
       if (error) {
         targetStatusEl.textContent = error.message || "Payment failed.";
         targetStatusEl.classList.add("error");
         return false;
       }
-      mountEl.style.display = "none";
-      statusEl.style.display = "none";
-      cardToggleBtn.hidden = true;
-      cardFallback.hidden = true;
-      successBox.classList.add("visible");
       return true;
     }
 
     // Offered to every customer, not just ones without a wallet -- the
-    // form itself (card number, shipping address) stays closed until they
+    // form itself (name, address, card number) stays closed until they
     // actually tap this, so it doesn't compete with the one-tap Apple Pay /
-    // Google Pay button for attention.
+    // Google Pay button for attention. Contact Details collects email (its
+    // confirm() includes it automatically, unlike the old plain <input>
+    // this replaced), mounted before Address per Stripe's own recommended
+    // order, which in turn mounts before Payment so Payment can detect and
+    // hide its own redundant billing-address fields.
     let cardElementsMounted = false;
     function mountCardFallback() {
       if (cardElementsMounted) return;
       cardElementsMounted = true;
-      const addressElement = elements.create("address", { mode: "shipping" });
-      addressElement.mount("#address-element");
-      const paymentElement = elements.create("payment");
-      paymentElement.mount("#payment-element");
+      checkout.createContactDetailsElement().mount("#contact-details-element");
+      checkout.createShippingAddressElement().mount("#address-element");
+      checkout.createPaymentElement().mount("#payment-element");
     }
 
     cardToggleBtn.hidden = false;
@@ -842,10 +866,6 @@
       statusEl.textContent = event.availablePaymentMethods ? "" : "No Apple Pay or Google Pay available in this browser.";
     });
 
-    expressCheckoutElement.on("shippingaddresschange", function (event) {
-      event.resolve({ shippingRates: [FREE_SHIPPING_RATE] });
-    });
-
     expressCheckoutElement.on("confirm", function () {
       completeCheckout(statusEl);
     });
@@ -853,17 +873,10 @@
     expressCheckoutElement.mount(mountEl);
 
     cardPayBtn.addEventListener("click", async function () {
-      const email = cardEmail.value.trim();
-      if (!email || !cardEmail.checkValidity()) {
-        cardStatus.classList.add("error");
-        cardStatus.textContent = "Enter your email to continue.";
-        cardEmail.focus();
-        return;
-      }
       cardPayBtn.disabled = true;
       cardStatus.classList.remove("error");
       cardStatus.textContent = "Processing…";
-      const ok = await completeCheckout(cardStatus, email);
+      const ok = await completeCheckout(cardStatus);
       if (!ok) cardPayBtn.disabled = false;
       else cardStatus.textContent = "";
     });

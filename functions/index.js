@@ -1977,7 +1977,105 @@ async function updateTestCheckoutIntentMetadataHandler(req, res, updatePaymentIn
 
 exports.updateTestCheckoutIntentMetadata = onRequest({ cors: true, region: "us-central1" }, updateTestCheckoutIntentMetadataHandler);
 
+// Checkout Sessions, not a bare PaymentIntent, because the real production
+// checkout (the live Stripe Payment Link this preview is meant to replace)
+// has Stripe Tax turned on (automatic_tax), and Stripe Tax isn't available
+// through a hand-rolled PaymentIntent + Elements integration -- only
+// Checkout Sessions compute it automatically. "elements" ui_mode still lets
+// this page compose its own Express Checkout / Address / Payment Elements
+// (same as before) instead of handing the whole page to Stripe.
+//
+// allowed_payment_method_types (not payment_method_types -- that's a
+// PaymentIntent-only field) filters the Dashboard's dynamically-eligible
+// methods down to card only; Link's own bundled extras (Instant Bank
+// Payments, Klarna) are controlled separately via the Link toggle in
+// Payment Method settings, not by this field.
+//
+// A "payment" mode Checkout Session creates its underlying PaymentIntent
+// immediately (session.payment_intent), so the existing
+// updateTestCheckoutIntentMetadata endpoint above -- built for the
+// create-once-then-patch-metadata pattern -- keeps working unchanged: just
+// point it at this session's payment_intent id.
+async function createTestCheckoutSessionHandler(req, res, createCheckoutSessionImpl) {
+  if (req.method !== "POST") {
+    res.status(405).json({ error: "POST required" });
+    return;
+  }
+
+  const secretKey = process.env.STRIPE_TEST_SECRET_KEY;
+  if (!secretKey || !secretKey.startsWith("sk_test_")) {
+    logger.error("createTestCheckoutSession: STRIPE_TEST_SECRET_KEY missing or not a test key");
+    res.status(500).json({ error: "Test checkout isn't configured yet" });
+    return;
+  }
+
+  const body = req.body && typeof req.body === "object" ? req.body : {};
+  const metadata = sanitizeStandMetadata(body);
+  const origin = (req.get && req.get("origin")) || "https://waveclock.net";
+
+  try {
+    const createCheckoutSession = createCheckoutSessionImpl || ((params) => require("stripe")(secretKey).checkout.sessions.create(params));
+    const session = await createCheckoutSession({
+      ui_mode: "elements",
+      mode: "payment",
+      line_items: [{
+        price_data: {
+          currency: "usd",
+          unit_amount: CHECKOUT_PREVIEW_AMOUNT_CENTS,
+          product_data: { name: "WaveClock" }
+        },
+        quantity: 1
+      }],
+      return_url: `${origin}/checkout-preview.html?session_id={CHECKOUT_SESSION_ID}`,
+      automatic_tax: { enabled: true },
+      shipping_address_collection: { allowed_countries: ["US"] },
+      phone_number_collection: { enabled: true },
+      allowed_payment_method_types: ["card"],
+      payment_intent_data: { metadata }
+    });
+    res.status(200).json({
+      clientSecret: session.client_secret,
+      sessionId: session.id,
+      paymentIntentId: session.payment_intent
+    });
+  } catch (err) {
+    logger.error("createTestCheckoutSession failed:", err);
+    res.status(502).json({ error: "Couldn't start test checkout" });
+  }
+}
+
+exports.createTestCheckoutSession = onRequest({ cors: true, region: "us-central1" }, createTestCheckoutSessionHandler);
+
+// Backs checkout-preview.html's return-page step: after Checkout redirects
+// back with ?session_id=..., the page calls this to find out whether the
+// payment actually went through before showing its success message.
+async function testCheckoutSessionStatusHandler(req, res, retrieveCheckoutSessionImpl) {
+  const sessionId = typeof req.query.session_id === "string" ? req.query.session_id : "";
+  if (!sessionId.startsWith("cs_")) {
+    res.status(400).json({ error: "session_id must be a Checkout Session id" });
+    return;
+  }
+
+  const secretKey = process.env.STRIPE_TEST_SECRET_KEY;
+  if (!secretKey || !secretKey.startsWith("sk_test_")) {
+    logger.error("testCheckoutSessionStatus: STRIPE_TEST_SECRET_KEY missing or not a test key");
+    res.status(500).json({ error: "Test checkout isn't configured yet" });
+    return;
+  }
+
+  try {
+    const retrieveCheckoutSession = retrieveCheckoutSessionImpl || ((id) => require("stripe")(secretKey).checkout.sessions.retrieve(id));
+    const session = await retrieveCheckoutSession(sessionId);
+    res.status(200).json({ status: session.status, paymentStatus: session.payment_status });
+  } catch (err) {
+    logger.error("testCheckoutSessionStatus failed:", err);
+    res.status(502).json({ error: "Couldn't look up test checkout" });
+  }
+}
+
+exports.testCheckoutSessionStatus = onRequest({ cors: true, region: "us-central1" }, testCheckoutSessionStatusHandler);
+
 // Exposed for the mocked-bucket/mocked-req-res tests in test/orchestration.test.js
 // -- harmless extra export, Firebase only picks up trigger-shaped exports
 // when deploying.
-exports._internal = { processDevice, deviceIdFromDynamicPath, deleteIfExists, getOrGenerateBeachBuddyArt, espnProxyHandler, newsProxyHandler, astroProxyHandler, astroTimelineProxyHandler, beachDayProxyHandler, beachFlagProxyHandler, liveMusicProxyHandler, ocnjEventsProxyHandler, hurricaneTrackerProxyHandler, streetWaterProxyHandler, imagenProxyHandler, inkBlotProxyHandler, teamsnapProxyHandler, tideTagProxyHandler, keychainScreensProxyHandler, pairTideTagHandler, requestPairCodeHandler, redeemPairCodeHandler, deviceLinkStatusHandler, unpairDeviceHandler, mintTideTagBatchHandler, backfillDeviceTagLinksHandler, coastOrientationReportHandler, coastlineProxyHandler, createTestCheckoutIntentHandler, updateTestCheckoutIntentMetadataHandler, ALLOWED_LEAGUES, isEspnCdnUrl };
+exports._internal = { processDevice, deviceIdFromDynamicPath, deleteIfExists, getOrGenerateBeachBuddyArt, espnProxyHandler, newsProxyHandler, astroProxyHandler, astroTimelineProxyHandler, beachDayProxyHandler, beachFlagProxyHandler, liveMusicProxyHandler, ocnjEventsProxyHandler, hurricaneTrackerProxyHandler, streetWaterProxyHandler, imagenProxyHandler, inkBlotProxyHandler, teamsnapProxyHandler, tideTagProxyHandler, keychainScreensProxyHandler, pairTideTagHandler, requestPairCodeHandler, redeemPairCodeHandler, deviceLinkStatusHandler, unpairDeviceHandler, mintTideTagBatchHandler, backfillDeviceTagLinksHandler, coastOrientationReportHandler, coastlineProxyHandler, createTestCheckoutIntentHandler, updateTestCheckoutIntentMetadataHandler, createTestCheckoutSessionHandler, testCheckoutSessionStatusHandler, ALLOWED_LEAGUES, isEspnCdnUrl };
