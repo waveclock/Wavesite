@@ -1844,6 +1844,11 @@ exports.coastOrientationReport = onRequest({ cors: false, region: "us-central1" 
 // key is present and starts with "sk_test_" -- a hard guard against
 // this ever moving real money, even by future misconfiguration.
 const CHECKOUT_PREVIEW_AMOUNT_CENTS = 11400; // $114, matches the real product's price
+// ui_mode: "elements" on a Checkout Session requires a newer API version
+// than this account's default -- without this, Stripe rejects the create
+// call outright with "Invalid ui_mode: elements. In order to use ui_mode:
+// elements, you must upgrade to Stripe API version 2026-03-25.dahlia."
+const CHECKOUT_SESSIONS_API_VERSION = "2026-03-25.dahlia";
 const STAND_TEXT_MAX_LENGTH = 40; // max characters PER LINE, per Stand_live_preview_spec_121426.md
 // Navy/Marine Blue/White match Stand_live_preview_spec_121426.md's own
 // Colours table exactly. Shark Gray isn't in that table (only in the
@@ -2014,7 +2019,7 @@ async function createTestCheckoutSessionHandler(req, res, createCheckoutSessionI
   const origin = (req.get && req.get("origin")) || "https://waveclock.net";
 
   try {
-    const createCheckoutSession = createCheckoutSessionImpl || ((params) => require("stripe")(secretKey).checkout.sessions.create(params));
+    const createCheckoutSession = createCheckoutSessionImpl || ((params) => require("stripe")(secretKey, { apiVersion: CHECKOUT_SESSIONS_API_VERSION }).checkout.sessions.create(params));
     const session = await createCheckoutSession({
       ui_mode: "elements",
       mode: "payment",
@@ -2040,7 +2045,7 @@ async function createTestCheckoutSessionHandler(req, res, createCheckoutSessionI
     });
   } catch (err) {
     logger.error("createTestCheckoutSession failed:", err);
-    res.status(502).json({ error: "Couldn't start test checkout", detail: err.message });
+    res.status(502).json({ error: "Couldn't start test checkout" });
   }
 }
 
@@ -2064,7 +2069,7 @@ async function testCheckoutSessionStatusHandler(req, res, retrieveCheckoutSessio
   }
 
   try {
-    const retrieveCheckoutSession = retrieveCheckoutSessionImpl || ((id) => require("stripe")(secretKey).checkout.sessions.retrieve(id));
+    const retrieveCheckoutSession = retrieveCheckoutSessionImpl || ((id) => require("stripe")(secretKey, { apiVersion: CHECKOUT_SESSIONS_API_VERSION }).checkout.sessions.retrieve(id));
     const session = await retrieveCheckoutSession(sessionId);
     res.status(200).json({ status: session.status, paymentStatus: session.payment_status });
   } catch (err) {
