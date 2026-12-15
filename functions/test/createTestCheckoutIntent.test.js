@@ -84,7 +84,8 @@ async function test(name, fn) {
     assert.strictEqual(res.body.clientSecret, "pi_fake_secret");
     assert.strictEqual(seenParams.amount, 11400);
     assert.strictEqual(seenParams.currency, "usd");
-    assert.deepStrictEqual(seenParams.payment_method_types, ["card"], "must not use automatic_payment_methods -- that surfaces bank debit, Amazon Pay, Link, etc. nobody asked for");
+    assert.deepStrictEqual(seenParams.payment_method_types, ["card"], "must restrict to card -- surfacing bank debit, Amazon Pay, Link, etc. isn't what this preview tests");
+    assert.deepStrictEqual(seenParams.automatic_payment_methods, { enabled: false }, "must explicitly disable Dynamic Payment Methods -- Stripe applies it by default even with an explicit payment_method_types list");
     assert.strictEqual(seenParams.metadata.stand_option, "standard");
     assert.strictEqual(seenParams.metadata.stand_text, "");
     assert.strictEqual(seenParams.metadata.stand_lines, 0);
