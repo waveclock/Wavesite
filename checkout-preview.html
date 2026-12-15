@@ -308,6 +308,43 @@
   }
   .pay-card-btn:disabled { opacity: 0.6; cursor: default; }
 
+  .promo-row { display: flex; gap: 8px; margin: 14px 0; }
+  .promo-row .option-input { flex: 1; }
+  .promo-apply-btn {
+    flex-shrink: 0;
+    font-family: var(--body);
+    font-weight: 600;
+    font-size: 14px;
+    padding: 0 18px;
+    border-radius: 8px;
+    border: 1.5px solid rgba(247,244,236,0.4);
+    background: transparent;
+    color: var(--foam);
+    cursor: pointer;
+  }
+  .promo-apply-btn:hover { background: rgba(247,244,236,0.08); }
+  .promo-apply-btn:disabled { opacity: 0.6; cursor: default; }
+  .promo-applied {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin: 14px 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--aqua);
+  }
+  .promo-remove-btn {
+    background: none;
+    border: none;
+    color: rgba(247,244,236,0.65);
+    text-decoration: underline;
+    font-size: 13px;
+    font-family: var(--body);
+    cursor: pointer;
+    padding: 0;
+  }
+
   .success-box {
     display: none;
     text-align: center;
@@ -350,7 +387,7 @@
   <div class="buy-panel">
     <p class="kicker">Own one</p>
     <h2>Get your Wave Clock</h2>
-    <div class="price-tag">$114</div>
+    <div class="price-tag" id="priceDisplay">$114</div>
 
     <div class="option-group">
       <label class="option-label" for="standSelect">Stand and Case</label>
@@ -393,6 +430,16 @@
         </div>
       </div>
     </div>
+
+    <div class="promo-row" id="promoRow">
+      <input type="text" class="option-input" id="promoCodeInput" placeholder="Promo code" autocapitalize="characters" autocomplete="off">
+      <button type="button" class="promo-apply-btn" id="promoApplyBtn">Apply</button>
+    </div>
+    <div class="promo-applied" id="promoApplied" hidden>
+      <span id="promoAppliedText"></span>
+      <button type="button" class="promo-remove-btn" id="promoRemoveBtn">Remove</button>
+    </div>
+    <p class="checkout-status" id="promoStatus" hidden></p>
 
     <div id="express-checkout-element"></div>
     <p class="checkout-status" id="checkoutStatus">Loading payment options&hellip;</p>
@@ -452,6 +499,14 @@
   const cardFallback = document.getElementById("cardFallback");
   const cardPayBtn = document.getElementById("cardPayBtn");
   const cardStatus = document.getElementById("cardStatus");
+  const priceDisplay = document.getElementById("priceDisplay");
+  const promoRow = document.getElementById("promoRow");
+  const promoCodeInput = document.getElementById("promoCodeInput");
+  const promoApplyBtn = document.getElementById("promoApplyBtn");
+  const promoApplied = document.getElementById("promoApplied");
+  const promoAppliedText = document.getElementById("promoAppliedText");
+  const promoRemoveBtn = document.getElementById("promoRemoveBtn");
+  const promoStatus = document.getElementById("promoStatus");
 
   // ===== Stand preview: matches the real print pipeline exactly =====
   // Geometry, fonts, and the ink-fit algorithm below all come from
@@ -860,6 +915,77 @@
       mountCardFallback();
       cardFallback.hidden = false;
       cardToggleBtn.hidden = true;
+    });
+
+    // Shows the real, already-formatted total Stripe computed for this
+    // session (e.g. "$102.60") after a discount is applied -- avoids
+    // re-deriving cents/dollar math ourselves just to match Stripe's own
+    // rounding and currency formatting.
+    function showDiscountedTotal(session) {
+      const totalText = session && session.total && session.total.total && session.total.total.amount;
+      if (!totalText) return;
+      if (priceDisplay) priceDisplay.textContent = totalText;
+      cardPayBtn.textContent = "Pay " + totalText + " →";
+    }
+
+    // applyPromotionCode() throws an IntegrationError if allow_promotion_codes
+    // isn't enabled on the session (a configuration bug, not a user error) --
+    // confirmed empirically against the real test API. A bad/expired code is
+    // expected to come back as a resolved error instead, matching how
+    // actions.confirm() behaves above. Handling both means this works
+    // correctly either way without needing to guess which applies.
+    promoApplyBtn.addEventListener("click", async function () {
+      const code = promoCodeInput.value.trim();
+      if (!code) return;
+      promoApplyBtn.disabled = true;
+      promoStatus.hidden = true;
+      promoStatus.classList.remove("error");
+      try {
+        const { actions } = await checkout.loadActions();
+        let error;
+        try {
+          error = await actions.applyPromotionCode(code);
+        } catch (err) {
+          error = err;
+        }
+        if (error) {
+          promoStatus.hidden = false;
+          promoStatus.classList.add("error");
+          promoStatus.textContent = error.message || "That code didn't work.";
+        } else {
+          const session = await actions.getSession();
+          const discount = session && session.total && session.total.discount;
+          promoRow.hidden = true;
+          promoApplied.hidden = false;
+          promoAppliedText.textContent = discount && discount.minorUnitsAmount > 0
+            ? "Code applied — you saved " + discount.amount
+            : "Promo code applied";
+          showDiscountedTotal(session);
+        }
+      } finally {
+        promoApplyBtn.disabled = false;
+      }
+    });
+    promoCodeInput.addEventListener("keydown", function (e) {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        promoApplyBtn.click();
+      }
+    });
+    promoRemoveBtn.addEventListener("click", async function () {
+      try {
+        const { actions } = await checkout.loadActions();
+        await actions.removePromotionCode();
+      } catch (err) {
+        // Non-fatal -- worst case the discount stays applied server-side,
+        // which only benefits the customer.
+      }
+      promoRow.hidden = false;
+      promoApplied.hidden = true;
+      promoStatus.hidden = true;
+      promoCodeInput.value = "";
+      if (priceDisplay) priceDisplay.textContent = "$114";
+      cardPayBtn.textContent = "Pay $114 →";
     });
 
     expressCheckoutElement.on("ready", function (event) {
