@@ -140,12 +140,24 @@ async function test(name, fn) {
     let seenId = null;
     await testCheckoutSessionStatusHandler(req, res, async (id) => {
       seenId = id;
-      return { status: "complete", payment_status: "paid" };
+      return { status: "complete", payment_status: "paid", payment_intent: "pi_abc123" };
     });
     assert.strictEqual(seenId, "cs_abc123");
     assert.strictEqual(res.statusCode, 200);
     assert.strictEqual(res.body.status, "complete");
     assert.strictEqual(res.body.paymentStatus, "paid");
+    assert.strictEqual(res.body.paymentIntentId, "pi_abc123");
+  });
+
+  await test("testCheckoutSessionStatus passes through a null payment_intent (deferred until tax can be computed)", async () => {
+    process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
+    const req = fakeReq("GET", {}, { session_id: "cs_abc123" });
+    const res = fakeRes();
+    await testCheckoutSessionStatusHandler(req, res, async () => {
+      return { status: "open", payment_status: "unpaid", payment_intent: null };
+    });
+    assert.strictEqual(res.statusCode, 200);
+    assert.strictEqual(res.body.paymentIntentId, null);
   });
 
   await test("testCheckoutSessionStatus returns 502 when Stripe's own call fails", async () => {

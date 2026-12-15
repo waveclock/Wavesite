@@ -2083,7 +2083,7 @@ async function testCheckoutSessionStatusHandler(req, res, retrieveCheckoutSessio
   try {
     const retrieveCheckoutSession = retrieveCheckoutSessionImpl || ((id) => require("stripe")(secretKey, { apiVersion: CHECKOUT_SESSIONS_API_VERSION }).checkout.sessions.retrieve(id));
     const session = await retrieveCheckoutSession(sessionId);
-    res.status(200).json({ status: session.status, paymentStatus: session.payment_status });
+    res.status(200).json({ status: session.status, paymentStatus: session.payment_status, paymentIntentId: session.payment_intent });
   } catch (err) {
     logger.error("testCheckoutSessionStatus failed:", err);
     res.status(502).json({ error: "Couldn't look up test checkout" });
@@ -2109,16 +2109,7 @@ async function createCheckoutSessionHandler(req, res, createCheckoutSessionImpl)
   const secretKey = process.env.STRIPE_LIVE_SECRET_KEY;
   if (!secretKey || !secretKey.startsWith("sk_live_")) {
     logger.error("createCheckoutSession: STRIPE_LIVE_SECRET_KEY missing or not a live key");
-    res.status(500).json({
-      error: "Checkout isn't configured yet",
-      // Temporary diagnostic -- never the full secret, just enough to see
-      // why the guard above is rejecting it (present? right prefix? right
-      // length? stray whitespace?). Removed once this is sorted out.
-      debugPresent: !!secretKey,
-      debugLength: secretKey ? secretKey.length : 0,
-      debugPrefix: secretKey ? JSON.stringify(secretKey.slice(0, 4)) : null,
-      debugTrimmedDiffers: secretKey ? secretKey !== secretKey.trim() : null
-    });
+    res.status(500).json({ error: "Checkout isn't configured yet" });
     return;
   }
 
@@ -2176,7 +2167,7 @@ async function checkoutSessionStatusHandler(req, res, retrieveCheckoutSessionImp
   try {
     const retrieveCheckoutSession = retrieveCheckoutSessionImpl || ((id) => require("stripe")(secretKey, { apiVersion: CHECKOUT_SESSIONS_API_VERSION }).checkout.sessions.retrieve(id));
     const session = await retrieveCheckoutSession(sessionId);
-    res.status(200).json({ status: session.status, paymentStatus: session.payment_status });
+    res.status(200).json({ status: session.status, paymentStatus: session.payment_status, paymentIntentId: session.payment_intent });
   } catch (err) {
     logger.error("checkoutSessionStatus failed:", err);
     res.status(502).json({ error: "Couldn't look up checkout" });
