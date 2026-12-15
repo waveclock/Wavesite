@@ -20,6 +20,11 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@400;500;600;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<!-- The evergreen v3 script doesn't include initCheckoutElementsSdk --
+     Stripe.js itself needs the "dahlia" release line or newer to use it,
+     matching the API version pinned server-side for Checkout Sessions. -->
+<script src="https://js.stripe.com/dahlia/stripe.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/opentype.js@1.3.4/dist/opentype.min.js"></script>
 <style>
   :root {
     --sand: #F1E6CF;
@@ -457,6 +462,203 @@
     padding: 16px 32px;
   }
 
+  /* ---------- Checkout: stand picker, live preview, Apple Pay/card ---------- */
+  /* Author rules with a `display` of their own (e.g. the swatch rows'
+     `display: flex`) otherwise beat the browser's default [hidden] rule,
+     even though hidden's a plain attribute toggle with no !important --
+     normal author CSS always wins over the UA stylesheet regardless of
+     specificity. This restores the expected "hidden actually hides it". */
+  [hidden] { display: none !important; }
+
+  .option-group { text-align: left; margin: 24px 0 20px; }
+  .option-label {
+    display: block;
+    font-weight: 700;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: rgba(247,244,236,0.65);
+    margin-bottom: 7px;
+  }
+  .option-select, .option-input {
+    width: 100%;
+    font-family: var(--body);
+    font-size: 14.5px;
+    padding: 11px 13px;
+    border-radius: 8px;
+    border: 1.5px solid rgba(247,244,236,0.3);
+    background: rgba(247,244,236,0.08);
+    color: var(--foam);
+  }
+  .option-select option { color: #1c1c1e; }
+  .option-input::placeholder { color: rgba(247,244,236,0.45); }
+  textarea.option-input { resize: none; line-height: 1.3; }
+  .personalize-fields { display: flex; flex-direction: column; gap: 14px; margin-top: 10px; text-align: left; }
+
+  .standard-stand-photo {
+    display: block;
+    width: 100%;
+    max-width: 420px;
+    margin: 14px auto 0;
+    border-radius: 14px;
+  }
+
+  .swatch-row { display: flex; gap: 10px; margin-top: 2px; }
+  .swatch {
+    position: relative;
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 2px solid rgba(247,244,236,0.35);
+    cursor: pointer;
+    padding: 0;
+  }
+  .swatch.selected {
+    border-color: var(--aqua);
+    box-shadow: 0 0 0 3px rgba(95,173,166,0.35);
+  }
+  /* Disabled (matches the other row's color) keeps its true color -- a
+     diagonal line marks it unselectable instead of fading it out. */
+  .swatch:disabled { cursor: not-allowed; }
+  .swatch:disabled::after {
+    content: "";
+    position: absolute;
+    inset: 7px;
+    border-radius: 50%;
+    background: linear-gradient(
+      to bottom right,
+      transparent calc(50% - 1.5px),
+      rgba(255,255,255,0.9) calc(50% - 1.5px),
+      rgba(255,255,255,0.9) calc(50% + 1.5px),
+      transparent calc(50% + 1.5px)
+    );
+  }
+
+  .toggle {
+    display: inline-flex;
+    background: rgba(247,244,236,0.08);
+    border: 1.5px solid rgba(247,244,236,0.3);
+    border-radius: 999px;
+    padding: 3px;
+    gap: 3px;
+    margin-top: 4px;
+  }
+  .toggle-btn {
+    font-family: var(--body);
+    font-weight: 600;
+    font-size: 13px;
+    border: none;
+    background: transparent;
+    color: rgba(247,244,236,0.7);
+    padding: 6px 14px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .toggle-btn.active { background: var(--aqua); color: #fff; }
+
+  .stand-preview-wrap { margin-top: 4px; max-width: 560px; }
+  .stand-preview-frame {
+    width: 100%;
+    border-radius: 4px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+  }
+  #standPreviewSvg { width: 100%; height: auto; display: block; }
+  .stand-preview-caption {
+    font-size: 11px;
+    color: rgba(247,244,236,0.5);
+    text-align: center;
+    margin: 6px 0 0;
+  }
+  .stand-warning {
+    font-size: 12px;
+    color: #ffcf6b;
+    text-align: center;
+    margin: 6px 0 0;
+    font-weight: 600;
+  }
+  .stand-warning.stand-warning-error { color: #ffb4a8; }
+
+  #express-checkout-element { min-height: 44px; margin-bottom: 10px; }
+
+  .checkout-status {
+    font-size: 13px;
+    color: rgba(247,244,236,0.65);
+    text-align: center;
+    margin-top: 4px;
+  }
+  .checkout-status.error { color: #ffb4a8; font-weight: 600; }
+
+  /* Card option -- always offered, form stays closed until tapped */
+  .card-toggle-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    height: 44px;
+    font-family: var(--body);
+    font-weight: 600;
+    font-size: 15px;
+    border-radius: 10px;
+    border: 1.5px solid rgba(247,244,236,0.4);
+    background: transparent;
+    color: var(--foam);
+    cursor: pointer;
+    margin-bottom: 4px;
+  }
+  .card-toggle-btn:hover { background: rgba(247,244,236,0.08); }
+
+  .card-fallback { margin-top: 12px; text-align: left; }
+  .card-fallback-divider {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: rgba(247,244,236,0.55);
+    font-size: 12px;
+    font-weight: 600;
+    text-align: center;
+    margin-bottom: 12px;
+  }
+  .card-fallback-divider::before, .card-fallback-divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: rgba(247,244,236,0.22);
+  }
+  .pay-card-btn {
+    display: block;
+    width: 100%;
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 15px;
+    padding: 13px 20px;
+    border-radius: 999px;
+    border: 2px solid var(--aqua);
+    background: var(--aqua);
+    color: #fff;
+    cursor: pointer;
+  }
+  .pay-card-btn:disabled { opacity: 0.6; cursor: default; }
+
+  .success-box {
+    display: none;
+    text-align: center;
+    padding: 10px 0 4px;
+  }
+  .success-box.visible { display: block; }
+  .success-check {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    background: #34c759;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 12px;
+  }
+  .success-box p { margin: 0 0 4px; font-weight: 700; font-size: 16px; }
+  .success-box span { font-size: 13px; color: rgba(247,244,236,0.7); line-height: 1.5; }
+
   /* ---------- Sticky bottom buy bar ---------- */
   .sticky-buy-bar {
     position: fixed;
@@ -618,7 +820,7 @@
   },
   "offers": {
     "@type": "Offer",
-    "url": "https://buy.stripe.com/cNiaEZ650fVO6gx43S2cg04",
+    "url": "https://waveclock.net/#buy",
     "priceCurrency": "USD",
     "price": "114",
     "availability": "https://schema.org/InStock"
@@ -782,8 +984,74 @@
       <div class="holiday-deadline-note">Orders now arrive <u>after</u> Christmas</div>
       <p style="margin:0 0 14px; font-size:13px;"><a href="gift-card.html" style="color:rgba(247,244,236,0.85); text-decoration:underline;">Giving it as a gift? Print a card for the tree &rarr;</a></p>
       <div class="free-shipping-note">Free shipping</div>
-      <div class="cta-row" style="justify-content:center;">
-        <a class="btn btn-aqua" id="orderNowBtn" href="https://buy.stripe.com/cNiaEZ650fVO6gx43S2cg04" target="_blank" rel="noopener">Order now &rarr;</a>
+
+      <div id="checkoutBlock">
+        <div class="option-group">
+          <label class="option-label" for="standSelect">Stand and Case</label>
+          <select id="standSelect" class="option-select">
+            <option value="standard" selected>Wooden Block Stand</option>
+            <option value="personalized">Personalized Stand (+$5)</option>
+          </select>
+          <img class="standard-stand-photo" id="standardStandPhoto" src="wooden_stand_product_photo.jpg" alt="Wave Clock on the Wooden Block Stand, white case, with a WaveClock.net keychain beside it">
+          <div class="personalize-fields" id="personalizeFields" hidden>
+            <textarea class="option-input" id="standText" placeholder="Stand text (press Enter for a second line)" rows="2"></textarea>
+
+            <div>
+              <span class="option-label">Style</span>
+              <div class="toggle" id="styleToggle">
+                <button type="button" class="toggle-btn active" data-style="block">Block</button>
+                <button type="button" class="toggle-btn" data-style="script">Script</button>
+              </div>
+            </div>
+
+            <div>
+              <span class="option-label">Stand Color</span>
+              <div class="swatch-row" id="standColorRow" role="radiogroup" aria-label="Stand color"></div>
+            </div>
+            <div>
+              <span class="option-label">Text Color</span>
+              <div class="swatch-row" id="textColorRow" role="radiogroup" aria-label="Text color"></div>
+            </div>
+
+            <div class="stand-preview-wrap">
+              <div class="stand-preview-frame">
+                <svg id="standPreviewSvg" viewBox="0 0 182 24">
+                  <path id="standFace" d="M0,24 L0,3 Q0,0 3,0 L179,0 Q182,0 182,3 L182,24 Z" stroke="#CDD0D4" stroke-width="0.3"></path>
+                  <rect id="standStripe" x="0" y="22.8" width="182" height="1.2"></rect>
+                  <g id="standTextGroup"></g>
+                </svg>
+              </div>
+              <p class="stand-preview-caption" id="standPreviewCaption">Loading preview&hellip;</p>
+              <p class="stand-warning" id="standWarning" hidden></p>
+              <p class="stand-warning" id="standCharWarning" hidden></p>
+            </div>
+          </div>
+        </div>
+
+        <div id="express-checkout-element"></div>
+        <p class="checkout-status" id="checkoutStatus">Loading payment options&hellip;</p>
+
+        <button type="button" class="card-toggle-btn" id="cardToggleBtn" hidden>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"></rect><line x1="2" y1="10" x2="22" y2="10"></line></svg>
+          Pay with card
+        </button>
+
+        <div class="card-fallback" id="cardFallback" hidden>
+          <div class="card-fallback-divider">Card details</div>
+          <div id="contact-details-element"></div>
+          <div id="address-element" style="margin-top:12px;"></div>
+          <div id="payment-element" style="margin-top:12px;"></div>
+          <button type="button" class="pay-card-btn" id="cardPayBtn">Pay $114 &rarr;</button>
+          <p class="checkout-status" id="cardStatus"></p>
+        </div>
+
+        <div class="success-box" id="successBox">
+          <div class="success-check">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 12 10 18 20 6"/></svg>
+          </div>
+          <p>Order confirmed!</p>
+          <span>A confirmation email is on its way from hello@waveclock.net, and we'll email you again with tracking when your clock ships. If you chose a personalized stand, we'll email you a mock-up for approval before we make it. Email hello@waveclock.net with any questions.</span>
+        </div>
       </div>
 
       <div class="keychain-bonus">
@@ -860,15 +1128,30 @@
 <div class="sticky-buy-bar" id="stickyBuyBar">
   <div class="sticky-buy-inner">
     <span class="sticky-buy-price" id="stickyBuyPrice">$114</span>
-    <a class="btn btn-aqua" href="https://buy.stripe.com/cNiaEZ650fVO6gx43S2cg04" target="_blank" rel="noopener">Order now &rarr;</a>
+    <a class="btn btn-aqua" href="#buy" id="stickyBuyLink">Order now &rarr;</a>
   </div>
 </div>
 
 <script>
+  // Scrolls to the real checkout instead of linking out -- there's only
+  // one live Apple Pay/card checkout on the page (in the buy panel);
+  // mounting a second Express Checkout Element instance just for this bar
+  // would be untested territory for no real benefit.
+  (function () {
+    var link = document.getElementById("stickyBuyLink");
+    if (!link) return;
+    link.addEventListener("click", function (e) {
+      var target = document.getElementById("buy");
+      if (!target) return;
+      e.preventDefault();
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  })();
+
   (function () {
     var bar = document.getElementById("stickyBuyBar");
     var hero = document.querySelector("header.hero");
-    var realBuyBtn = document.getElementById("orderNowBtn");
+    var realBuyBtn = document.getElementById("checkoutBlock");
     if (!bar || !hero || !realBuyBtn || !("IntersectionObserver" in window)) return;
 
     var heroVisible = true;
@@ -953,6 +1236,506 @@
   }
 
   loadRatingSummary();
+</script>
+
+<script>
+  // Real production checkout -- Apple Pay / Google Pay / card via a Stripe
+  // Checkout Session, plus the stand personalization UI. Built and verified
+  // end-to-end against Stripe TEST MODE first on checkout-preview.html (an
+  // unlinked page); this is that same architecture pointed at the live
+  // endpoints and the live publishable key. See functions/index.js's
+  // comments above createCheckoutSession/checkoutSessionStatus/
+  // updateCheckoutIntentMetadata for the server side.
+  const STRIPE_LIVE_PUBLISHABLE_KEY = "pk_live_51Tr661RxLETQHOMNfYseyAbP8Rl5J5iZeUIMsUh268SvdC77HLy6MJ78cDM79aYz9W7ofV6x9Ak93DZyTcAGW41R00xYXQjWoa";
+
+  const CREATE_SESSION_URL = "https://us-central1-waveclock.cloudfunctions.net/createCheckoutSession";
+  const UPDATE_INTENT_URL = "https://us-central1-waveclock.cloudfunctions.net/updateCheckoutIntentMetadata";
+  const SESSION_STATUS_URL = "https://us-central1-waveclock.cloudfunctions.net/checkoutSessionStatus";
+
+  const STANDARD_PRICE_DOLLARS = 114;
+  const PERSONALIZED_SURCHARGE_DOLLARS = 5;
+
+  const standSelect = document.getElementById("standSelect");
+  const personalizeFields = document.getElementById("personalizeFields");
+  const standardStandPhoto = document.getElementById("standardStandPhoto");
+  const standText = document.getElementById("standText");
+  const statusEl = document.getElementById("checkoutStatus");
+  const mountEl = document.getElementById("express-checkout-element");
+  const successBox = document.getElementById("successBox");
+  const cardToggleBtn = document.getElementById("cardToggleBtn");
+  const cardFallback = document.getElementById("cardFallback");
+  const cardPayBtn = document.getElementById("cardPayBtn");
+  const cardStatus = document.getElementById("cardStatus");
+  const priceDisplay = document.getElementById("priceDisplay");
+  const stickyBuyPrice = document.getElementById("stickyBuyPrice");
+
+  function currentPriceDollars() {
+    return STANDARD_PRICE_DOLLARS + (standSelect.value === "personalized" ? PERSONALIZED_SURCHARGE_DOLLARS : 0);
+  }
+  function updatePriceDisplay() {
+    const amount = currentPriceDollars();
+    if (priceDisplay) priceDisplay.textContent = "$" + amount;
+    if (stickyBuyPrice) stickyBuyPrice.textContent = "$" + amount;
+    cardPayBtn.textContent = "Pay $" + amount + " →";
+  }
+
+  // ===== Stand preview: matches the real print pipeline exactly =====
+  // Geometry, fonts, and the ink-fit algorithm below all come from
+  // Stand_live_preview_spec_121426.md (the fulfillment team's spec for this
+  // feature) -- see that file for the full reasoning. Short version: the
+  // print pipeline fits the actual glyph ink, not the font's line box or a
+  // CSS font-size, so this measures real glyph outlines via opentype.js
+  // against the exact .ttf files we print with, instead of approximating
+  // with a CSS font.
+  const FACE_H_MM = 24;
+  const SINGLE_MAX_W = 160, SINGLE_MAX_H = 19;
+  const LINE1_MAX_W = 150, LINE1_MAX_H = 10.8, LINE1_INK_BOTTOM = 12.3;
+  const LINE2_MAX_W = 150, LINE2_MAX_H = 7.8, LINE2_INK_BOTTOM = 2.5;
+  const FACE_CENTER_X = 91, FACE_CENTER_Y = 12;
+  const MAX_LINE_LENGTH = 40;
+
+  // Navy/Marine Blue/White hex values come straight from the fulfillment
+  // spec's Colours table. Shark Gray isn't in that table (it's only in the
+  // Payment Link's older free-text "Colors" field) -- this hex is sampled
+  // directly from a real printed "West Wildwood Weather" stand photo
+  // (averaged a clean patch of the gray surface, away from text, the
+  // specular highlight streak, and the bottom shadow).
+  const COLOR_HEX = {
+    "Navy": "#1B2A4E",
+    "Marine Blue": "#1E62AA",
+    "White": "#FAFAF7",
+    "Shark Gray": "#818285"
+  };
+  const COLOR_NAMES = Object.keys(COLOR_HEX);
+  const FONT_URLS = { block: "fonts/AlfaSlabOne-Regular.ttf", script: "fonts/Pacifico-Regular.ttf" };
+
+  let selectedStandColor = "Navy";
+  let selectedTextColor = "White";
+  let selectedStyle = "block";
+  let fonts = { block: null, script: null };
+  let fontsLoaded = false;
+
+  const standColorRow = document.getElementById("standColorRow");
+  const textColorRow = document.getElementById("textColorRow");
+  const styleToggle = document.getElementById("styleToggle");
+  const standFace = document.getElementById("standFace");
+  const standStripe = document.getElementById("standStripe");
+  const standTextGroup = document.getElementById("standTextGroup");
+  const standPreviewCaption = document.getElementById("standPreviewCaption");
+  const standWarning = document.getElementById("standWarning");
+  const standCharWarning = document.getElementById("standCharWarning");
+
+  function loadFont(url) {
+    return new Promise(function (resolve, reject) {
+      opentype.load(url, function (err, font) {
+        if (err) reject(err); else resolve(font);
+      });
+    });
+  }
+
+  Promise.all([loadFont(FONT_URLS.block), loadFont(FONT_URLS.script)]).then(function (loaded) {
+    fonts.block = loaded[0];
+    fonts.script = loaded[1];
+    fontsLoaded = true;
+    standPreviewCaption.textContent = "Actual size about 7¼\" × 1\". Side accent color will match stand or text color.";
+    renderStandPreview();
+  }).catch(function () {
+    standPreviewCaption.textContent = "Preview unavailable right now -- your order isn't affected.";
+  });
+
+  // Fits the ink (not the font's line box) uniformly inside maxW x maxH,
+  // centered at (cx, cy) in the 182x24mm SVG coordinate space.
+  function layoutLine(font, text, maxW, maxH, cx, cy) {
+    const p = font.getPath(text, 0, 0, 1000);
+    const b = p.getBoundingBox();
+    const w = b.x2 - b.x1, h = b.y2 - b.y1;
+    const s = Math.min(maxW / w, maxH / h);
+    const tx = cx - (b.x1 + w / 2) * s;
+    const ty = cy - (b.y1 + h / 2) * s;
+    return { d: p.toPathData(3), transform: "translate(" + tx + " " + ty + ") scale(" + s + ")", wmm: w * s, hmm: h * s };
+  }
+
+  // Two-line layout anchors each line's ink bottom at an exact mm position
+  // (matching the real two-line proofs) instead of simply centering.
+  function layoutBottomAnchored(font, text, maxW, maxH, cx, inkBottomFromBottomMm) {
+    const p = font.getPath(text, 0, 0, 1000);
+    const b = p.getBoundingBox();
+    const w = b.x2 - b.x1, h = b.y2 - b.y1;
+    const s = Math.min(maxW / w, maxH / h);
+    const scaledHeight = h * s;
+    const fromTopBottom = FACE_H_MM - inkBottomFromBottomMm;
+    const cy = fromTopBottom - scaledHeight / 2;
+    return layoutLine(font, text, maxW, maxH, cx, cy);
+  }
+
+  function appendPath(result, fill) {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", result.d);
+    path.setAttribute("transform", result.transform);
+    path.setAttribute("fill", fill);
+    standTextGroup.appendChild(path);
+  }
+
+  function findUnsupportedChars(font, text) {
+    const seen = new Set();
+    const bad = [];
+    for (const ch of text) {
+      if (ch === " " || ch === "\n" || seen.has(ch)) continue;
+      seen.add(ch);
+      try {
+        if (font.charToGlyph(ch).index === 0) bad.push(ch);
+      } catch (e) {
+        bad.push(ch);
+      }
+    }
+    return bad;
+  }
+
+  function renderStandPreview() {
+    standFace.setAttribute("fill", COLOR_HEX[selectedStandColor]);
+    standStripe.setAttribute("fill", COLOR_HEX[selectedTextColor]);
+    standTextGroup.innerHTML = "";
+    standWarning.hidden = true;
+    standCharWarning.hidden = true;
+
+    if (!fontsLoaded) return;
+
+    const font = fonts[selectedStyle];
+    const lines = standText.value.split("\n").slice(0, 2).map(function (l) { return l.slice(0, MAX_LINE_LENGTH); });
+    const line1 = lines[0] || "";
+    const line2 = lines[1] || "";
+    const isTwoLines = line2.trim() !== "";
+
+    const unsupported = findUnsupportedChars(font, line1 + line2);
+    if (unsupported.length) {
+      standCharWarning.hidden = false;
+      standCharWarning.textContent = "Not available in this style: " + unsupported.join(" ");
+    }
+
+    if (isTwoLines) {
+      if (line1.trim() !== "") appendPath(layoutBottomAnchored(font, line1, LINE1_MAX_W, LINE1_MAX_H, FACE_CENTER_X, LINE1_INK_BOTTOM), COLOR_HEX[selectedTextColor]);
+      appendPath(layoutBottomAnchored(font, line2, LINE2_MAX_W, LINE2_MAX_H, FACE_CENTER_X, LINE2_INK_BOTTOM), COLOR_HEX[selectedTextColor]);
+    } else if (line1.trim() !== "") {
+      const result = layoutLine(font, line1, SINGLE_MAX_W, SINGLE_MAX_H, FACE_CENTER_X, FACE_CENTER_Y);
+      appendPath(result, COLOR_HEX[selectedTextColor]);
+      if (result.hmm < 7) {
+        standWarning.hidden = false;
+        standWarning.className = "stand-warning stand-warning-error";
+        standWarning.textContent = "Text is too long to print clearly -- use two lines or shorter text.";
+      } else if (result.hmm < 9) {
+        standWarning.hidden = false;
+        standWarning.className = "stand-warning";
+        standWarning.textContent = "Long text prints small -- try two lines.";
+      }
+    }
+  }
+
+  let previewTimer = null;
+  function schedulePreviewRender() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(renderStandPreview, 50);
+  }
+
+  function buildSwatchRow(container, selected, otherSelected, onPick) {
+    container.innerHTML = "";
+    COLOR_NAMES.forEach(function (name) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      const isDisabled = name === otherSelected;
+      btn.className = "swatch" + (name === selected ? " selected" : "");
+      btn.disabled = isDisabled;
+      btn.style.background = COLOR_HEX[name];
+      btn.setAttribute("aria-label", name);
+      btn.setAttribute("aria-pressed", name === selected ? "true" : "false");
+      if (!isDisabled) btn.addEventListener("click", function () { onPick(name); });
+      container.appendChild(btn);
+    });
+  }
+
+  function renderStandColorRow() {
+    buildSwatchRow(standColorRow, selectedStandColor, selectedTextColor, function (name) {
+      selectedStandColor = name;
+      renderStandColorRow();
+      schedulePreviewRender();
+      scheduleMetadataUpdate();
+    });
+  }
+  function renderTextColorRow() {
+    buildSwatchRow(textColorRow, selectedTextColor, selectedStandColor, function (name) {
+      selectedTextColor = name;
+      renderTextColorRow();
+      schedulePreviewRender();
+      scheduleMetadataUpdate();
+    });
+  }
+  renderStandColorRow();
+  renderTextColorRow();
+
+  styleToggle.querySelectorAll(".toggle-btn").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      selectedStyle = btn.dataset.style;
+      styleToggle.querySelectorAll(".toggle-btn").forEach(function (b) { b.classList.toggle("active", b === btn); });
+      schedulePreviewRender();
+      scheduleMetadataUpdate();
+    });
+  });
+
+  // Only the stand dropdown changes the price (the $5 personalized
+  // surcharge) -- everything else (text, style, color) only patches
+  // metadata on the existing session via scheduleMetadataUpdate(), with no
+  // reload. This account can't update a Checkout Session's line items
+  // after creation, so a price change can only take effect by starting a
+  // fresh session -- a brief "Loading payment options..." reappears, same
+  // as the very first page load, but only for this one deliberate action,
+  // not on every keystroke (the exact flashing problem fixed earlier).
+  standSelect.addEventListener("change", function () {
+    personalizeFields.hidden = standSelect.value !== "personalized";
+    standardStandPhoto.hidden = standSelect.value === "personalized";
+    if (!personalizeFields.hidden) schedulePreviewRender();
+    updatePriceDisplay();
+    reinitCheckoutForNewAmount();
+  });
+
+  let metadataUpdateTimer = null;
+  function scheduleMetadataUpdate() {
+    clearTimeout(metadataUpdateTimer);
+    metadataUpdateTimer = setTimeout(updateCheckoutMetadata, 500);
+  }
+
+  // Enter adds a second line (max two); caps each line at MAX_LINE_LENGTH.
+  standText.addEventListener("keydown", function (e) {
+    if (e.key === "Enter" && standText.value.split("\n").length >= 2) {
+      e.preventDefault();
+    }
+  });
+  standText.addEventListener("input", function () {
+    const capped = standText.value.split("\n").slice(0, 2).map(function (l) { return l.slice(0, MAX_LINE_LENGTH); }).join("\n");
+    if (capped !== standText.value) {
+      const pos = Math.min(standText.selectionStart, capped.length);
+      standText.value = capped;
+      try { standText.setSelectionRange(pos, pos); } catch (e) {}
+    }
+    schedulePreviewRender();
+    scheduleMetadataUpdate();
+  });
+
+  // One Checkout Session for the life of the page (unless the stand option
+  // changes the price), created once below and then just re-described via
+  // updateCheckoutMetadata as the customer edits personalization -- NOT
+  // recreated on every change.
+  let currentPaymentIntentId = null;
+
+  function currentStandFields() {
+    return {
+      stand_option: standSelect.value,
+      stand_text: standText.value,
+      stand_style: selectedStyle,
+      stand_color: selectedStandColor,
+      text_color: selectedTextColor
+    };
+  }
+
+  async function updateCheckoutMetadata() {
+    if (!currentPaymentIntentId) return; // initial create hasn't finished yet
+    try {
+      const resp = await fetch(UPDATE_INTENT_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(Object.assign({ payment_intent_id: currentPaymentIntentId }, currentStandFields()))
+      });
+      if (!resp.ok) throw new Error("server returned " + resp.status);
+    } catch (err) {
+      // Non-fatal -- the button stays usable either way, worst case the
+      // order's metadata reflects an earlier edit.
+      console.warn("Couldn't update checkout metadata:", err.message);
+    }
+  }
+
+  // A return from Checkout always lands back on this same page with
+  // ?session_id=... (ui_mode: "elements" redirects to return_url after any
+  // confirm attempt, success or not -- it doesn't resolve inline the way a
+  // bare PaymentIntent confirm can). So this page has two jobs depending on
+  // whether that param is present: show the checkout, or report how a
+  // just-completed one went.
+  const returningSessionId = new URLSearchParams(window.location.search).get("session_id");
+
+  // Delegated to the currently-active Checkout instance's own closures --
+  // reassigned by each initCheckout() run so switching stand options
+  // (which recreates the session) never leaves a stale listener from a
+  // torn-down instance attached to these persistent buttons.
+  let activeCompleteCheckout = null;
+  let activeMountCardFallback = null;
+
+  cardToggleBtn.addEventListener("click", function () {
+    if (!activeMountCardFallback) return;
+    activeMountCardFallback();
+    cardFallback.hidden = false;
+    cardToggleBtn.hidden = true;
+  });
+
+  cardPayBtn.addEventListener("click", async function () {
+    if (!activeCompleteCheckout) return;
+    cardPayBtn.disabled = true;
+    cardStatus.classList.remove("error");
+    cardStatus.textContent = "Processing…";
+    const ok = await activeCompleteCheckout(cardStatus);
+    if (!ok) cardPayBtn.disabled = false;
+    else cardStatus.textContent = "";
+  });
+
+  if (returningSessionId) {
+    showReturnStatus(returningSessionId);
+  } else {
+    updatePriceDisplay();
+    initCheckout();
+  }
+
+  async function showReturnStatus(sessionId) {
+    const optionGroup = document.querySelector(".option-group");
+    if (optionGroup) optionGroup.style.display = "none";
+    mountEl.style.display = "none";
+    cardToggleBtn.hidden = true;
+    cardFallback.hidden = true;
+    statusEl.classList.remove("error");
+    statusEl.textContent = "Checking your payment…";
+
+    try {
+      const resp = await fetch(SESSION_STATUS_URL + "?session_id=" + encodeURIComponent(sessionId));
+      if (!resp.ok) throw new Error("server returned " + resp.status);
+      const data = await resp.json();
+      if (data.status === "complete" && data.paymentStatus === "paid") {
+        statusEl.style.display = "none";
+        successBox.classList.add("visible");
+      } else {
+        statusEl.textContent = "Payment didn't go through. Reload this page (without changing the link) to try again.";
+        statusEl.classList.add("error");
+      }
+    } catch (err) {
+      statusEl.textContent = "Couldn't check your payment: " + err.message;
+      statusEl.classList.add("error");
+    }
+  }
+
+  let reinitInFlight = false;
+  async function reinitCheckoutForNewAmount() {
+    if (reinitInFlight) return;
+    reinitInFlight = true;
+    activeCompleteCheckout = null;
+    activeMountCardFallback = null;
+    mountEl.innerHTML = "";
+    cardToggleBtn.hidden = true;
+    cardFallback.hidden = true;
+    document.getElementById("contact-details-element").innerHTML = "";
+    document.getElementById("address-element").innerHTML = "";
+    document.getElementById("payment-element").innerHTML = "";
+    currentPaymentIntentId = null;
+    await initCheckout();
+    reinitInFlight = false;
+  }
+
+  async function initCheckout() {
+    statusEl.classList.remove("error");
+    statusEl.textContent = "Loading payment options…";
+
+    let clientSecret;
+    try {
+      const resp = await fetch(CREATE_SESSION_URL, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(currentStandFields())
+      });
+      if (!resp.ok) throw new Error("server returned " + resp.status);
+      const data = await resp.json();
+      clientSecret = data.clientSecret;
+      currentPaymentIntentId = data.paymentIntentId;
+    } catch (err) {
+      statusEl.textContent = "Couldn't reach checkout: " + err.message;
+      statusEl.classList.add("error");
+      return;
+    }
+
+    const stripe = Stripe(STRIPE_LIVE_PUBLISHABLE_KEY);
+    // Field labels (Full name, Address line...) render ABOVE the white
+    // input box, directly on this panel's dark navy page background --
+    // confirmed by inspecting the real rendered Address Element -- so they
+    // need a LIGHT color. Text actually typed/placeheld INSIDE the white
+    // boxes (card number, typed values) needs a DARK color instead.
+    const darkOnWhite = "#1F3347";
+    const lightOnDark = "rgba(247,244,236,0.85)";
+    const checkout = await stripe.initCheckoutElementsSdk({
+      clientSecret,
+      elementsOptions: {
+        appearance: {
+          theme: "night",
+          variables: {
+            colorPrimary: "#5FADA6",
+            colorBackground: "#ffffff",
+            colorText: darkOnWhite,
+            colorTextSecondary: lightOnDark,
+            colorTextPlaceholder: "rgba(31,51,71,0.45)",
+            fontFamily: "'Work Sans', -apple-system, sans-serif"
+          },
+          rules: {
+            ".Label": { color: lightOnDark },
+            ".Label--resting": { color: lightOnDark },
+            ".Label--floating": { color: lightOnDark },
+            ".Label--empty": { color: lightOnDark }
+          }
+        }
+      }
+    });
+    // No emailRequired/shippingAddressRequired options here -- unlike a raw
+    // PaymentIntent's Express Checkout Element, this one is driven by the
+    // Checkout Session itself (shipping_address_collection server-side,
+    // email via the Contact Details Element).
+    const expressCheckoutElement = checkout.createExpressCheckoutElement();
+
+    // Shared by the wallet button's own confirm step and the card
+    // fallback's "Pay" button -- both confirm the SAME Checkout Session,
+    // just triggered by a different UI. On success there's nothing left to
+    // do here: Checkout itself redirects to return_url (this same page
+    // with ?session_id=).
+    async function completeCheckout(targetStatusEl) {
+      clearTimeout(metadataUpdateTimer);
+      await updateCheckoutMetadata();
+
+      const { actions } = await checkout.loadActions();
+      const error = await actions.confirm();
+      if (error) {
+        targetStatusEl.textContent = error.message || "Payment failed.";
+        targetStatusEl.classList.add("error");
+        return false;
+      }
+      return true;
+    }
+
+    // Offered to every customer, not just ones without a wallet -- the
+    // form itself (name, address, card number) stays closed until they
+    // actually tap this, so it doesn't compete with the one-tap Apple Pay /
+    // Google Pay button for attention.
+    let cardElementsMounted = false;
+    function mountCardFallback() {
+      if (cardElementsMounted) return;
+      cardElementsMounted = true;
+      checkout.createContactDetailsElement().mount("#contact-details-element");
+      checkout.createShippingAddressElement().mount("#address-element");
+      checkout.createPaymentElement().mount("#payment-element");
+    }
+
+    activeCompleteCheckout = completeCheckout;
+    activeMountCardFallback = mountCardFallback;
+
+    expressCheckoutElement.on("ready", function (event) {
+      statusEl.textContent = event.availablePaymentMethods ? "" : "No Apple Pay or Google Pay available in this browser.";
+    });
+
+    expressCheckoutElement.on("confirm", function () {
+      completeCheckout(statusEl);
+    });
+
+    expressCheckoutElement.mount(mountEl);
+    cardToggleBtn.hidden = false;
+  }
 </script>
 
 </body>
