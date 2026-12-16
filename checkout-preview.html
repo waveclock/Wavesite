@@ -882,14 +882,28 @@
       clearTimeout(metadataUpdateTimer);
       await updateCheckoutMetadata();
 
-      const { actions } = await checkout.loadActions();
-      const error = await actions.confirm();
-      if (error) {
-        targetStatusEl.textContent = error.message || "Payment failed.";
+      // loadActions()/confirm() can throw instead of resolving with an
+      // error for some failure classes -- confirmed empirically on this
+      // same `actions` object via applyPromotionCode(). Without this catch,
+      // a thrown rejection here is never seen by the Express Checkout
+      // Element's (un-awaited) "confirm" handler, so the wallet sheet
+      // (Apple Pay/Google Pay) never gets a completion signal at all and
+      // just hangs on "Processing" until the OS itself gives up, instead of
+      // showing a real failure the customer can act on or retry.
+      try {
+        const { actions } = await checkout.loadActions();
+        const error = await actions.confirm();
+        if (error) {
+          targetStatusEl.textContent = error.message || "Payment failed.";
+          targetStatusEl.classList.add("error");
+          return false;
+        }
+        return true;
+      } catch (err) {
+        targetStatusEl.textContent = (err && err.message) || "Payment failed.";
         targetStatusEl.classList.add("error");
         return false;
       }
-      return true;
     }
 
     // Offered to every customer, not just ones without a wallet -- the
