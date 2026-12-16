@@ -634,6 +634,42 @@
   }
   .pay-card-btn:disabled { opacity: 0.6; cursor: default; }
 
+  .promo-row { display: flex; gap: 8px; margin: 14px 0; }
+  .promo-row .option-input { flex: 1; }
+  .promo-apply-btn {
+    flex-shrink: 0;
+    font-family: var(--body);
+    font-weight: 600;
+    font-size: 14px;
+    padding: 0 18px;
+    border-radius: 8px;
+    border: 1.5px solid rgba(247,244,236,0.4);
+    background: transparent;
+    color: var(--foam);
+    cursor: pointer;
+  }
+  .promo-apply-btn:hover { background: rgba(247,244,236,0.08); }
+  .promo-apply-btn:disabled { opacity: 0.6; cursor: default; }
+  .promo-applied {
+    text-align: center;
+    margin: 14px 0;
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--aqua);
+  }
+  .promo-remove-btn {
+    display: block;
+    margin: 4px auto 0;
+    background: none;
+    border: none;
+    color: rgba(247,244,236,0.65);
+    text-decoration: underline;
+    font-size: 13px;
+    font-family: var(--body);
+    cursor: pointer;
+    padding: 0;
+  }
+
   .success-box {
     display: none;
     text-align: center;
@@ -1021,6 +1057,16 @@
           </div>
         </div>
 
+        <div class="promo-row" id="promoRow">
+          <input type="text" class="option-input" id="promoCodeInput" placeholder="Promo code" autocapitalize="characters" autocomplete="off">
+          <button type="button" class="promo-apply-btn" id="promoApplyBtn">Apply</button>
+        </div>
+        <div class="promo-applied" id="promoApplied" hidden>
+          <span id="promoAppliedText"></span>
+          <button type="button" class="promo-remove-btn" id="promoRemoveBtn">Remove</button>
+        </div>
+        <p class="checkout-status" id="promoStatus" hidden></p>
+
         <div class="price-ship-row">
           <span class="price-tag" id="priceDisplay">$114</span>
           <span class="free-shipping-note">Free shipping</span>
@@ -1253,6 +1299,13 @@
   const cardStatus = document.getElementById("cardStatus");
   const priceDisplay = document.getElementById("priceDisplay");
   const stickyBuyPrice = document.getElementById("stickyBuyPrice");
+  const promoRow = document.getElementById("promoRow");
+  const promoCodeInput = document.getElementById("promoCodeInput");
+  const promoApplyBtn = document.getElementById("promoApplyBtn");
+  const promoApplied = document.getElementById("promoApplied");
+  const promoAppliedText = document.getElementById("promoAppliedText");
+  const promoRemoveBtn = document.getElementById("promoRemoveBtn");
+  const promoStatus = document.getElementById("promoStatus");
 
   function currentPriceDollars() {
     return STANDARD_PRICE_DOLLARS + (standSelect.value === "personalized" ? PERSONALIZED_SURCHARGE_DOLLARS : 0);
@@ -1548,6 +1601,8 @@
   // torn-down instance attached to these persistent buttons.
   let activeCompleteCheckout = null;
   let activeMountCardFallback = null;
+  let activeApplyPromoCode = null;
+  let activeRemovePromoCode = null;
 
   cardToggleBtn.addEventListener("click", function () {
     if (!activeMountCardFallback) return;
@@ -1564,6 +1619,19 @@
     const ok = await activeCompleteCheckout(cardStatus);
     if (!ok) cardPayBtn.disabled = false;
     else cardStatus.textContent = "";
+  });
+
+  promoApplyBtn.addEventListener("click", function () {
+    if (activeApplyPromoCode) activeApplyPromoCode();
+  });
+  promoCodeInput.addEventListener("keydown", function (e) {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (activeApplyPromoCode) activeApplyPromoCode();
+    }
+  });
+  promoRemoveBtn.addEventListener("click", function () {
+    if (activeRemovePromoCode) activeRemovePromoCode();
   });
 
   if (returningSessionId) {
@@ -1605,6 +1673,8 @@
     reinitInFlight = true;
     activeCompleteCheckout = null;
     activeMountCardFallback = null;
+    activeApplyPromoCode = null;
+    activeRemovePromoCode = null;
     mountEl.innerHTML = "";
     cardToggleBtn.hidden = true;
     cardFallback.hidden = true;
@@ -1613,6 +1683,13 @@
     document.getElementById("payment-element").innerHTML = "";
     currentPaymentIntentId = null;
     currentSessionId = null;
+    // A new Checkout Session means any applied promo code is gone too --
+    // reset the UI back to the plain input instead of showing a stale
+    // "applied" state for a code that no longer exists on the new session.
+    promoRow.hidden = false;
+    promoApplied.hidden = true;
+    promoStatus.hidden = true;
+    promoCodeInput.value = "";
     await initCheckout();
     reinitInFlight = false;
   }
@@ -1684,14 +1761,28 @@
       clearTimeout(metadataUpdateTimer);
       await updateCheckoutMetadata();
 
-      const { actions } = await checkout.loadActions();
-      const error = await actions.confirm();
-      if (error) {
-        targetStatusEl.textContent = error.message || "Payment failed.";
+      // loadActions()/confirm() can throw instead of resolving with an
+      // error for some failure classes -- confirmed empirically on this
+      // same `actions` object via applyPromotionCode(). Without this catch,
+      // a thrown rejection here is never seen by the Express Checkout
+      // Element's (un-awaited) "confirm" handler, so the wallet sheet
+      // (Apple Pay/Google Pay) never gets a completion signal at all and
+      // just hangs on "Processing" until the OS itself gives up, instead of
+      // showing a real failure the customer can act on or retry.
+      try {
+        const { actions } = await checkout.loadActions();
+        const error = await actions.confirm();
+        if (error) {
+          targetStatusEl.textContent = error.message || "Payment failed.";
+          targetStatusEl.classList.add("error");
+          return false;
+        }
+        return true;
+      } catch (err) {
+        targetStatusEl.textContent = (err && err.message) || "Payment failed.";
         targetStatusEl.classList.add("error");
         return false;
       }
-      return true;
     }
 
     // Offered to every customer, not just ones without a wallet -- the
@@ -1707,8 +1798,76 @@
       checkout.createPaymentElement().mount("#payment-element");
     }
 
+    // Shows the real, already-formatted total Stripe computed for this
+    // session (e.g. "$102.60") after a discount is applied -- avoids
+    // re-deriving cents/dollar math ourselves just to match Stripe's own
+    // rounding and currency formatting.
+    function showDiscountedTotal(session) {
+      const totalText = session && session.total && session.total.total && session.total.total.amount;
+      if (!totalText) return;
+      priceDisplay.textContent = totalText;
+      if (stickyBuyPrice) stickyBuyPrice.textContent = totalText;
+      cardPayBtn.textContent = "Pay " + totalText + " →";
+    }
+
+    // applyPromotionCode() throws an IntegrationError if allow_promotion_codes
+    // isn't enabled on the session (a configuration bug, not a user error) --
+    // confirmed empirically against the real test API. A bad/expired code is
+    // expected to come back as a resolved error instead, matching how
+    // actions.confirm() behaves elsewhere on this page. Handling both means
+    // this works correctly either way without needing to guess which applies.
+    async function applyPromoCode() {
+      const code = promoCodeInput.value.trim();
+      if (!code) return;
+      promoApplyBtn.disabled = true;
+      promoStatus.hidden = true;
+      promoStatus.classList.remove("error");
+      try {
+        const { actions } = await checkout.loadActions();
+        let error;
+        try {
+          error = await actions.applyPromotionCode(code);
+        } catch (err) {
+          error = err;
+        }
+        if (error) {
+          promoStatus.hidden = false;
+          promoStatus.classList.add("error");
+          promoStatus.textContent = error.message || "That code didn't work.";
+        } else {
+          const session = await actions.getSession();
+          const discount = session && session.total && session.total.discount;
+          promoRow.hidden = true;
+          promoApplied.hidden = false;
+          promoAppliedText.textContent = discount && discount.minorUnitsAmount > 0
+            ? "Code applied — you saved " + discount.amount
+            : "Promo code applied";
+          showDiscountedTotal(session);
+        }
+      } finally {
+        promoApplyBtn.disabled = false;
+      }
+    }
+
+    async function removePromoCode() {
+      try {
+        const { actions } = await checkout.loadActions();
+        await actions.removePromotionCode();
+      } catch (err) {
+        // Non-fatal -- worst case the discount stays applied server-side,
+        // which only benefits the customer.
+      }
+      promoRow.hidden = false;
+      promoApplied.hidden = true;
+      promoStatus.hidden = true;
+      promoCodeInput.value = "";
+      updatePriceDisplay();
+    }
+
     activeCompleteCheckout = completeCheckout;
     activeMountCardFallback = mountCardFallback;
+    activeApplyPromoCode = applyPromoCode;
+    activeRemovePromoCode = removePromoCode;
 
     expressCheckoutElement.on("ready", function (event) {
       statusEl.textContent = event.availablePaymentMethods ? "" : "No Apple Pay or Google Pay available in this browser.";

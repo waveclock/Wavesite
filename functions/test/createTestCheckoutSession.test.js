@@ -85,6 +85,7 @@ async function test(name, fn) {
     assert.strictEqual(seenParams.line_items[0].price_data.unit_amount, 11400);
     assert.strictEqual(seenParams.line_items[0].price_data.currency, "usd");
     assert.deepStrictEqual(seenParams.automatic_tax, { enabled: true }, "must collect sales tax the same way the live Payment Link does");
+    assert.strictEqual(seenParams.allow_promotion_codes, true, "must accept promo codes the same way the live Payment Link does");
     assert.deepStrictEqual(seenParams.allowed_payment_method_types, ["card"]);
     assert.ok(seenParams.return_url.includes("{CHECKOUT_SESSION_ID}"), "return_url must carry the session-id template variable");
     assert.strictEqual(seenParams.payment_intent_data.metadata.stand_option, "standard");
