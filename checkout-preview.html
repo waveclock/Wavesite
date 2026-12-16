@@ -906,14 +906,22 @@
       }
     }
 
-    // Offered to every customer, not just ones without a wallet -- the
-    // form itself (name, address, card number) stays closed until they
-    // actually tap this, so it doesn't compete with the one-tap Apple Pay /
-    // Google Pay button for attention. Contact Details collects email (its
-    // confirm() includes it automatically, unlike the old plain <input>
-    // this replaced), mounted before Address per Stripe's own recommended
-    // order, which in turn mounts before Payment so Payment can detect and
-    // hide its own redundant billing-address fields.
+    // The card form itself (name, address, card number) stays visually
+    // hidden until the customer taps "Pay with card", so it doesn't compete
+    // with the one-tap Apple Pay / Google Pay button for attention -- but
+    // the underlying Elements are mounted eagerly, right away, regardless.
+    // Stripe requires the Payment Element to be mounted (and its "ready"
+    // event emitted) before any confirm() call succeeds, even for the
+    // wallet/Express Checkout path that never shows this form at all:
+    // confirmed directly from a live failure on index.html -- "Please
+    // ensure that the Payment Element is mounted and the ready event has
+    // been emitted before calling confirm()" -- which is exactly why Apple
+    // Pay payments were hanging. The CSS [hidden] rule keeps it invisible
+    // either way. Contact Details collects email (its confirm() includes it
+    // automatically, unlike the old plain <input> this replaced), mounted
+    // before Address per Stripe's own recommended order, which in turn
+    // mounts before Payment so Payment can detect and hide its own
+    // redundant billing-address fields.
     let cardElementsMounted = false;
     function mountCardFallback() {
       if (cardElementsMounted) return;
@@ -922,6 +930,7 @@
       checkout.createShippingAddressElement().mount("#address-element");
       checkout.createPaymentElement().mount("#payment-element");
     }
+    mountCardFallback();
 
     cardToggleBtn.hidden = false;
     cardToggleBtn.addEventListener("click", function () {

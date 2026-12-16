@@ -1785,10 +1785,17 @@
       }
     }
 
-    // Offered to every customer, not just ones without a wallet -- the
-    // form itself (name, address, card number) stays closed until they
-    // actually tap this, so it doesn't compete with the one-tap Apple Pay /
-    // Google Pay button for attention.
+    // The card form itself (name, address, card number) stays visually
+    // hidden until the customer taps "Pay with card", so it doesn't compete
+    // with the one-tap Apple Pay / Google Pay button for attention -- but
+    // the underlying Elements are mounted eagerly, right away, regardless.
+    // Stripe requires the Payment Element to be mounted (and its "ready"
+    // event emitted) before any confirm() call succeeds, even for the
+    // wallet/Express Checkout path that never shows this form at all:
+    // confirmed directly from a live failure -- "Please ensure that the
+    // Payment Element is mounted and the ready event has been emitted
+    // before calling confirm()" -- which is exactly why Apple Pay payments
+    // were hanging. The CSS [hidden] rule keeps it invisible either way.
     let cardElementsMounted = false;
     function mountCardFallback() {
       if (cardElementsMounted) return;
@@ -1797,6 +1804,7 @@
       checkout.createShippingAddressElement().mount("#address-element");
       checkout.createPaymentElement().mount("#payment-element");
     }
+    mountCardFallback();
 
     // Shows the real, already-formatted total Stripe computed for this
     // session (e.g. "$102.60") after a discount is applied -- avoids
