@@ -56,21 +56,6 @@ async function uploadToScreenPaths(screenNum, suffix, blob) {
   }
 }
 
-// These two files are only ever read back as a web preview thumbnail or
-// redrawn stretched to R.CANVAS_WIDTH/HEIGHT (see fetchExistingBaseImage's
-// two callers) -- never at native resolution -- so halving the pixel
-// dimensions before encoding keeps them comfortably under Firebase
-// Storage's public-upload size limit for a highly detailed or heavily
-// zoomed photo, without the physical clock (which reads the separately
-// uploaded, full-resolution .bin) ever seeing the difference.
-function toPreviewPngBlob(sourceCanvas) {
-  const small = document.createElement("canvas");
-  small.width = Math.round(sourceCanvas.width / 2);
-  small.height = Math.round(sourceCanvas.height / 2);
-  small.getContext("2d").drawImage(sourceCanvas, 0, 0, small.width, small.height);
-  return new Promise((resolve) => small.toBlob(resolve, "image/png"));
-}
-
 async function deleteFromScreenPaths(screenNum, suffix) {
   await Promise.all(screenDesignPaths(screenNum, suffix).map((path) => deleteObject(ref(storage, path)).catch(() => {})));
 }
@@ -2122,10 +2107,10 @@ async function finishPublish(slotNum, fullCanvas, dynamicMeta, baseCanvasForDyna
   const packed = packSource ? R.packTo1Bit(packSource.canvas, packSource.inverted) : R.packTo1Bit(fullCanvas);
   const binBlob = new Blob([packed], { type: "application/octet-stream" });
   await uploadToScreenPaths(slotNum, ".bin", binBlob);
-  const pngBlob = await toPreviewPngBlob(fullCanvas);
+  const pngBlob = await new Promise((resolve) => fullCanvas.toBlob(resolve, "image/png"));
   if (pngBlob) await uploadToScreenPaths(slotNum, ".png", pngBlob);
   if (dynamicMeta) {
-    const baseBlob = await toPreviewPngBlob(baseCanvasForDynamic);
+    const baseBlob = await new Promise((resolve) => baseCanvasForDynamic.toBlob(resolve, "image/png"));
     if (baseBlob) await uploadToScreenPaths(slotNum, "-base.png", baseBlob);
     const metaBlob = new Blob([JSON.stringify(dynamicMeta)], { type: "application/json" });
     await uploadToScreenPaths(slotNum, "-dynamic.json", metaBlob);
