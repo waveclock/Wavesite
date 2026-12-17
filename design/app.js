@@ -388,7 +388,11 @@ async function loadSlotState(screenNum) {
   }
   try {
     const path = encodeURIComponent(primaryPreviewPath(screenNum));
-    const url = "https://firebasestorage.googleapis.com/v0/b/" + firebaseConfig.storageBucket + "/o/" + path + "?alt=media";
+    // Cache-busted -- re-reading this same path right after a save just
+    // overwrote it can otherwise return a stale cached copy from the
+    // browser or Google's own CDN in front of Storage's public download
+    // URLs, showing the old image as if the save hadn't taken effect.
+    const url = "https://firebasestorage.googleapis.com/v0/b/" + firebaseConfig.storageBucket + "/o/" + path + "?alt=media&_cb=" + Date.now();
     const resp = await R.withTimeout(fetch(url), 10000);
     if (resp.ok) {
       const blob = await resp.blob();
@@ -2371,11 +2375,21 @@ function onSlotToggle(slotNum, checked) {
 async function onSaveChanges() {
   const homeSaveBtn = document.getElementById("homeSaveBtn");
   if (homeSaveBtn) { homeSaveBtn.disabled = true; homeSaveBtn.textContent = "Saving…"; }
+  // Slots that fail to upload stay staged (so "Save changes" can be
+  // retried for just those) instead of being silently dropped -- a
+  // failure here used to only go to console.error, so the save looked
+  // like it worked while the device quietly kept its old screen.
+  const failedSlots = [];
+  const stillStaged = {};
   for (const key of Object.keys(state.stagedSlots)) {
     const slotNum = Number(key);
     const staged = state.stagedSlots[key];
     try { await finishPublish(slotNum, staged.full, staged.dynamicMeta, staged.base, staged.packSource); }
-    catch (err) { console.error("Couldn't save slot " + slotNum + ":", err); }
+    catch (err) {
+      console.error("Couldn't save slot " + slotNum + ":", err);
+      failedSlots.push(slotNum);
+      stillStaged[slotNum] = staged;
+    }
   }
   const settingsFields = Object.keys(state.stagedSettings);
   if (settingsFields.length) {
@@ -2386,12 +2400,19 @@ async function onSaveChanges() {
     }
     state.settings = current;
   }
-  logFunnelEvent("sent_to_clock", { via: "save_changes", slots: Object.keys(state.stagedSlots) });
-  state.stagedSlots = {};
+  logFunnelEvent("sent_to_clock", { via: "save_changes", slots: Object.keys(state.stagedSlots), failed: failedSlots });
+  state.stagedSlots = stillStaged;
   state.stagedSettings = {};
   await markHasCustomScreen();
   for (let i = 0; i < 3; i++) state.slots[i + 1] = await loadSlotState(i + 1);
   setView("home");
+  if (failedSlots.length) {
+    const noteEl = document.getElementById("homeSaveNote");
+    if (noteEl) {
+      noteEl.textContent = "Couldn't save slot " + failedSlots.join(", ") + " -- try again.";
+      noteEl.classList.add("error");
+    }
+  }
 }
 
 // Reconstructs a tideTimeline setup answer from a slot's saved dynamicMeta
