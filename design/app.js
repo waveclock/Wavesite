@@ -2380,6 +2380,7 @@ async function onSaveChanges() {
   // failure here used to only go to console.error, so the save looked
   // like it worked while the device quietly kept its old screen.
   const failedSlots = [];
+  const failureDetails = [];
   const stillStaged = {};
   for (const key of Object.keys(state.stagedSlots)) {
     const slotNum = Number(key);
@@ -2388,6 +2389,7 @@ async function onSaveChanges() {
     catch (err) {
       console.error("Couldn't save slot " + slotNum + ":", err);
       failedSlots.push(slotNum);
+      failureDetails.push("slot " + slotNum + ": " + ((err && err.message) || "unknown error"));
       stillStaged[slotNum] = staged;
     }
   }
@@ -2409,7 +2411,7 @@ async function onSaveChanges() {
   if (failedSlots.length) {
     const noteEl = document.getElementById("homeSaveNote");
     if (noteEl) {
-      noteEl.textContent = "Couldn't save slot " + failedSlots.join(", ") + " -- try again.";
+      noteEl.textContent = "Couldn't save (" + failureDetails.join("; ") + ") -- try again.";
       noteEl.classList.add("error");
     }
   }
