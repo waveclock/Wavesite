@@ -876,7 +876,7 @@
     // message (if any) so it shows up next to whichever control was used.
     // On success there's nothing left to do here: Checkout itself
     // redirects to return_url, which is this same page with ?session_id=.
-    async function completeCheckout(targetStatusEl) {
+    async function completeCheckout(targetStatusEl, expressCheckoutConfirmEvent) {
       // Flush any pending debounced edit first, so a change made less than
       // 500ms before paying isn't lost.
       clearTimeout(metadataUpdateTimer);
@@ -890,9 +890,17 @@
       // (Apple Pay/Google Pay) never gets a completion signal at all and
       // just hangs on "Processing" until the OS itself gives up, instead of
       // showing a real failure the customer can act on or retry.
+      //
+      // The wallet (Express Checkout Element) path and the card-form path
+      // confirm differently -- confirmed directly from a live error: a bare
+      // confirm() is only valid for the card form; confirming a wallet
+      // payment requires passing its confirm event back in, or Stripe
+      // rejects the call outright with "Invalid confirm() call."
       try {
         const { actions } = await checkout.loadActions();
-        const error = await actions.confirm();
+        const error = expressCheckoutConfirmEvent
+          ? await actions.confirm({ expressCheckoutConfirmEvent })
+          : await actions.confirm();
         if (error) {
           targetStatusEl.textContent = error.message || "Payment failed.";
           targetStatusEl.classList.add("error");
@@ -1014,8 +1022,8 @@
       statusEl.textContent = event.availablePaymentMethods ? "" : "No Apple Pay or Google Pay available in this browser.";
     });
 
-    expressCheckoutElement.on("confirm", function () {
-      completeCheckout(statusEl);
+    expressCheckoutElement.on("confirm", function (event) {
+      completeCheckout(statusEl, event);
     });
 
     expressCheckoutElement.mount(mountEl);
