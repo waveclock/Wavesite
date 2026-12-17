@@ -188,7 +188,12 @@ export function withTimeout(promise, ms) {
 }
 
 export async function fetchJsonFromStorage(path, timeoutMs) {
-  const url = "https://firebasestorage.googleapis.com/v0/b/" + STORAGE_BUCKET + "/o/" + encodeURIComponent(path) + "?alt=media";
+  // Cache-busted -- a fetch right after this same path was just
+  // overwritten (e.g. re-reading a slot right after saving it) can
+  // otherwise return a stale cached copy from the browser or Google's own
+  // CDN in front of Storage's public download URLs, showing the old
+  // content as if the save hadn't taken effect.
+  const url = "https://firebasestorage.googleapis.com/v0/b/" + STORAGE_BUCKET + "/o/" + encodeURIComponent(path) + "?alt=media&_cb=" + Date.now();
   const resp = await withTimeout(fetch(url), timeoutMs);
   if (resp.status === 404) return null;
   if (!resp.ok) throw new Error("fetch failed: " + resp.status);
