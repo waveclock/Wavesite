@@ -941,7 +941,13 @@
       if (cardElementsMounted) return;
       cardElementsMounted = true;
       checkout.createContactDetailsElement().mount("#contact-details-element");
-      checkout.createShippingAddressElement().mount("#address-element");
+      // phone: "always" -- the Checkout Session has phone_number_collection
+      // enabled, but nothing else in this card-form path collects it: the
+      // Contact Details Element only collects email, and the Express
+      // Checkout (wallet) path gets the phone number from the wallet
+      // itself instead. Without this, paying by card hit a "phone number
+      // required" failure at confirm() with no field to enter one.
+      checkout.createShippingAddressElement({ fields: { phone: "always" } }).mount("#address-element");
       checkout.createPaymentElement().mount("#payment-element");
     }
     mountCardFallback();
