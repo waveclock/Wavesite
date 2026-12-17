@@ -1775,13 +1775,19 @@
       // confirm() is only valid for the card form; confirming a wallet
       // payment requires passing its confirm event back in, or Stripe
       // rejects the call outright with "Invalid confirm() call."
+      // confirm() resolves to a discriminated union -- {type: "error", error:
+      // {message, code}} on failure -- not a flat error object. Confirmed
+      // directly against the live API: reading .message off the top-level
+      // result (as if it were flat) always comes back undefined, so a
+      // genuinely failed payment silently fell back to the generic
+      // "Payment failed." instead of Stripe's real, specific reason.
       try {
         const { actions } = await checkout.loadActions();
-        const error = expressCheckoutConfirmEvent
+        const result = expressCheckoutConfirmEvent
           ? await actions.confirm({ expressCheckoutConfirmEvent })
           : await actions.confirm();
-        if (error) {
-          targetStatusEl.textContent = error.message || "Payment failed.";
+        if (result && result.type === "error") {
+          targetStatusEl.textContent = (result.error && result.error.message) || "Payment failed.";
           targetStatusEl.classList.add("error");
           return false;
         }
@@ -1828,10 +1834,15 @@
 
     // applyPromotionCode() throws an IntegrationError if allow_promotion_codes
     // isn't enabled on the session (a configuration bug, not a user error) --
-    // confirmed empirically against the real test API. A bad/expired code is
-    // expected to come back as a resolved error instead, matching how
-    // actions.confirm() behaves elsewhere on this page. Handling both means
-    // this works correctly either way without needing to guess which applies.
+    // confirmed empirically against the real test API. A bad/expired code
+    // instead resolves to a discriminated union -- {type: "error", error:
+    // {message, code}} -- not a flat error object, matching actions.confirm()
+    // elsewhere on this page. Treating any truthy resolved value as a
+    // failure (as this used to) misreads a *successful* application as a
+    // failure too, since success also resolves to a truthy object -- caught
+    // directly from a live attempt where the discount demonstrably applied
+    // (confirmed in Stripe's own session data) while this code still showed
+    // "That code didn't work."
     async function applyPromoCode() {
       const code = promoCodeInput.value.trim();
       if (!code) return;
@@ -1840,16 +1851,18 @@
       promoStatus.classList.remove("error");
       try {
         const { actions } = await checkout.loadActions();
-        let error;
+        let result, thrown = false;
         try {
-          error = await actions.applyPromotionCode(code);
+          result = await actions.applyPromotionCode(code);
         } catch (err) {
-          error = err;
+          thrown = true;
+          result = err;
         }
-        if (error) {
+        if (thrown || (result && result.type === "error")) {
+          const message = thrown ? (result && result.message) : (result.error && result.error.message);
           promoStatus.hidden = false;
           promoStatus.classList.add("error");
-          promoStatus.textContent = error.message || "That code didn't work.";
+          promoStatus.textContent = message || "That code didn't work.";
         } else {
           const session = await actions.getSession();
           const discount = session && session.total && session.total.discount;
