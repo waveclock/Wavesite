@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ride the Tides Hoodie — WaveClock</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="description" content="The WaveClock hoodie: sunset logo on the chest, a big Ride the Tides wave across the back. Heavy Blend fleece, kangaroo pocket, double-lined hood. $49.99, free US shipping.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://waveclock.net/hoodie.html">
+<meta property="og:title" content="Ride the Tides Hoodie — WaveClock">
+<meta property="og:description" content="The WaveClock hoodie: sunset logo on the chest, a big Ride the Tides wave across the back. Heavy Blend fleece, kangaroo pocket, double-lined hood. $49.99, free US shipping.">
+<meta property="og:image" content="https://waveclock.net/social_preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Ride the Tides Hoodie — WaveClock">
+<meta name="twitter:description" content="The WaveClock hoodie: sunset logo on the chest, a big Ride the Tides wave across the back. Heavy Blend fleece, kangaroo pocket, double-lined hood. $49.99, free US shipping.">
+<meta name="twitter:image" content="https://waveclock.net/social_preview.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@400;500;600;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sand: #F1E6CF;
+    --foam: #F8F2E4;
+    --ink: #1F3347;
+    --ink-soft: #4C6478;
+    --coral: #C97456;
+    --coral-dark: #A85C42;
+    --wax: #D9A441;
+    --aqua: #5FADA6;
+    --navy: #2C4A63;
+    --navy-dark: #1B2E3F;
+    --driftwood: #A68A6D;
+    --line: rgba(31, 51, 71, 0.14);
+
+    --display: 'Bungee', system-ui, sans-serif;
+    --heading: 'Fraunces', Georgia, serif;
+    --body: 'Work Sans', -apple-system, sans-serif;
+    --script: 'Caveat', cursive;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--sand);
+    color: var(--ink);
+    font-family: var(--body);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: inherit; }
+
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 0 28px; }
+
+  section { padding: 56px 0; }
+  .section-foam { background: var(--foam); }
+
+  .kicker {
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--navy);
+    margin: 0 0 10px;
+  }
+
+  h2 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: clamp(26px, 3.4vw, 38px);
+    margin: 0 0 14px;
+    color: var(--ink);
+  }
+
+  .lede { max-width: 62ch; color: var(--ink-soft); font-size: 17px; }
+
+  .cta-row { display: flex; gap: 14px; margin-top: 30px; flex-wrap: wrap; align-items: center; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 15px;
+    padding: 14px 26px;
+    border-radius: 999px;
+    text-decoration: none;
+    border: 2px solid var(--ink);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn:focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; }
+  .btn-primary { background: var(--navy); color: var(--foam); box-shadow: 3px 3px 0 var(--ink); }
+  .btn-primary:hover { box-shadow: 5px 5px 0 var(--ink); }
+  .btn-ghost { background: transparent; color: var(--ink); }
+  .btn-ghost:hover { background: rgba(20,48,45,0.06); }
+  .btn-aqua { background: var(--aqua); color: #fff; border-color: var(--aqua); box-shadow: 3px 3px 0 rgba(0,0,0,0.3); }
+  .btn-aqua:hover { box-shadow: 5px 5px 0 rgba(0,0,0,0.3); }
+
+  /* ---------- Hero ---------- */
+  .hero {
+    position: relative;
+    padding: 36px 0 0;
+    overflow: hidden;
+    background:
+      radial-gradient(ellipse 900px 500px at 50% -10%, rgba(44,74,99,0.12), transparent 60%),
+      linear-gradient(180deg, var(--sand) 0%, var(--sand) 70%, var(--foam) 100%);
+  }
+  .eyebrow-tape {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    background: var(--aqua);
+    color: #fff;
+    padding: 6px 14px;
+    transform: rotate(-1.5deg);
+    box-shadow: 2px 2px 0 rgba(20,48,45,0.15);
+  }
+  .hero-grid {
+    display: grid;
+    grid-template-columns: 1.05fr 0.95fr;
+    gap: 48px;
+    align-items: center;
+    padding: 28px 0 60px;
+  }
+  @media (max-width: 860px) { .hero-grid { grid-template-columns: 1fr; } }
+
+  h1.brand {
+    font-family: var(--display);
+    font-size: clamp(32px, 4.8vw, 52px);
+    line-height: 1.1;
+    margin: 18px 0 0;
+    color: var(--ink);
+    text-shadow: 3px 3px 0 var(--navy);
+    letter-spacing: 0.01em;
+  }
+
+  .hero-copy p.sub { margin-top: 18px; max-width: 48ch; color: var(--ink-soft); font-size: 16px; }
+
+  /* ---------- Buy card -- a plain link to the Stripe Payment Link
+     styled like the rest of the site (not Stripe's own embeddable
+     buy-button widget, whose white card can't be restyled). ---------- */
+  .hero-photo-frame {
+    position: relative;
+    width: 100%;
+    max-width: 420px;
+    margin: 0 auto;
+    border: 2px solid var(--ink);
+    border-radius: 16px;
+    overflow: hidden;
+    background: #fff;
+    box-shadow: 6px 6px 0 rgba(20,48,45,0.12);
+  }
+  .hero-photo-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .buy-card {
+    width: 100%;
+    max-width: 420px;
+    margin: 18px auto 0;
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 16px;
+    box-shadow: 6px 6px 0 rgba(20,48,45,0.12);
+    padding: 20px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .buy-price { font-family: var(--heading); font-weight: 700; font-size: 28px; color: var(--ink); }
+  .buy-sub { font-size: 13px; font-weight: 600; color: var(--ink-soft); margin: 2px 0 0; }
+  .buy-shipping { font-size: 13px; font-weight: 700; color: var(--aqua); margin: 2px 0 0; }
+
+  .hero-visual { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+
+  /* ---------- Wave divider ---------- */
+  .wave-divider { display: block; width: 100%; height: 46px; }
+  .wave-divider path { fill: var(--foam); }
+
+  /* ---------- Color/view gallery ---------- */
+  .gallery-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 22px;
+    margin-top: 36px;
+  }
+  @media (max-width: 720px) { .gallery-grid { grid-template-columns: 1fr; } }
+  .gallery-card {
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    overflow: hidden;
+    box-shadow: 5px 5px 0 rgba(20,48,45,0.10);
+  }
+  .gallery-card img { width: 100%; height: auto; display: block; }
+  .gallery-card-label {
+    padding: 12px 16px;
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 16px;
+    border-top: 1px solid var(--line);
+  }
+
+  /* ---------- Details ---------- */
+  .details-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 10px; }
+  @media (max-width: 720px) { .details-grid { grid-template-columns: 1fr; } }
+  .details-list { margin: 0; padding: 0; list-style: none; }
+  .details-list li {
+    padding: 10px 0;
+    border-bottom: 1px solid var(--line);
+    color: var(--ink-soft);
+    font-size: 15px;
+  }
+  .details-list li:first-child { padding-top: 0; }
+  .details-list strong { color: var(--ink); }
+
+  table.size-chart { width: 100%; border-collapse: collapse; margin-top: 10px; }
+  table.size-chart th, table.size-chart td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--line);
+    font-size: 14px;
+  }
+  table.size-chart th { color: var(--navy); text-transform: uppercase; letter-spacing: 0.06em; font-size: 12px; }
+
+  /* ---------- Footer ---------- */
+  footer { padding: 40px 0 50px; text-align: center; color: var(--ink-soft); font-size: 14px; }
+  .footer-name { font-family: var(--script); font-size: 28px; color: var(--ink); display: block; margin-top: 6px; }
+  .footer-name a { text-decoration: none; }
+  .footer-name a:hover { text-decoration: underline; }
+
+  ::selection { background: var(--wax); color: var(--ink); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="cta-row" style="margin-top:28px;">
+      <a class="btn btn-ghost" href="index.html">&larr; Back to Wave Clock</a>
+    </div>
+
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <span class="eyebrow-tape">Printed to order &middot; free US shipping</span>
+        <h1 class="brand">Ride the Tides Hoodie</h1>
+        <p class="sub">Sunrise on the chest, the whole swell across your back. Heavy Blend fleece, kangaroo pocket, double-lined hood &mdash; made for early beach walks, boardwalk coffee, and checking the tide before anyone else is awake.</p>
+        <div class="cta-row">
+          <a class="btn btn-primary" href="https://buy.stripe.com/4gM5kFctoeRK5ct2ZO2cg05" target="_blank" rel="noopener">Buy &mdash; $49.99 &rarr;</a>
+        </div>
+      </div>
+
+      <div class="hero-visual">
+        <div class="hero-photo-frame">
+          <img src="hoodie_sand_back.webp" alt="Tan WaveClock hoodie, back view, with a large Ride the Tides design: a surfboard held up by two people over a wave, WaveClock.net, Ocean City NJ, Est. 2026">
+        </div>
+        <div class="buy-card">
+          <div>
+            <span class="buy-price">$49.99</span>
+            <p class="buy-sub">Sizes S&ndash;XL &middot; Sand or Light Blue</p>
+            <p class="buy-shipping">Free US shipping</p>
+          </div>
+          <a class="btn btn-aqua" href="https://buy.stripe.com/4gM5kFctoeRK5ct2ZO2cg05" target="_blank" rel="noopener">Buy now &rarr;</a>
+        </div>
+      </div>
+    </div>
+  </div>
+  <svg class="wave-divider" viewBox="0 0 1200 60" preserveAspectRatio="none" aria-hidden="true"><path d="M0,30 C150,70 350,0 600,30 C850,60 1050,0 1200,30 L1200,60 L0,60 Z"/></svg>
+</header>
+
+<section class="section-foam">
+  <div class="wrap">
+    <p class="kicker">Two colors, front &amp; back</p>
+    <h2>Sand or Light Blue</h2>
+    <p class="lede">WaveClock sunset logo at the left chest, the full Ride the Tides wave graphic across the back.</p>
+
+    <div class="gallery-grid">
+      <div class="gallery-card">
+        <img src="hoodie_sand_front.webp" alt="Tan WaveClock hoodie, front view, with the WaveClock.net sunset logo at the left chest">
+        <div class="gallery-card-label">Sand &mdash; front</div>
+      </div>
+      <div class="gallery-card">
+        <img src="hoodie_sand_back.webp" alt="Tan WaveClock hoodie, back view, with the Ride the Tides wave design">
+        <div class="gallery-card-label">Sand &mdash; back</div>
+      </div>
+      <div class="gallery-card">
+        <img src="hoodie_lightblue_front.webp" alt="Light blue WaveClock hoodie, front view, with the WaveClock.net sunset logo at the left chest">
+        <div class="gallery-card-label">Light Blue &mdash; front</div>
+      </div>
+      <div class="gallery-card">
+        <img src="hoodie_lightblue_back.webp" alt="Light blue WaveClock hoodie, back view, with the Ride the Tides wave design">
+        <div class="gallery-card-label">Light Blue &mdash; back</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <p class="kicker">The details</p>
+    <h2>Soft, cozy, and salty</h2>
+    <p class="lede">It's genuinely soft and cozy on the inside &mdash; brushed fleece that feels broken-in from the first wear, warm without being bulky. Classic unisex fit, true to size (size up if you like it roomy). Printed to order just for you, so please allow about 1&ndash;2 weeks for printing and delivery.</p>
+
+    <div class="details-grid">
+      <div>
+        <h3 style="font-family:var(--heading); font-size:18px; margin:24px 0 10px;">Garment</h3>
+        <ul class="details-list">
+          <li><strong>Gildan 18500</strong> Unisex Heavy Blend Hoodie</li>
+          <li>8 oz/yd&sup2; (271 g/m&sup2;), 50% cotton / 50% polyester fleece</li>
+          <li>Double-lined hood with matching drawcord</li>
+          <li>Kangaroo pouch pocket</li>
+          <li>Rib-knit cuffs and waistband with spandex</li>
+          <li>Classic unisex fit &mdash; true to size, size up for a relaxed fit</li>
+        </ul>
+      </div>
+      <div>
+        <h3 style="font-family:var(--heading); font-size:18px; margin:24px 0 10px;">Size chart (inches)</h3>
+        <table class="size-chart">
+          <thead><tr><th>Size</th><th>Body width</th><th>Body length</th></tr></thead>
+          <tbody>
+            <tr><td>Small</td><td>20</td><td>26</td></tr>
+            <tr><td>Medium</td><td>22</td><td>27</td></tr>
+            <tr><td>Large</td><td>24</td><td>28</td></tr>
+            <tr><td>X-Large</td><td>26</td><td>29</td></tr>
+          </tbody>
+        </table>
+        <p style="color: var(--ink-soft); font-size: 13px; margin-top: 10px;">Size and color are chosen at checkout.</p>
+      </div>
+    </div>
+
+    <div class="cta-row">
+      <a class="btn btn-primary" href="https://buy.stripe.com/4gM5kFctoeRK5ct2ZO2cg05" target="_blank" rel="noopener">Buy &mdash; $49.99 &rarr;</a>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>WAVE CLOCK</p>
+    <p>Designed in OCNJ<span class="footer-name"><a href="index.html">waveclock.net</a></span></p>
+    <p><a href="index.html">&larr; Back to Wave Clock</a></p>
+    <p><a href="faq.html">Shipping, returns &amp; FAQs &rarr;</a></p>
+    <p><a href="index.html#contact">Questions? Get in touch &rarr;</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
