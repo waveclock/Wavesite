@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>New Customers' Devices</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="../../favicon.png">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sand: #F1E6CF;
+    --foam: #F8F2E4;
+    --ink: #1F3347;
+    --ink-soft: #4C6478;
+    --coral: #C97456;
+    --coral-dark: #A85C42;
+    --wax: #D9A441;
+    --navy: #2C4A63;
+    --navy-dark: #1B2E3F;
+    --driftwood: #A68A6D;
+    --line: rgba(31, 51, 71, 0.14);
+    --good: #3E7A5C;
+
+    --display: 'Bungee', system-ui, sans-serif;
+    --heading: 'Fraunces', Georgia, serif;
+    --body: 'Work Sans', -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    margin: 0;
+    background: var(--sand);
+    color: var(--ink);
+    font-family: var(--body);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    padding-bottom: 40px;
+  }
+
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+
+  .admin-nav { text-align: center; font-size: 12.5px; margin: 0 0 10px; }
+  .admin-nav a { color: var(--navy); font-weight: 600; text-decoration: none; }
+  .admin-nav a:hover { text-decoration: underline; }
+
+  header.top {
+    text-align: center;
+    padding: 28px 20px 22px;
+    background:
+      radial-gradient(ellipse 500px 260px at 50% -20%, rgba(44,74,99,0.14), transparent 60%),
+      linear-gradient(180deg, var(--sand) 0%, var(--sand) 100%);
+  }
+  .brand-mark { width: 56px; height: 56px; margin: 0 auto 10px; display: block; }
+  h1.brand {
+    font-family: var(--display);
+    font-size: 22px;
+    margin: 0;
+    color: var(--ink);
+    text-shadow: 2px 2px 0 var(--navy);
+    letter-spacing: 0.01em;
+  }
+
+  .intro { text-align: center; padding: 4px 8px 22px; }
+  .intro h2 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 24px;
+    margin: 0 0 8px;
+  }
+  .intro p { color: var(--ink-soft); font-size: 14.5px; margin: 0 auto 8px; max-width: 54ch; }
+  .intro p:last-child { margin-bottom: 0; }
+  .intro code { background: rgba(31,51,71,0.08); padding: 1px 5px; border-radius: 3px; font-size: 13px; }
+
+  label.field-label {
+    display: block;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-soft);
+    margin: 0 0 6px;
+  }
+  textarea#idsInput {
+    width: 100%;
+    min-height: 140px;
+    font-family: monospace;
+    font-size: 13.5px;
+    padding: 12px 14px;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--ink);
+    resize: vertical;
+  }
+  textarea#idsInput:focus { outline: 2px solid var(--navy); outline-offset: 1px; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 22px; align-items: center; }
+  .bulk-btn {
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 14px;
+    color: #fff;
+    background: var(--navy);
+    border: 2px solid var(--navy);
+    border-radius: 999px;
+    padding: 11px 22px;
+    cursor: pointer;
+  }
+  .bulk-btn:disabled { opacity: 0.5; cursor: default; }
+  .bulk-btn:active { transform: translateY(1px); }
+  .progress-note { font-size: 13px; color: var(--ink-soft); }
+
+  .section-label {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 14px;
+    color: var(--ink-soft);
+    margin: 20px 0 8px;
+  }
+
+  .cust-list { display: flex; flex-direction: column; gap: 8px; }
+  .cust-row {
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    box-shadow: 3px 3px 0 rgba(20,48,45,0.10);
+    padding: 10px 14px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .cust-row.not-connected { border-color: var(--coral); }
+  .cust-info { flex: 1; min-width: 180px; }
+  .cust-name { font-family: var(--body); font-weight: 700; font-size: 13px; color: var(--ink); margin: 0 0 2px; }
+  .cust-id { font-family: monospace; font-size: 12.5px; color: var(--ink); }
+  .cust-detail { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+  .cust-status { font-size: 12.5px; font-weight: 700; min-width: 100px; text-align: right; }
+  .cust-status.ok { color: var(--good); }
+  .cust-status.wait { color: var(--ink-soft); }
+  .cust-status.error { color: var(--coral-dark); }
+  .cust-row.skipped { opacity: 0.6; }
+
+  .summary { text-align: center; font-size: 14px; font-weight: 700; margin: 18px 0 0; }
+  .summary.ok { color: var(--good); }
+  .summary.warn { color: var(--coral-dark); }
+
+  .empty-msg { text-align: center; color: var(--ink-soft); font-size: 13.5px; padding: 10px 0; }
+
+  footer {
+    text-align: center;
+    padding: 30px 20px 10px;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  footer a { color: var(--navy); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <p class="admin-nav"><a href="../">&larr; All Admin Pages</a></p>
+  <img src="../../logo.png" alt="WaveClock.net logo" class="brand-mark">
+  <h1 class="brand">WAVE CLOCK</h1>
+</header>
+
+<div class="wrap">
+
+  <div class="intro">
+    <h2>New Customers' Devices</h2>
+    <p>Paste the device IDs you've written down for recent orders and check which ones have connected to WiFi yet &mdash; same <code>device-status/{id}.json</code> check-in data <a href="../locations/">Wave Clocks by Location</a> uses, just scoped to the customers you're actually waiting on.</p>
+    <p>One per line, tab- or comma-separated: <code>name&nbsp;&nbsp;deviceId</code> (name optional &mdash; a bare deviceId works too). The list is saved in this browser, so you can come back and re-check without re-pasting.</p>
+  </div>
+
+  <label class="field-label" for="idsInput">Customers</label>
+  <textarea id="idsInput" placeholder="Laureen Plasha&#9;4F2604&#10;Danielle&#9;WC-9A12BC"></textarea>
+
+  <div class="controls">
+    <button class="bulk-btn" id="checkAllBtn">Check all</button>
+    <span class="progress-note" id="progressNote"></span>
+  </div>
+
+  <div id="results"></div>
+  <p class="summary" id="summary"></p>
+
+</div>
+
+<footer>
+  <p><a href="../../index.html">waveclock.net</a></p>
+</footer>
+
+<script type="module">
+  // Same normalizeDeviceId rule as /admin/pair-devices/ -- the WaveClock's
+  // own WiFi setup screen shows only the bare 6-character code, not the
+  // "WC-" prefix every Storage path on this site actually uses, so typing
+  // it exactly as written down needs the same fix-up here.
+  const DEVICE_ID_PATTERN = /^[A-Za-z0-9_-]{1,64}$/;
+
+  function normalizeDeviceId(deviceId) {
+    if (!deviceId) return deviceId;
+    const bare = deviceId.match(/^([0-9A-Fa-f]{6})$/);
+    if (bare) return "WC-" + bare[1].toUpperCase();
+    const prefixed = deviceId.match(/^WC-([0-9A-Fa-f]{6})$/i);
+    if (prefixed) return "WC-" + prefixed[1].toUpperCase();
+    return deviceId;
+  }
+
+  function looksLikeHeaderField(s) {
+    return /^(name|device\s*id)$/i.test(s.trim());
+  }
+
+  // One or two tab/comma-separated columns: name (optional), deviceId.
+  // Mirrors /admin/pair-devices/'s parseLine so a list already written
+  // down in that format pastes in here unchanged.
+  function parseLine(line) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) return null;
+    const parts = (trimmed.includes("\t") ? trimmed.split("\t") : trimmed.split(","))
+      .map((p) => p.trim()).filter(Boolean);
+    if (!parts.length) return null;
+    if (parts.every(looksLikeHeaderField)) return null;
+
+    const name = parts.length >= 2 ? parts[0] : null;
+    const deviceId = normalizeDeviceId(parts.length >= 2 ? parts[1] : parts[0]);
+    return { rawLine: trimmed, name, deviceId };
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement("div");
+    div.textContent = str == null ? "" : str;
+    return div.innerHTML;
+  }
+
+  // Firebase Storage REST read, not the SDK -- same choice /location/ and
+  // /admin/locations/ made after the SDK's getBytes() consistently hung on
+  // a real device even though uploadBytes() worked fine.
+  const STORAGE_BUCKET = "waveclock.firebasestorage.app";
+  function fetchJsonFromStorage(path, timeoutMs) {
+    const url = "https://firebasestorage.googleapis.com/v0/b/" + STORAGE_BUCKET + "/o/" + encodeURIComponent(path) + "?alt=media";
+    return Promise.race([
+      fetch(url).then((resp) => {
+        if (resp.status === 404) {
+          const err = new Error("not found");
+          err.code = "storage/object-not-found";
+          throw err;
+        }
+        if (!resp.ok) throw new Error("fetch failed: " + resp.status);
+        return resp.json();
+      }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error("timed out")), timeoutMs))
+    ]);
+  }
+
+  function fetchMetadata(path, timeoutMs) {
+    const url = "https://firebasestorage.googleapis.com/v0/b/" + STORAGE_BUCKET + "/o/" + encodeURIComponent(path);
+    return Promise.race([
+      fetch(url).then((resp) => (resp.ok ? resp.json() : null)),
+      new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs))
+    ]);
+  }
+
+  function relativeTime(date) {
+    if (!date) return "";
+    const ms = Date.now() - date.getTime();
+    const min = Math.floor(ms / 60000);
+    if (min < 1) return "just now";
+    if (min < 60) return min + "m ago";
+    const hr = Math.floor(min / 60);
+    if (hr < 24) return hr + "h ago";
+    const day = Math.floor(hr / 24);
+    if (day < 30) return day + "d ago";
+    return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  }
+
+  const idsInput = document.getElementById("idsInput");
+  const checkAllBtn = document.getElementById("checkAllBtn");
+  const progressNote = document.getElementById("progressNote");
+  const results = document.getElementById("results");
+  const summary = document.getElementById("summary");
+
+  const STORAGE_KEY = "waveclock-admin-new-customers-list";
+  const saved = localStorage.getItem(STORAGE_KEY);
+  if (saved) idsInput.value = saved;
+
+  let saveTimer = null;
+  idsInput.addEventListener("input", () => {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => localStorage.setItem(STORAGE_KEY, idsInput.value), 400);
+  });
+
+  function renderRow(row) {
+    const el = document.createElement("div");
+    el.className = "cust-row";
+    el.id = "row-" + row.index;
+    const nameHtml = row.name ? '<div class="cust-name">' + escapeHtml(row.name) + "</div>" : "";
+    if (row.skipped) {
+      el.classList.add("skipped");
+      el.innerHTML =
+        '<div class="cust-info">' + nameHtml + '<div class="cust-id">' + escapeHtml(row.rawLine) + "</div></div>" +
+        '<div class="cust-status">Skipped</div>';
+      return el;
+    }
+    el.innerHTML =
+      '<div class="cust-info">' + nameHtml + '<div class="cust-id">' + escapeHtml(row.deviceId) + '</div><div class="cust-detail" id="detail-' + row.index + '"></div></div>' +
+      '<div class="cust-status wait" id="status-' + row.index + '">Checking&hellip;</div>';
+    return el;
+  }
+
+  function setStatus(index, text, cls, detail) {
+    const statusEl = document.getElementById("status-" + index);
+    if (statusEl) {
+      statusEl.textContent = text;
+      statusEl.className = "cust-status" + (cls ? " " + cls : "");
+    }
+    const detailEl = document.getElementById("detail-" + index);
+    if (detailEl) detailEl.textContent = detail || "";
+    const rowEl = document.getElementById("row-" + index);
+    if (rowEl) rowEl.classList.toggle("not-connected", cls === "wait" || cls === "error");
+  }
+
+  async function checkOne(row) {
+    let updated = null;
+    try {
+      const meta = await fetchMetadata("device-status/" + row.deviceId + ".json", 10000);
+      updated = meta && meta.updated ? new Date(meta.updated) : null;
+    } catch (err) {
+      // metadata read failing doesn't rule out the status read below --
+      // keep going and let that attempt decide "not connected" vs "error".
+    }
+
+    try {
+      const status = await fetchJsonFromStorage("device-status/" + row.deviceId + ".json", 10000);
+      const locName = status && status.location && typeof status.location.name === "string" && status.location.name.trim();
+      const detail = (locName ? locName : "No location set yet") + (updated ? " \u00b7 last check-in: " + updated.toLocaleString() : "");
+      setStatus(row.index, updated ? "Connected \u00b7 " + relativeTime(updated) : "Connected", "ok", detail);
+      return true;
+    } catch (err) {
+      if (err && err.code === "storage/object-not-found") {
+        setStatus(row.index, "Not connected yet", "wait", "No check-in recorded for this device ID yet.");
+      } else {
+        setStatus(row.index, "Couldn't check", "error", (err && err.message) || "Unknown error.");
+      }
+      return false;
+    }
+  }
+
+  checkAllBtn.addEventListener("click", async () => {
+    const lines = idsInput.value.split("\n");
+    const parsed = lines.map(parseLine).filter(Boolean);
+
+    results.innerHTML = "";
+    summary.textContent = "";
+    summary.className = "summary";
+
+    if (!parsed.length) {
+      summary.textContent = "Nothing to check -- paste at least one device ID above.";
+      summary.className = "summary warn";
+      return;
+    }
+
+    const rows = parsed.map((p, i) => {
+      const valid = p.deviceId && DEVICE_ID_PATTERN.test(p.deviceId);
+      return Object.assign({ index: i, skipped: !valid }, p);
+    });
+
+    const list = document.createElement("div");
+    list.className = "cust-list";
+    rows.forEach((row) => list.appendChild(renderRow(row)));
+    results.innerHTML = "";
+    results.appendChild(list);
+
+    checkAllBtn.disabled = true;
+    const toRun = rows.filter((r) => !r.skipped);
+    let done = 0, connected = 0;
+
+    // Limited concurrency -- same reasoning as /admin/locations/: no need
+    // to fire every request at once for what's normally a small batch.
+    const CONCURRENCY = 6;
+    let next = 0;
+    async function worker() {
+      while (next < toRun.length) {
+        const row = toRun[next++];
+        progressNote.textContent = "Checking " + (done + 1) + " of " + toRun.length + "\u2026";
+        // eslint-disable-next-line no-await-in-loop
+        if (await checkOne(row)) connected++;
+        done++;
+        progressNote.textContent = done === toRun.length ? "" : progressNote.textContent;
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(CONCURRENCY, toRun.length) }, worker));
+
+    checkAllBtn.disabled = false;
+    progressNote.textContent = "";
+
+    const skippedCount = rows.length - toRun.length;
+    let summaryText = connected + " of " + toRun.length + " connected";
+    if (skippedCount) summaryText += " (" + skippedCount + " skipped -- invalid device ID format)";
+    summary.textContent = summaryText + ".";
+    summary.className = "summary " + (connected === toRun.length && !skippedCount ? "ok" : "warn");
+  });
+
+  // Auto-run on load if a list was already saved from a previous visit,
+  // so coming back to this page re-checks everyone without an extra click.
+  if (saved && saved.trim()) checkAllBtn.click();
+</script>
+
+</body>
+</html>
