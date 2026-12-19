@@ -875,7 +875,12 @@
            here, so it takes the same brand-blue tint they all do. -->
       <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileBeachDay" data-target="beachDayPanel">
         <span class="nav-tile-icon"><svg viewBox="40 10 480 450" aria-hidden="true">
-          <g fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+          <!-- stroke-width doubled vs. this same icon's other uses (see
+               beachDayPanel's own header icon below) -- at this tile's
+               compact 16px size the original weight nearly vanished,
+               while every other tile icon here uses a viewBox where its
+               strokes read roughly twice as heavy proportionally. -->
+          <g fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="243" cy="73" r="38"/>
             <path d="M240 112 L218 228"/>
             <path d="M233 124 L160 152 L118 200"/>
