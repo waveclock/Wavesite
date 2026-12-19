@@ -864,14 +864,17 @@
            #0f1b3d swapped for currentColor -- that curve-marker version is
            meant to read against a white chart background, this one sits on
            the tile's own pale circle badge alongside every other icon
-           here, so it takes the same brand-blue tint they all do. -->
-      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileBeachDay" data-target="beachDayPanel">
+           here, so it takes the same brand-blue tint they all do. Jumps to
+           Live Ocean (see that panel's own comment for why it carries the
+           Tide Surfer name/tile instead of the panel formerly built for
+           it). -->
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileTideSurfer" data-target="liveOceanPanel">
         <span class="nav-tile-icon"><svg viewBox="40 10 480 450" aria-hidden="true">
-          <!-- stroke-width doubled vs. this same icon's other uses (see
-               beachDayPanel's own header icon below) -- at this tile's
-               compact 16px size the original weight nearly vanished,
-               while every other tile icon here uses a viewBox where its
-               strokes read roughly twice as heavy proportionally. -->
+          <!-- stroke-width doubled vs. this same icon's other uses -- at
+               this tile's compact 16px size the original weight nearly
+               vanished, while every other tile icon here uses a viewBox
+               where its strokes read roughly twice as heavy
+               proportionally. -->
           <g fill="none" stroke="currentColor" stroke-width="40" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="243" cy="73" r="38"/>
             <path d="M240 112 L218 228"/>
@@ -885,7 +888,7 @@
         </svg></span>
         <span class="nav-tile-text">
           <span class="nav-tile-title">Tide Surfer</span>
-          <span class="nav-tile-sub" id="navTileBeachDaySub"></span>
+          <span class="nav-tile-sub" id="navTileTideSurferSub"></span>
         </span>
       </button>
       <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileBeachCam" data-target="beachCamPanel">
@@ -1139,14 +1142,21 @@
     <div class="curve-cap hidden" id="beachCamCaption2"></div>
   </section>
 
-  <!-- Live Ocean: an animated beach scene + a 4-cell conditions grid +
-       a draggable now-through-tomorrow-night timeline, all driven by
-       the same wind/wave/weather/tide data already fetched for Waves &
-       Wind and Tide above (see renderLiveOceanPanel's own comment) --
-       always present, same "driven by whatever lat/lon is registered"
-       category as those two, not gated on a specific beach the way
-       beachCamPanel above it is. -->
+  <!-- Live Ocean, a.k.a. Tide Surfer on the home grid (its tile and
+       title -- see navTileTideSurfer above): an animated beach scene + a
+       4-cell conditions grid + a draggable now-through-tomorrow-night
+       timeline, all driven by the same wind/wave/weather/tide data
+       already fetched for Waves & Wind and Tide above (see
+       renderLiveOceanPanel's own comment) -- always present, same
+       "driven by whatever lat/lon is registered" category as those two,
+       not gated on a specific beach the way beachCamPanel above it is.
+       This replaced the panel originally built for that tile/name (a
+       once-a-morning picture of the beach, cached per shared rounded
+       lat/lon) once it turned out that shared cache could be empty for
+       a real device's exact spot while this panel -- already fed live,
+       client-side, same as Waves & Wind -- never had that problem. -->
   <section class="snap-panel" id="liveOceanPanel">
+    <h1 class="wind-title">Tide Surfer</h1>
     <div class="msg hidden" id="oceanMsg"></div>
     <div id="oceanBody" class="hidden">
       <div class="ocean-scene-frame">
@@ -1225,30 +1235,6 @@
     <h1 class="wind-title">WaveClock Screens</h1>
     <div class="curve-cap">What&rsquo;s on your Wave Clock right now</div>
     <div id="customScreensList"></div>
-  </section>
-
-  <!-- Tide Surfer: a once-a-morning picture of what the beach will be
-       like today. A linked keychain uses its OWN WaveClock's published
-       "Beach Day" custom screen first, if it has one (see
-       findDeviceBeachDayScreenBlob) -- fresher and guaranteed to match
-       what's really on the device, since it's rendered from that
-       device's own registered location/zone, not a shared, rounded-
-       lat/lon cache entry. Only an unlinked (or not-yet-published)
-       keychain falls back to the shared, once-a-morning town cache (see
-       beachDayCacheKey/renderBeachDayPanel), not gated on this
-       keychain's owner having added it to an actual WaveClock at all,
-       unlike customScreensPanel above. Unlike every OTHER optional panel
-       here, the tile is a permanent shortcut (same as Waves & Wind/
-       Radar below) -- it's just the IMAGE that comes and goes (brand
-       new town, cache entry not generated yet, or a flaky fetch), with
-       a friendly message standing in for it when there's nothing to
-       show rather than hiding the whole panel and leaving the tile a
-       dead end. -->
-  <section class="snap-panel" id="beachDayPanel">
-    <h1 class="wind-title">Tide Surfer</h1>
-    <div class="curve-cap">What today looks like, from this morning&rsquo;s forecast</div>
-    <div class="custom-screen-frame" id="beachDayFrame"><img id="beachDayImg" alt="Today&rsquo;s Tide Surfer forecast"></div>
-    <p class="msg hidden" id="beachDayMsg"></p>
   </section>
 
   <!-- Song List and Live Video Feed: opt-in extras, picked from the
@@ -2058,7 +2044,6 @@
     { id: 'beachCam', label: 'Live Beach Cam', render: renderBeachCam },
     { id: 'liveOcean', label: 'Live Ocean', render: renderLiveOceanPanel },
     { id: 'customScreens', label: 'Your Custom Screens', render: renderCustomScreens },
-    { id: 'beachDay', label: 'Tide Surfer', render: renderBeachDayPanel },
     { id: 'songList', label: 'Song List', render: renderSongListPanel },
     { id: 'liveVideo', label: 'Live Video Feed', render: renderLiveVideoPanel }
   ];
@@ -2294,39 +2279,6 @@
     if (!r.ok) return null;
     return await r.blob();
   }
-  // Same designs/{id}[_N]-dynamic.json sidecar design/app.js's own
-  // primaryDynamicMetaPath writes on publish -- its `type` field is what
-  // Tide Surfer uses (see renderBeachDayPanel below) to find a linked
-  // device's own published "Beach Day" screen, if it has one.
-  function customScreenDynamicMetaPath(deviceId, n) {
-    return n === 1 ? ('designs/' + deviceId + '-dynamic.json') : ('designs/' + deviceId + '_' + n + '-dynamic.json');
-  }
-  async function fetchCustomScreenDynamicMeta(deviceId, n) {
-    const path = encodeURIComponent(customScreenDynamicMetaPath(deviceId, n));
-    const url = 'https://firebasestorage.googleapis.com/v0/b/' + STORAGE_BUCKET + '/o/' + path + '?alt=media';
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    return await r.json();
-  }
-  // A linked device's own published "Beach Day" screen (if it has one)
-  // is strictly better than the shared town cache renderBeachDayPanel
-  // otherwise falls back to -- it's rendered straight from the device's
-  // own registered location/zone data on the SAME daily schedule (see
-  // DAILY_REGEN_TYPES not excluding "beachDay" in functions/index.js),
-  // so it never depends on this keychain's own rounded lat/lon landing
-  // on a shared cache entry that happens to exist. Checked in slot
-  // order, first match wins; null if none of the 3 slots is this type
-  // (or the device has none published at all).
-  async function findDeviceBeachDayScreenBlob(deviceId) {
-    for (const n of [1, 2, 3]) {
-      const meta = await fetchCustomScreenDynamicMeta(deviceId, n);
-      if (meta && meta.type === 'beachDay') {
-        const blob = await fetchCustomScreenBlob(deviceId, n);
-        if (blob) return blob;
-      }
-    }
-    return null;
-  }
   // Takes `st` only to match every other SCREENS entry's render(st)
   // signature -- the real key here is linkedDeviceId (module-level,
   // set by completeLinking), not anything about the active beach, since
@@ -2357,80 +2309,6 @@
       // showing a broken panel. The next visit (or the periodic
       // openTide re-render) tries again from scratch.
       panel.classList.add('hidden');
-    }
-  }
-
-  // ---------- Beach Day panel (every beach, not just linked WaveClocks) ----------
-  // Mirrors beachDayCacheKey in functions/lib/beachDayCache.js EXACTLY --
-  // same deliberate client/server duplication convention dynamic.js's
-  // own header comment documents for Countdown/Team (" -- If any of
-  // these change here, they must change there too"). Lat/lon rounded to
-  // ~1km (2 decimal places) so this keychain lands on the SAME shared
-  // cache entry a WaveClock a few blocks away in the same town already
-  // produced, rather than requesting a key nothing ever wrote.
-  function beachDayCacheKey(st) {
-    const rlat = (Math.round(Number(st.lat) * 100) / 100).toFixed(2);
-    const rlon = (Math.round(Number(st.lon) * 100) / 100).toFixed(2);
-    return [st.id, st.srfZone || 'none', st.coastFacingDirection || 'none', rlat, rlon].join('_');
-  }
-  // A real (non-ok) response means either a brand new town (tomorrow
-  // morning's regenerateBeachDayCache run hasn't covered it yet) or this
-  // beach genuinely has no srfZone/coastFacingDirection on file at all --
-  // both real, expected, non-error states, and never worth retrying
-  // since a 404 won't turn into a 200 moments later.
-  async function fetchBeachDayImageBlob(url) {
-    const r = await fetch(url);
-    return r.ok ? r.blob() : null;
-  }
-  // Shows the image, or msg's text in its place -- the panel itself (and
-  // its tile) stay visible either way; see renderBeachDayPanel's own
-  // comment on why this never hides the whole thing.
-  function showBeachDayMsg(msg, text) {
-    $('beachDayFrame').classList.add('hidden');
-    msg.textContent = text;
-    msg.classList.remove('hidden');
-  }
-  function showBeachDayImage(blob, msg) {
-    $('beachDayImg').src = URL.createObjectURL(blob);
-    $('beachDayFrame').classList.remove('hidden');
-    msg.classList.add('hidden');
-  }
-  // The tile is a permanent shortcut (see this panel's own HTML comment)
-  // -- a missing/failed image never hides it or this panel, it just
-  // swaps the picture for a short explanation.
-  async function renderBeachDayPanel(st) {
-    const msg = $('beachDayMsg');
-    if (linkedDeviceId) {
-      try {
-        const ownBlob = await findDeviceBeachDayScreenBlob(linkedDeviceId);
-        if (ownBlob) { showBeachDayImage(ownBlob, msg); return; }
-      } catch (err) { /* fall through to the shared cache below */ }
-    }
-    if (!st || st.lat == null || st.lon == null || !st.id) {
-      showBeachDayMsg(msg, 'No forecast for this beach yet.');
-      return;
-    }
-    const path = encodeURIComponent('beach-day-cache/' + beachDayCacheKey(st) + '.png');
-    const url = 'https://firebasestorage.googleapis.com/v0/b/' + STORAGE_BUCKET + '/o/' + path + '?alt=media';
-    try {
-      const blob = await fetchBeachDayImageBlob(url);
-      if (!blob) { showBeachDayMsg(msg, 'No forecast for this beach yet \u2014 check back tomorrow morning.'); return; }
-      showBeachDayImage(blob, msg);
-    } catch (err) {
-      // fetch() itself rejecting (a dropped signal mid-request, a
-      // request that just times out) is a flaky-connection failure, not
-      // "nothing on file" -- a real 404 already returned above without
-      // reaching here. Show the message for now, but retry once after a
-      // beat (mirroring the Song List/Live Video title upgrade's own
-      // delayed re-render) before giving up for good, since this one's
-      // worth a second try on a weak signal.
-      showBeachDayMsg(msg, 'Couldn\u2019t load today\u2019s forecast.');
-      setTimeout(async () => {
-        try {
-          const blob = await fetchBeachDayImageBlob(url);
-          if (blob) showBeachDayImage(blob, msg);
-        } catch (err2) { /* give up for good this time */ }
-      }, 2500);
     }
   }
 
@@ -3317,7 +3195,7 @@
     // panel's own chart header -- "Good/Fair/Choppy Conditions" is just
     // that word relabeled ("Clean" reads oddly as a stand-alone
     // condition, "Good" doesn't), plus the shared current temp.
-    { panelId: 'beachDayPanel', tileId: 'navTileBeachDay', subId: 'navTileBeachDaySub', sub: () => {
+    { panelId: 'liveOceanPanel', tileId: 'navTileTideSurfer', subId: 'navTileTideSurferSub', sub: () => {
       const q = $('waveHeaderBadge').textContent;
       const label = q ? (q === 'Clean' ? 'Good' : q) + ' Conditions' : 'Today\u2019s forecast';
       const temp = $('homeWeatherTemp').textContent;
@@ -3424,9 +3302,10 @@
     // registered is true.
     //
     // srfZone rides along too (already in the server's own GET response
-    // -- see tideTagProxyHandler's body.srfZone -- just not previously
-    // read out here, since nothing on this page needed it before
-    // beachDayCacheKey below). Same graceful-degrade as every other
+    // -- see tideTagProxyHandler's body.srfZone) so it can be saved back
+    // on registerStation/updateStation below exactly as received,
+    // keeping the server's own beach-day-cache regen job (functions/lib/
+    // beachDayCache.js) fed. Same graceful-degrade as every other
     // optional field here: undefined for a tag that predates it.
     const station = j.registered ? { id: j.stationId, stationName: j.stationName, name: j.townName || j.stationName, lat: j.lat, lon: j.lon, coastFacingDirection: j.coastFacingDirection, srfZone: j.srfZone } : null;
     return { station, linkedDeviceId: j.linkedDeviceId || null };
