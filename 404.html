@@ -566,6 +566,22 @@
     font-size: 12.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis;
     white-space: nowrap; max-width: 100%;
   }
+  /* The 6 plain icon/title/subtitle tiles -- icon and text side by side
+     in one short row instead of stacked in three, so six tiles read as
+     three short rows instead of three TALL ones (the square look cost
+     real scroll room the grid doesn't need to spend). The Tide card and
+     My Screens banner (.nav-tile-wide/.nav-tile-skinny) already have
+     their own row-ish layouts and don't take this class. */
+  .nav-tile-compact { flex-direction: row; align-items: center; text-align: left; gap: 8px; padding: 10px 12px; }
+  .nav-tile-compact .nav-tile-icon { width: 30px; height: 30px; margin-bottom: 0; flex: none; }
+  .nav-tile-compact .nav-tile-icon svg { width: 16px; height: 16px; }
+  .nav-tile-compact .nav-tile-title { font-size: 13px; }
+  .nav-tile-compact .nav-tile-sub { font-size: 11.5px; }
+  /* Stacks title above subtitle next to the icon -- min-width:0 so the
+     subtitle's own ellipsis still kicks in inside this narrower row
+     instead of forcing the tile wider (same reasoning as .nav-tile's
+     own min-width override above). */
+  .nav-tile-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
   /* Lets a trailing glyph (the wind-direction arrow, see .nav-tile-wind-arrow)
      sit on the same line as the subtitle instead of wrapping under it --
      .nav-tile-sub keeps its own ellipsis behavior via min-width:0 here. */
@@ -583,7 +599,7 @@
      text inside forces the WHOLE tile (and with it #homePanel itself)
      wider than the viewport instead of wrapping, overflowing the page.
      Same reasoning one level down on .tide-card-main. */
-  .nav-tile-wide { grid-column: 1 / -1; min-width: 0; text-align: left; padding: 16px 18px; }
+  .nav-tile-wide { grid-column: 1 / -1; min-width: 0; text-align: left; padding: 14px 18px; }
   /* My Screens -- same full-width span as the Tide card above, but a
      single short row (logo + title + subtitle) rather than a whole
      bespoke card, since it's just a link to a panel like any other
@@ -594,9 +610,9 @@
   .nav-tile-skinny-logo { flex: none; width: 28px; height: 28px; border-radius: 7px; }
   .nav-tile-skinny .nav-tile-title { font-size: 15px; }
   .nav-tile-skinny .nav-tile-sub { margin-left: auto; text-align: right; }
-  .tide-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-  .tide-card-head svg { width: 20px; height: 20px; color: var(--wave); display: block; }
-  .tide-card-head .nav-tile-title { font-size: 18px; }
+  .tide-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .tide-card-head svg { width: 18px; height: 18px; color: var(--wave); display: block; }
+  .tide-card-head .nav-tile-title { font-size: 17px; }
   /* Pill badge (RISING/FALLING) -- same --tide-rising/--tide-falling
      color coding as the tide screen's own .state (see :root), just as a
      labeled chip instead of an arrow + colored text. */
@@ -607,10 +623,16 @@
   .tide-card-badge.rising { color: var(--tide-rising); background: #fbeae7; border-color: #f3cec7; }
   .tide-card-badge.falling { color: var(--tide-falling); background: var(--wave-pale); border-color: var(--line); }
   .tide-card-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+  /* 18px (down from the first pass's 21px) is small enough that the
+     headline fits the card's own text column on ONE line instead of
+     wrapping to two (measured against the longest realistic countdown,
+     "High tide in 1 hr 12 min") -- that single wrap was most of this
+     card's extra height, more than the time/detail lines below it
+     combined. */
   .tide-card-text { min-width: 0; }
-  .tide-card-headline { font-size: 21px; font-weight: 800; color: var(--ink); line-height: 1.25; }
-  .tide-card-time { font-size: 21px; font-weight: 800; color: var(--ink); line-height: 1.25; }
-  .tide-card-detail { margin-top: 8px; font-size: 13.5px; color: var(--soft); }
+  .tide-card-headline { font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tide-card-time { font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.25; }
+  .tide-card-detail { margin-top: 6px; font-size: 13px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tide-card-spark { width: 110px; height: 56px; flex: none; color: var(--wave); }
   /* Home panel's own soft-elevation look -- a faint blue-gray page behind
      white, shadowed cards, instead of the plain white/outlined panels
@@ -823,18 +845,22 @@
           <svg class="tide-card-spark" id="tideCardSpark" viewBox="0 0 110 56" aria-hidden="true"></svg>
         </div>
       </button>
-      <button type="button" class="nav-tile hidden" id="navTileWindWave" data-target="windPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileWindWave" data-target="windPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 12.5h15.5a2.5 2.5 0 1 1-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 17h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
-        <span class="nav-tile-title">Waves &amp; Wind</span>
-        <span class="nav-tile-sub-row">
-          <span class="nav-tile-sub" id="navTileWindWaveSub"></span>
-          <svg class="nav-tile-wind-arrow hidden" id="navTileWindWaveArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L17.5 15 L12 11.8 L6.5 15 Z" fill="currentColor"/></svg>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Waves &amp; Wind</span>
+          <span class="nav-tile-sub-row">
+            <span class="nav-tile-sub" id="navTileWindWaveSub"></span>
+            <svg class="nav-tile-wind-arrow hidden" id="navTileWindWaveArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L17.5 15 L12 11.8 L6.5 15 Z" fill="currentColor"/></svg>
+          </span>
         </span>
       </button>
-      <button type="button" class="nav-tile hidden" id="navTileRadar" data-target="radarPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileRadar" data-target="radarPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2.5v1.6M8 11v1.6M3.1 8h1.6M11.3 8h1.6M4.9 4.9l1.1 1.1M10 10l1.1 1.1M4.9 11.1l1.1-1.1M10 6l1.1-1.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 20h7a3.3 3.3 0 0 0 .5-6.56 4.6 4.6 0 0 0-8.86-1.7A3 3 0 0 0 9.5 20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
-        <span class="nav-tile-title">Radar &amp; Forecast</span>
-        <span class="nav-tile-sub" id="navTileRadarSub"></span>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Radar &amp; Forecast</span>
+          <span class="nav-tile-sub" id="navTileRadarSub"></span>
+        </span>
       </button>
       <!-- Same stick-figure-on-a-surfboard artwork as the tide curve's own
            "now" marker (see surferMarker), unmodified except for the fixed
@@ -842,7 +868,7 @@
            meant to read against a white chart background, this one sits on
            the tile's own pale circle badge alongside every other icon
            here, so it takes the same brand-blue tint they all do. -->
-      <button type="button" class="nav-tile hidden" id="navTileBeachDay" data-target="beachDayPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileBeachDay" data-target="beachDayPanel">
         <span class="nav-tile-icon"><svg viewBox="40 10 480 450" aria-hidden="true">
           <g fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="243" cy="73" r="38"/>
@@ -855,23 +881,31 @@
           <path fill="currentColor" d="M66 404 C 200 372 380 318 497 270 C 500 268 503 274 498 278 C 420 330 250 392 80 420 C 62 423 56 407 66 404 Z"/>
           <path fill="currentColor" d="M106 410 C 98 424 102 440 116 440 C 124 430 130 420 136 406 Z"/>
         </svg></span>
-        <span class="nav-tile-title">Beach Day</span>
-        <span class="nav-tile-sub" id="navTileBeachDaySub"></span>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Beach Day</span>
+          <span class="nav-tile-sub" id="navTileBeachDaySub"></span>
+        </span>
       </button>
-      <button type="button" class="nav-tile hidden" id="navTileBeachCam" data-target="beachCamPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileBeachCam" data-target="beachCamPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 10.5l6-3v9l-6-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
-        <span class="nav-tile-title">Beach Cam<span class="nav-tile-live-badge">Live</span></span>
-        <span class="nav-tile-sub" id="navTileBeachCamSub"></span>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Beach Cam<span class="nav-tile-live-badge">Live</span></span>
+          <span class="nav-tile-sub" id="navTileBeachCamSub"></span>
+        </span>
       </button>
-      <button type="button" class="nav-tile hidden" id="navTileSongList" data-target="songListPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileSongList" data-target="songListPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="15" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
-        <span class="nav-tile-title">Song List</span>
-        <span class="nav-tile-sub" id="navTileSongListSub"></span>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Song List</span>
+          <span class="nav-tile-sub" id="navTileSongListSub"></span>
+        </span>
       </button>
-      <button type="button" class="nav-tile hidden" id="navTileLiveVideo" data-target="liveVideoPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileLiveVideo" data-target="liveVideoPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9l6 3-6 3z" fill="currentColor"/></svg></span>
-        <span class="nav-tile-title">Live Video</span>
-        <span class="nav-tile-sub" id="navTileLiveVideoSub"></span>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Live Video</span>
+          <span class="nav-tile-sub" id="navTileLiveVideoSub"></span>
+        </span>
       </button>
       <!-- Same target/availability as the old square tile (customScreensPanel
            never shows unless there's actually a linked device with screens
@@ -1800,7 +1834,7 @@
     $('tideCardHeadline').textContent = (next.hi ? 'High' : 'Low') + ' tide ' + untilText(next.t - now);
     $('tideCardTime').textContent = (dayWord(next.t) === 'Today' ? '' : dayWord(next.t) + ' ') + fmtTime(next.t);
     $('tideCardDetail').textContent = (after && level != null)
-      ? ('Water: ' + (level >= 0 ? '+' : '') + level.toFixed(1) + ' ft \u00b7 Next ' + (after.hi ? 'high' : 'low') + ': ' + fmtTime(after.t))
+      ? ((level >= 0 ? '+' : '') + level.toFixed(1) + ' ft \u00b7 Next ' + (after.hi ? 'high' : 'low') + ' ' + fmtTime(after.t))
       : '';
     renderTideSparkline(now, events, nextIdx);
   }
@@ -2455,17 +2489,43 @@
       label: p.title + ' \u2014 ' + p.genre
     }));
   }
+  // Same town/cam match as liveVideoPickerOptions' own label-building
+  // (first cam's label is the town's own caption, any other cam's is
+  // its own caption or a numbered fallback) -- used as an immediate,
+  // reliable title for a curated pick (see renderLiveVideoPanel), since
+  // it needs no network round trip and so never depends on YouTube's
+  // oEmbed endpoint actually being reachable (ad blockers and browser
+  // tracking protection both commonly block it). Returns null for a
+  // visitor's own pasted link, which isn't in this list at all.
+  function liveVideoCamLabel(ytId) {
+    if (typeof BEACH_CAMS === 'undefined') return null;
+    for (const town of BEACH_CAMS) {
+      for (let i = 0; i < town.cams.length; i++) {
+        const cam = town.cams[i];
+        if (cam.ytId === ytId) {
+          const label = i === 0 ? town.caption : (cam.caption || 'Cam 2');
+          return town.title + (label ? ' \u2014 ' + label : '');
+        }
+      }
+    }
+    return null;
+  }
   function pickerOptionsHtml(placeholder, options) {
     return '<option value="">' + placeholder + '</option>' +
       options.map((o) => '<option value="' + o.value.replace(/"/g, '&quot;') + '">' + o.label.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])) + '</option>').join('');
   }
-  function wirePicker(picker, input) {
+  // saveBtn is optional (screens/index.html's own copy of this function
+  // passes it too, kept in sync -- see that file's own comment) -- when
+  // given, picking a quick-pick option saves it immediately, same as if
+  // the visitor had pasted the link in by hand AND clicked Add/Update
+  // themselves, rather than leaving it sitting in the input unsaved.
+  function wirePicker(picker, input, saveBtn) {
     picker.addEventListener('change', () => {
       if (!picker.value) return;
       input.value = picker.value;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       picker.value = '';
-      input.focus();
+      if (saveBtn) saveBtn.click(); else input.focus();
     });
   }
   // Builds the inline pencil-edit form's innerHTML for `type` ('songList'
@@ -2498,7 +2558,7 @@
     const saveBtn = container.querySelector('#' + type + 'EditSaveBtn');
     const removeBtn = container.querySelector('#' + type + 'EditRemoveBtn');
     const picker = container.querySelector('#' + type + 'EditPicker');
-    if (picker) wirePicker(picker, input);
+    if (picker) wirePicker(picker, input, saveBtn);
 
     saveBtn.addEventListener('click', async () => {
       const ref = extractYoutubeMusicRefClient(input.value);
@@ -2953,7 +3013,12 @@
       if (slot.ytId !== entry.id) {
         slot.ytId = entry.id;
         const cap = panel.querySelector('.curve-cap');
-        cap.textContent = 'Live now';
+        // A curated pick's own town/cam label shows immediately, with no
+        // network round trip -- see liveVideoCamLabel's own comment on
+        // why that matters. Only a visitor's own pasted link (not in
+        // that list) falls back to "Live now" while the real oEmbed
+        // title is still in flight.
+        cap.textContent = liveVideoCamLabel(entry.id) || 'Live now';
         fetchYoutubeTitleClient('video', entry.id).then((title) => {
           if (title && slot.ytId === entry.id) { cap.textContent = title; renderNavGrid(); }
         });
