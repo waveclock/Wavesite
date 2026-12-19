@@ -520,6 +520,34 @@
   .custom-screen-frame { width: 100%; max-width: 400px; margin: 14px auto 0; aspect-ratio: 792 / 272; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
   .custom-screen-frame img { width: 100%; height: 100%; display: block; object-fit: contain; }
   #customScreensList .custom-screen-frame:first-child { margin-top: 0; }
+  /* Quick-jump grid at the bottom of today's Tide panel -- one square
+     tile per OTHER screen in this swipe reel (never Tide itself, this
+     tile's already on it), so a visitor who doesn't want to swipe
+     through everything in order can jump straight to the one they want.
+     Tapping a tile scrolls #tide to that panel (see the .nav-tile click
+     handler near renderNavGrid) rather than replacing swiping -- both
+     keep working side by side. Each tile
+     starts hidden and is only ever shown by renderNavGrid once its own
+     target panel is confirmed available (not hidden), same "degrade
+     gracefully" rule as the panels themselves -- so the grid never links
+     to a screen that has nothing to show. */
+  .nav-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+  .nav-tile {
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+    gap: 2px; padding: 16px 10px 14px; border: 2px solid var(--line); border-radius: 16px;
+    background: #fff; font: inherit; cursor: pointer;
+  }
+  .nav-tile-icon {
+    width: 44px; height: 44px; border-radius: 50%; background: var(--wave-pale);
+    color: var(--wave); display: flex; align-items: center; justify-content: center;
+    margin-bottom: 6px;
+  }
+  .nav-tile-icon svg { width: 22px; height: 22px; display: block; }
+  .nav-tile-title { font-size: 15px; font-weight: 800; color: var(--ink); }
+  .nav-tile-sub {
+    font-size: 12.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; max-width: 100%;
+  }
   /* Shared by Song List and Live Video Feed -- both are a YouTube
      embed the visitor picked themselves from the "More Screens"
      gallery (screens/index.html), not pushed to any physical WaveClock.
@@ -677,6 +705,42 @@
       <div class="list" id="list"></div>
     </div>
     <div class="msg hidden" id="tideMsg"></div>
+
+    <!-- See .nav-grid's own comment -- each tile starts hidden; renderNavGrid
+         un-hides and fills in the ones whose target panel actually has
+         something to show. data-target is the panel this tile jumps to. -->
+    <nav class="nav-grid" id="navGrid" aria-label="Jump to a screen">
+      <button type="button" class="nav-tile hidden" id="navTileWindWave" data-target="windPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c2.5 0 2.5-3 5-3s2.5 3 5 3 2.5-3 5-3 2.5 3 5 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="nav-tile-title">Waves &amp; Wind</span>
+        <span class="nav-tile-sub" id="navTileWindWaveSub"></span>
+      </button>
+      <button type="button" class="nav-tile hidden" id="navTileRadar" data-target="radarPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></span>
+        <span class="nav-tile-title">Radar</span>
+        <span class="nav-tile-sub" id="navTileRadarSub"></span>
+      </button>
+      <button type="button" class="nav-tile hidden" id="navTileBeachCam" data-target="beachCamPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 10.5l6-3v9l-6-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
+        <span class="nav-tile-title">Beach Cam</span>
+        <span class="nav-tile-sub" id="navTileBeachCamSub"></span>
+      </button>
+      <button type="button" class="nav-tile hidden" id="navTileCustomScreens" data-target="customScreensPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="8.5" cy="9.5" r="1.6" fill="currentColor"/><path d="M4 16l5-5 4 4 3-3 4 4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="nav-tile-title">Custom Screens</span>
+        <span class="nav-tile-sub" id="navTileCustomScreensSub"></span>
+      </button>
+      <button type="button" class="nav-tile hidden" id="navTileSongList" data-target="songListPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="15" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
+        <span class="nav-tile-title">Song List</span>
+        <span class="nav-tile-sub" id="navTileSongListSub"></span>
+      </button>
+      <button type="button" class="nav-tile hidden" id="navTileLiveVideo" data-target="liveVideoPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9l6 3-6 3z" fill="currentColor"/></svg></span>
+        <span class="nav-tile-title">Live Video</span>
+        <span class="nav-tile-sub" id="navTileLiveVideoSub"></span>
+      </button>
+    </nav>
   </section>
 
   <section class="snap-panel" id="windPanel">
@@ -2617,11 +2681,12 @@
   // both whenever the page is shown again; each render only rebuilds its
   // player when the saved pick actually changed, so this is a single
   // small fetch apiece otherwise.
-  function refreshPickedScreens() {
+  async function refreshPickedScreens() {
     if (!tagId && !previewDeviceId) return;
     if ($('tide').classList.contains('hidden')) return;
-    renderSongListPanel();
-    renderLiveVideoPanel();
+    await renderSongListPanel();
+    await renderLiveVideoPanel();
+    renderNavGrid(); // these two can change their own panel's hidden state, so the grid's Song List/Live Video tiles need a refresh too
   }
   window.addEventListener('pageshow', (e) => { if (e.persisted) refreshPickedScreens(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPickedScreens(); });
@@ -2869,6 +2934,64 @@
     renderRipRiskBadge(st); // fire-and-forget -- see its own comment
   }
 
+  // ---------- Tide panel's own quick-jump grid (see .nav-grid's comment) ----------
+  // One entry per tile -- panelId is the target panel's own id, both what
+  // decides the tile's hidden state (by reading that panel's OWN hidden
+  // class, never a separately re-derived "is this available" check) and
+  // what a tap scrolls to, and sub() reads whatever that panel's own
+  // render function already wrote into its DOM for this tile's one-line
+  // status. Reusing each panel's own state this way means a tile can
+  // never show for a screen that panel itself decided has nothing to
+  // show, and never drifts out of sync with it.
+  const NAV_TILES = [
+    { panelId: 'windPanel', tileId: 'navTileWindWave', subId: 'navTileWindWaveSub', sub: () => {
+      const h = $('waveHeight').textContent, w = $('windMph').textContent, d = $('windDirLabel').textContent;
+      if (h === '—' || w === '—') return '';
+      return [h, [w, d].filter(Boolean).join(' ')].join(' · ');
+    } },
+    { panelId: 'radarPanel', tileId: 'navTileRadar', subId: 'navTileRadarSub', sub: () => {
+      const rain = $('radarRainStatus');
+      if (!rain.classList.contains('hidden') && rain.textContent) return rain.textContent;
+      return $('radarWeatherDesc').textContent || '';
+    } },
+    { panelId: 'beachCamPanel', tileId: 'navTileBeachCam', subId: 'navTileBeachCamSub', sub: () => $('beachCamTitle').textContent || '' },
+    { panelId: 'customScreensPanel', tileId: 'navTileCustomScreens', subId: 'navTileCustomScreensSub', sub: () => {
+      const n = $('customScreensList').children.length;
+      return n ? ('Your ' + n + ' screen' + (n === 1 ? '' : 's')) : '';
+    } },
+    { panelId: 'songListPanel', tileId: 'navTileSongList', subId: 'navTileSongListSub', sub: () => {
+      const tracks = $('songTracks');
+      return (!tracks.classList.contains('hidden') && $('songTracksTitle').textContent) || 'Tap to play';
+    } },
+    { panelId: 'liveVideoPanel', tileId: 'navTileLiveVideo', subId: 'navTileLiveVideoSub', sub: () => {
+      const cap = $('liveVideoPanel').querySelector('.curve-cap');
+      return (cap && cap.textContent) || 'Live now';
+    } }
+  ];
+  function renderNavGrid() {
+    NAV_TILES.forEach(t => {
+      const panel = $(t.panelId), tile = $(t.tileId);
+      const available = panel && !panel.classList.contains('hidden');
+      tile.classList.toggle('hidden', !available);
+      if (available) {
+        let text = '';
+        try { text = t.sub() || ''; } catch (err) { /* a panel's own DOM wasn't in the shape sub() expects yet -- leave the subtitle blank rather than throw */ }
+        $(t.subId).textContent = text;
+      }
+    });
+  }
+  // Scrolls #tide (the scroll-snap container) to the tapped tile's own
+  // target panel -- native scrollIntoView finds it as the nearest
+  // scrolling ancestor, same as every other scroll-snap jump on this
+  // page. Wired once at load; which tiles are actually visible/clickable
+  // is renderNavGrid's own job above.
+  document.querySelectorAll('.nav-tile').forEach(tile => {
+    tile.addEventListener('click', () => {
+      const target = $(tile.dataset.target);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
   async function openTide(st) {
     current = st;
     $('picker').classList.add('hidden'); $('tide').classList.remove('hidden');
@@ -2882,6 +3005,7 @@
     // catch) never stops the next screen in the list from rendering --
     // same "degrade the extra, not the core thing" principle as before.
     for (const screen of SCREENS) { await screen.render(st); }
+    renderNavGrid(); // after every screen has settled its own hidden state, so every tile's availability reflects this render pass exactly
   }
 
   // Caches the pick locally (so the NEXT tap is instant even if the
