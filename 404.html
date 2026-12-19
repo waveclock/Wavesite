@@ -717,8 +717,13 @@
       </button>
       <button type="button" class="nav-tile hidden" id="navTileRadar" data-target="radarPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="1.6" fill="currentColor"/></svg></span>
-        <span class="nav-tile-title">Radar</span>
+        <span class="nav-tile-title">Radar &amp; Forecast</span>
         <span class="nav-tile-sub" id="navTileRadarSub"></span>
+      </button>
+      <button type="button" class="nav-tile hidden" id="navTileBeachDay" data-target="beachDayPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <span class="nav-tile-title">Beach Day</span>
+        <span class="nav-tile-sub" id="navTileBeachDaySub"></span>
       </button>
       <button type="button" class="nav-tile hidden" id="navTileBeachCam" data-target="beachCamPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 10.5l6-3v9l-6-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
@@ -2954,6 +2959,11 @@
       if (!rain.classList.contains('hidden') && rain.textContent) return rain.textContent;
       return $('radarWeatherDesc').textContent || '';
     } },
+    // beachDayPanel has no live numbers of its own to surface here (just
+    // the forecast image -- see renderBeachDayPanel) -- its own curve-cap
+    // caption is too long for a tile's one line (it'd just truncate
+    // awkwardly), so this is its own short stand-in rather than reusing it.
+    { panelId: 'beachDayPanel', tileId: 'navTileBeachDay', subId: 'navTileBeachDaySub', sub: () => 'Today\u2019s forecast' },
     { panelId: 'beachCamPanel', tileId: 'navTileBeachCam', subId: 'navTileBeachCamSub', sub: () => $('beachCamTitle').textContent || '' },
     { panelId: 'customScreensPanel', tileId: 'navTileCustomScreens', subId: 'navTileCustomScreensSub', sub: () => {
       const n = $('customScreensList').children.length;
