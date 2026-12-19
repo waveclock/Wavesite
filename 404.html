@@ -599,7 +599,7 @@
      text inside forces the WHOLE tile (and with it #homePanel itself)
      wider than the viewport instead of wrapping, overflowing the page.
      Same reasoning one level down on .tide-card-main. */
-  .nav-tile-wide { grid-column: 1 / -1; min-width: 0; text-align: left; padding: 14px 18px; }
+  .nav-tile-wide { grid-column: 1 / -1; min-width: 0; text-align: left; align-items: flex-start; padding: 14px 18px; }
   /* My Screens -- same full-width span as the Tide card above, but a
      single short row (logo + title + subtitle) rather than a whole
      bespoke card, since it's just a link to a panel like any other
@@ -632,7 +632,6 @@
   .tide-card-text { min-width: 0; }
   .tide-card-headline { font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tide-card-time { font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.25; }
-  .tide-card-detail { margin-top: 6px; font-size: 13px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tide-card-spark { width: 110px; height: 56px; flex: none; color: var(--wave); }
   /* Home panel's own soft-elevation look -- a faint blue-gray page behind
      white, shadowed cards, instead of the plain white/outlined panels
@@ -845,7 +844,6 @@
           <div class="tide-card-text">
             <div class="tide-card-headline" id="tideCardHeadline">Tap for today&rsquo;s tide</div>
             <div class="tide-card-time" id="tideCardTime"></div>
-            <div class="tide-card-detail" id="tideCardDetail"></div>
           </div>
           <svg class="tide-card-spark" id="tideCardSpark" viewBox="0 0 110 56" aria-hidden="true"></svg>
         </div>
@@ -1825,7 +1823,6 @@
     // Just the ONE tide after next -- not a 3-row list -- so this panel
     // actually fits one screen instead of needing its own internal
     // scroll before the "Wind & waves" swipe hint comes into view.
-    const after = events[nextIdx + 1];
     const rows = events.slice(nextIdx + 1, nextIdx + 2).map(e =>
       `<div class="row"><b>${e.hi ? 'High' : 'Low'}</b><span>${fmtTime(e.t)}<small>${dayWord(e.t)}</small></span></div>`).join('');
     $('list').innerHTML = rows;
@@ -1833,19 +1830,12 @@
     drawCurve(now);
     $('tideBody').classList.remove('hidden'); $('tideMsg').classList.add('hidden');
 
-    // Home screen's Tide card -- same next/after/now this function already
-    // worked out above, just written into a second set of elements. Water
-    // level reuses levelAt(), the exact same interpolation the curve's own
-    // surfer marker is positioned with, so "+2.1 ft" always matches where
-    // the marker actually sits on the curve.
-    const level = levelAt(events, now);
+    // Home screen's Tide card -- same next/now this function already
+    // worked out above, just written into a second set of elements.
     $('tideCardBadge').textContent = rising ? 'RISING' : 'FALLING';
     $('tideCardBadge').className = 'tide-card-badge ' + (rising ? 'rising' : 'falling');
     $('tideCardHeadline').textContent = (next.hi ? 'High' : 'Low') + ' tide ' + untilText(next.t - now);
     $('tideCardTime').textContent = (dayWord(next.t) === 'Today' ? '' : dayWord(next.t) + ' ') + fmtTime(next.t);
-    $('tideCardDetail').textContent = (after && level != null)
-      ? ((level >= 0 ? '+' : '') + level.toFixed(1) + ' ft \u00b7 Next ' + (after.hi ? 'high' : 'low') + ' ' + fmtTime(after.t))
-      : '';
     renderTideSparkline(now, events, nextIdx);
   }
 
@@ -2030,7 +2020,6 @@
     $('tideCardBadge').classList.add('hidden');
     $('tideCardHeadline').textContent = 'Tap for today\u2019s tide';
     $('tideCardTime').textContent = '';
-    $('tideCardDetail').textContent = '';
     $('tideCardSpark').innerHTML = '';
   }
 
