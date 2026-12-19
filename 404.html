@@ -527,10 +527,12 @@
      video players, not a mirror of the device's own display. */
   .video-embed-frame { width: 100%; max-width: 480px; margin: 14px auto 0; aspect-ratio: 16 / 9; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
   .video-embed-frame iframe { width: 100%; height: 100%; display: block; border: 0; }
-  /* Zoomed 3.5x and pannable (see setupCamPan) -- sized/positioned in %
-     of .beach-cam-frame's own box, not measured pixels, so it's always
-     correct at any container width with no resize listener needed.
-     350% = BEACH_CAM_ZOOM; JS only ever moves left/top within [-250%, 0]. */
+  /* Zoomable (pinch) and pannable (drag) -- see setupCamPan, which owns
+     width/height/left/top as inline styles (in % of .beach-cam-frame's
+     own box, not measured pixels, so it's always correct at any
+     container width with no resize listener needed) since the zoom
+     level is no longer fixed. width/height here are just the starting
+     paint, immediately overwritten by setupCamPan's own initial apply(). */
   .beach-cam-pan-layer { position: absolute; width: 350%; height: 350%; pointer-events: none; }
   .beach-cam-pan-layer iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   /* Transparent, sits ON TOP of the (pointer-events:none) video -- this
@@ -2373,40 +2375,82 @@
     }
   }
 
-  // ---------- each beach cam's own 3.5x zoom + pan ----------
-  const BEACH_CAM_ZOOM = 3.5;
-  const BEACH_CAM_PAN_RANGE = (BEACH_CAM_ZOOM - 1) * 100; // 250 -- the % of the container either axis can be shifted, since the layer itself is 350% (see .beach-cam-pan-layer)
+  // ---------- each beach cam's own pinch-zoom + pan ----------
+  // 3.5x was the old fixed zoom level -- kept as where every cam still
+  // starts, just no longer the only level reachable; 1x is the whole
+  // frame (no crop at all), 6x is about as far as a live stream's own
+  // resolution holds up before looking soft.
+  const BEACH_CAM_DEFAULT_ZOOM = 3.5;
+  const BEACH_CAM_MIN_ZOOM = 1;
+  const BEACH_CAM_MAX_ZOOM = 6;
 
-  function applyCamPan(layerEl, panX, panY) {
-    layerEl.style.left = (-panX * BEACH_CAM_PAN_RANGE) + '%';
-    layerEl.style.top = (-panY * BEACH_CAM_PAN_RANGE) + '%';
+  function touchDistance(touches) {
+    return Math.hypot(touches[0].clientX - touches[1].clientX, touches[0].clientY - touches[1].clientY);
   }
 
-  // Drag to pan around inside the zoomed video -- engages the instant a
+  // Pinch to zoom, drag to pan around inside it -- engages the instant a
   // finger moves, no press-and-hold first. That's a deliberate trade-
   // off: it means a swipe starting ON the video pans instead of
   // changing screens, so swiping to the next/previous screen only
   // works from outside the video now (the title/caption, the margins)
   // -- accepted in exchange for panning that responds immediately
-  // instead of making the visitor wait out a hold first.
+  // instead of making the visitor wait out a hold first. Zoom and pan
+  // share one gesture handler (rather than two independent ones) so a
+  // two-finger pinch that loses a finger mid-gesture falls straight into
+  // panning with the remaining one, instead of needing a fresh touch.
   function setupCamPan(cam, layerEl, overlayEl, startPanX, startPanY) {
-    let panX = startPanX, panY = startPanY;
-    let lastX = 0, lastY = 0, rangeXpx = 1, rangeYpx = 1;
-    applyCamPan(layerEl, panX, panY);
+    let zoom = BEACH_CAM_DEFAULT_ZOOM, panX = startPanX, panY = startPanY;
+    let mode = null; // 'pan' | 'pinch' -- which gesture the current touch sequence is doing
+    let lastX = 0, lastY = 0; // mode === 'pan'
+    let pinchStartDist = 1, pinchStartZoom = zoom; // mode === 'pinch'
+
+    function apply() {
+      // width/height/left/top all in % of the frame's own box (see
+      // .beach-cam-pan-layer's own comment) -- zoom sets the first two,
+      // panX/panY (each 0-1, fraction of the pannable range at the
+      // CURRENT zoom) the other two. At zoom 1 the range is 0, so any
+      // panX/panY harmlessly resolves to dead center -- the whole frame
+      // is visible either way, nothing to pan to yet.
+      const range = (zoom - 1) * 100;
+      layerEl.style.width = (zoom * 100) + '%';
+      layerEl.style.height = (zoom * 100) + '%';
+      layerEl.style.left = (-panX * range) + '%';
+      layerEl.style.top = (-panY * range) + '%';
+    }
+    apply();
+
+    function beginPan(touch) {
+      mode = 'pan';
+      lastX = touch.clientX;
+      lastY = touch.clientY;
+    }
+    function beginPinch(touches) {
+      mode = 'pinch';
+      pinchStartDist = touchDistance(touches) || 1;
+      pinchStartZoom = zoom;
+    }
 
     overlayEl.addEventListener('touchstart', e => {
-      if (e.touches.length !== 1) return;
       ensureCamPlaying(cam); // a touch on this camera is a clear signal someone's looking at it right now
-      const rect = overlayEl.getBoundingClientRect();
-      rangeXpx = rect.width * (BEACH_CAM_ZOOM - 1) || 1;
-      rangeYpx = rect.height * (BEACH_CAM_ZOOM - 1) || 1;
-      lastX = e.touches[0].clientX;
-      lastY = e.touches[0].clientY;
+      if (e.touches.length === 2) beginPinch(e.touches);
+      else if (e.touches.length === 1) beginPan(e.touches[0]);
     }, { passive: true });
 
     overlayEl.addEventListener('touchmove', e => {
-      if (e.touches.length !== 1) return;
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        if (mode !== 'pinch') beginPinch(e.touches); // e.g. a second finger landed mid-pan, with no touchstart of its own for the pair
+        const scale = (touchDistance(e.touches) || 1) / pinchStartDist;
+        zoom = Math.min(BEACH_CAM_MAX_ZOOM, Math.max(BEACH_CAM_MIN_ZOOM, pinchStartZoom * scale));
+        apply();
+        return;
+      }
+      if (e.touches.length !== 1) return; // 0 or 3+ touches -- nothing this handles
       e.preventDefault();
+      if (mode !== 'pan') { beginPan(e.touches[0]); return; } // just dropped to one finger (pinch ending, or panning started without its own touchstart) -- resync before measuring a delta, so releasing a pinch finger never causes a jump
+      const rect = overlayEl.getBoundingClientRect();
+      const rangeXpx = rect.width * (zoom - 1) || 1;
+      const rangeYpx = rect.height * (zoom - 1) || 1;
       const t = e.touches[0];
       const dx = t.clientX - lastX, dy = t.clientY - lastY;
       lastX = t.clientX; lastY = t.clientY;
@@ -2416,16 +2460,26 @@
       // panX moves the OPPOSITE way the finger does.
       panX = Math.min(1, Math.max(0, panX - dx / rangeXpx));
       panY = Math.min(1, Math.max(0, panY - dy / rangeYpx));
-      applyCamPan(layerEl, panX, panY);
+      apply();
     }, { passive: false });
+
+    // A finger lifting mid-gesture (pinch -> pan, or either -> none)
+    // needs its own resync too, same reasoning as touchmove's own -- the
+    // remaining touch's CURRENT position becomes the new reference point
+    // rather than wherever the lifted finger last was.
+    overlayEl.addEventListener('touchend', e => {
+      if (e.touches.length === 1) beginPan(e.touches[0]);
+      else if (e.touches.length === 0) mode = null;
+    }, { passive: true });
   }
 
   // Each slot's own deliberate starting look (see its own startPanX/
   // startPanY in BEACH_CAM_SLOTS above) -- the top camera starts dead
   // center on both axes; the one below it starts centered vertically
   // but horizontally halfway toward the right edge of its own pannable
-  // range (0.75 on the 0-1 scale applyCamPan takes). Set up once at load
-  // for both slots regardless of which town ends up matching -- the
+  // range (0.75 on the 0-1 scale setupCamPan's own apply() takes), both
+  // at BEACH_CAM_DEFAULT_ZOOM until a visitor pinches. Set up once at
+  // load for both slots regardless of which town ends up matching -- the
   // layer/overlay elements are fixed, only which video plays in them
   // changes later (see renderBeachCam).
   BEACH_CAM_SLOTS.forEach(cam => setupCamPan(cam, $(cam.layerId), $(cam.overlayId), cam.startPanX, cam.startPanY));
