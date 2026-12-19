@@ -541,6 +541,35 @@
      cross-origin one like YouTube's own), so touch input never reaches
      the video itself. */
   .beach-cam-pan-overlay { position: absolute; inset: 0; }
+  /* Full-screen view (see openCamFullscreen) -- the SAME frame element
+     re-positioned as a fixed, viewport-centered box rather than a new
+     copy, so the live player (and its zoom/pan state) carries straight
+     over with no reload. Stays 16:9 and just grows to the biggest box
+     the screen fits (landscape fills it edge to edge; portrait gets a
+     full-width strip), with the oversized black box-shadow blacking out
+     everything around it -- a non-16:9 box would only letterbox the
+     video inside its own iframe, and setupCamPan's %-based zoom/pan
+     assumes the frame IS the video's shape. Pinch/pan need no changes:
+     they measure the overlay's live size on every move. */
+  .beach-cam-frame.is-fullscreen {
+    position: fixed; z-index: 1000; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: min(100vw, calc(100vh * 16 / 9)); width: min(100vw, calc(100dvh * 16 / 9));
+    margin: 0; border: 0; border-radius: 0; background: #000;
+    box-shadow: 0 0 0 100vmax #000;
+  }
+  body.cam-fs-open #tide.snap-scroll { overflow: hidden; }
+  body.cam-fs-open .action-bar { display: none; }
+  /* Both buttons sit ABOVE the pan overlay (later in source, same
+     stacking context) so a tap on them is a tap, not the start of a pan. */
+  .beach-cam-fs-btn, .beach-cam-fs-close {
+    position: absolute; display: flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+    background: rgba(0, 0, 0, 0.5); color: #fff;
+  }
+  .beach-cam-fs-btn { right: 8px; bottom: 8px; }
+  .beach-cam-fs-close { right: 12px; top: 12px; width: 44px; height: 44px; display: none; }
+  .beach-cam-frame.is-fullscreen .beach-cam-fs-btn { display: none; }
+  .beach-cam-frame.is-fullscreen .beach-cam-fs-close { display: flex; }
   .town-marker svg { display: block; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
   .station-marker span { display: block; width: 13px; height: 13px; border-radius: 50%; background: var(--wave); border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--ink); cursor: pointer; }
   /* The one pin that's actually been picked -- a distinct color (not
@@ -792,9 +821,11 @@
          meaning swipe-to-change-screen only works from outside the
          video now), since the video itself can't reliably be drag-
          detected directly. -->
-    <div class="beach-cam-frame">
+    <div class="beach-cam-frame" id="beachCamFrame1">
       <div class="beach-cam-pan-layer" id="beachCamLayer"><div id="beachCamIframe"></div></div>
       <div class="beach-cam-pan-overlay" id="beachCamOverlay"></div>
+      <button type="button" class="beach-cam-fs-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="beach-cam-fs-close" aria-label="Exit full screen"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     </div>
     <!-- A second camera, same beach -- another .beach-cam-frame stacked
          below the first, same muted-autoplay treatment (see
@@ -807,6 +838,8 @@
     <div class="beach-cam-frame" id="beachCamFrame2">
       <div class="beach-cam-pan-layer" id="beachCamLayer2"><div id="beachCamIframe2"></div></div>
       <div class="beach-cam-pan-overlay" id="beachCamOverlay2"></div>
+      <button type="button" class="beach-cam-fs-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="beach-cam-fs-close" aria-label="Exit full screen"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     </div>
     <div class="curve-cap hidden" id="beachCamCaption2"></div>
   </section>
@@ -935,7 +968,7 @@
     <div class="panel-edit-form hidden" id="songListEditForm"></div>
     <div class="curve-cap">Tap play for some beach music</div>
     <!-- A plain <div>, not an <iframe> -- the YouTube IFrame Player API
-         (see ensureSongListPlayer below) replaces whatever element this
+         (see buildSongListPlayer below) replaces whatever element this
          id names with its own real <iframe> (keeping the same id), which
          is the API's own documented way to bind to an element; it isn't
          meant to "take over" an iframe that doesn't already have a real
@@ -1713,8 +1746,8 @@
   // slot (same "extra state lives right on the object" pattern used
   // elsewhere in this file, e.g. a wave point's own _quality).
   const BEACH_CAM_SLOTS = [
-    { frameId: 'beachCamIframe', layerId: 'beachCamLayer', overlayId: 'beachCamOverlay', startPanX: 0.5, startPanY: 0.5, ytId: null },
-    { frameId: 'beachCamIframe2', layerId: 'beachCamLayer2', overlayId: 'beachCamOverlay2', startPanX: 0.75, startPanY: 0.5, ytId: null }
+    { boxId: 'beachCamFrame1', frameId: 'beachCamIframe', layerId: 'beachCamLayer', overlayId: 'beachCamOverlay', startPanX: 0.5, startPanY: 0.5, ytId: null },
+    { boxId: 'beachCamFrame2', frameId: 'beachCamIframe2', layerId: 'beachCamLayer2', overlayId: 'beachCamOverlay2', startPanX: 0.75, startPanY: 0.5, ytId: null }
   ];
   // The town currently loaded into BEACH_CAM_SLOTS, so the periodic
   // poll/IntersectionObserver below only ever nudge a slot that's
@@ -2215,7 +2248,7 @@
       return null;
     }
   }
-  // Fallback only now (see ensureSongListPlayer below) -- a plain embed
+  // Fallback only now (see buildSongListPlayer below) -- a plain embed
   // URL's &shuffle=1 is well known to be unreliable on YouTube's actual
   // embed player (it's accepted but often just doesn't shuffle), which
   // is exactly the live report this was rewritten for. Kept as the
@@ -2234,7 +2267,7 @@
   // a visit that doesn't use Song List at all) and resolves once it's
   // actually ready to construct a Player -- cached so this only ever
   // happens once per page load, no matter how many times
-  // ensureSongListPlayer below gets called. Rejects (rather than hangs
+  // buildSongListPlayer below gets called. Rejects (rather than hangs
   // forever) if the script errors or simply never calls back within
   // YT_API_TIMEOUT_MS, so a blocked/slow network degrades to the plain
   // embed fallback instead of leaving Song List stuck.
@@ -2270,18 +2303,33 @@
   // without starting playback, preserving this panel's deliberate
   // no-autoplay-with-sound behavior (see below) exactly as the old
   // plain-src version did.
-  let songListPlayerPromise = null;
-  function ensureSongListPlayer() {
-    if (!songListPlayerPromise) {
-      songListPlayerPromise = loadYoutubeIframeApi().then((YT) => new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('YouTube player never became ready')), YT_API_TIMEOUT_MS);
-        const player = new YT.Player('songListFrame', {
-          playerVars: { rel: 0, playsinline: 1 },
-          events: { onReady: () => { clearTimeout(timer); resolve(player); } }
-        });
-      }));
-    }
-    return songListPlayerPromise;
+  //
+  // A FRESH player for every change of entry, not cuePlaylist() on the
+  // one already there: cueing a new playlist into an existing player
+  // only ever worked on its very first cue -- after a pencil-edit (or a
+  // change made on the More Screens page) the panel kept showing the
+  // OLD pick until a full page refresh, while Live Video Feed (which
+  // just swaps a plain iframe's src) updated fine. Tearing down and
+  // rebuilding is the one path that's identical to a first page load,
+  // which is exactly the case that always worked.
+  let songListPlayer = null;
+  let songListRenderSeq = 0; // bumps on every render, so an older render still awaiting the player never overwrites a newer one
+  function freshSongListHolder() {
+    if (songListPlayer) { try { songListPlayer.destroy(); } catch (e) {} songListPlayer = null; }
+    const wrap = $('songListPanel').querySelector('.video-embed-frame');
+    wrap.innerHTML = '<div id="songListFrame"></div>';
+    return wrap;
+  }
+  function buildSongListPlayer() {
+    freshSongListHolder();
+    return loadYoutubeIframeApi().then((YT) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('YouTube player never became ready')), YT_API_TIMEOUT_MS);
+      const player = new YT.Player('songListFrame', {
+        playerVars: { rel: 0, playsinline: 1 },
+        events: { onReady: () => { clearTimeout(timer); resolve(player); } }
+      });
+      songListPlayer = player;
+    }));
   }
   // No autoplay param at all -- YouTube's own native play button inside
   // the iframe is what makes this playable WITH sound in the first
@@ -2293,17 +2341,26 @@
   async function renderSongListPanel(st) {
     const panel = $('songListPanel');
     if (!tagId && !previewDeviceId) { panel.classList.add('hidden'); return; } // neither identity available -- shouldn't really happen, boot() already 404s this case
+    const seq = ++songListRenderSeq;
     try {
       const screens = await fetchKeychainScreensClient();
+      if (seq !== songListRenderSeq) return;
       const entry = screens.find(s => s.type === 'songList');
-      if (!entry || !entry.id || (entry.kind !== 'video' && entry.kind !== 'playlist')) { panel.classList.add('hidden'); return; }
-      const frame = $('songListFrame');
+      if (!entry || !entry.id || (entry.kind !== 'video' && entry.kind !== 'playlist')) {
+        // Removed -- also stop whatever was playing, not just hide it
+        // (a hidden player keeps playing audio otherwise).
+        if (panel.dataset.songKey) { freshSongListHolder(); delete panel.dataset.songKey; }
+        panel.classList.add('hidden');
+        return;
+      }
       const key = entry.kind + ':' + entry.id;
-      if (frame.dataset.songKey !== key) {
+      if (panel.dataset.songKey !== key) {
+        panel.dataset.songKey = key;
         const cap = panel.querySelector('.curve-cap');
         cap.textContent = 'Tap play for some beach music';
         try {
-          const player = await ensureSongListPlayer();
+          const player = await buildSongListPlayer();
+          if (seq !== songListRenderSeq) return;
           if (entry.kind === 'video') {
             // A single video treated as its own 1-item playlist (an
             // array of one video ID, not a real playlist ID) is what
@@ -2315,33 +2372,47 @@
             player.setShuffle(true);
             player.cuePlaylist({ listType: 'playlist', list: entry.id });
           }
-          player.getIframe().dataset.songKey = key;
         } catch (err) {
+          if (seq !== songListRenderSeq) return;
           // The Player API didn't load/init in time -- fall back to the
-          // plain embed URL. A real <iframe> this time (not the <div>
-          // placeholder the Player API would have replaced), since
-          // nothing ever took that div over.
+          // plain embed URL, replacing whatever the half-built player
+          // left behind in the frame.
+          const wrap = freshSongListHolder();
           const fallback = document.createElement('iframe');
           fallback.id = 'songListFrame';
           fallback.title = 'Beach playlist';
           fallback.allow = 'autoplay; encrypted-media';
           fallback.allowFullscreen = true;
           fallback.loading = 'lazy';
-          fallback.dataset.songKey = key;
           fallback.src = songListEmbedSrc(entry);
-          frame.replaceWith(fallback);
+          wrap.innerHTML = '';
+          wrap.appendChild(fallback);
         }
         fetchYoutubeTitleClient(entry.kind, entry.id).then((title) => {
-          if (!title) return;
-          const current = $('songListFrame');
-          if (current && current.dataset.songKey === key) cap.textContent = title;
+          if (title && panel.dataset.songKey === key) cap.textContent = title;
         });
       }
       panel.classList.remove('hidden');
     } catch (err) {
-      panel.classList.add('hidden');
+      if (seq === songListRenderSeq) panel.classList.add('hidden');
     }
   }
+
+  // Coming BACK to this page -- the phone's back gesture from More
+  // Screens restores it from the browser's back/forward cache, a frozen
+  // snapshot that never re-runs anything, so a Song List / Live Video
+  // change just made there didn't show until a manual refresh. Re-check
+  // both whenever the page is shown again; each render only rebuilds its
+  // player when the saved pick actually changed, so this is a single
+  // small fetch apiece otherwise.
+  function refreshPickedScreens() {
+    if (!tagId && !previewDeviceId) return;
+    if ($('tide').classList.contains('hidden')) return;
+    renderSongListPanel();
+    renderLiveVideoPanel();
+  }
+  window.addEventListener('pageshow', (e) => { if (e.persisted) refreshPickedScreens(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPickedScreens(); });
 
   // ---------- Live Video Feed panel (opt-in, added from the "More Screens" gallery) ----------
   // Always a single video (a stream's own video ID doesn't change while
@@ -2358,8 +2429,13 @@
     try {
       const screens = await fetchKeychainScreensClient();
       const entry = screens.find(s => s.type === 'liveVideo');
-      if (!entry || !entry.id) { panel.classList.add('hidden'); return; }
       const frame = $('liveVideoFrame');
+      if (!entry || !entry.id) {
+        // Removed -- stop the stream too, not just hide it.
+        if (frame.dataset.videoId) { frame.removeAttribute('src'); delete frame.dataset.videoId; }
+        panel.classList.add('hidden');
+        return;
+      }
       if (frame.dataset.videoId !== entry.id) {
         frame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(entry.id) + '?autoplay=1&mute=1&playsinline=1&rel=0';
         frame.dataset.videoId = entry.id;
@@ -2483,6 +2559,64 @@
   // layer/overlay elements are fixed, only which video plays in them
   // changes later (see renderBeachCam).
   BEACH_CAM_SLOTS.forEach(cam => setupCamPan(cam, $(cam.layerId), $(cam.overlayId), cam.startPanX, cam.startPanY));
+
+  // ---------- full-screen view for each beach cam ----------
+  // The camera's own frame goes position:fixed over everything (see
+  // .beach-cam-frame.is-fullscreen) -- that alone is the whole feature
+  // on iPhone, whose Safari has no Fullscreen API for anything but a
+  // bare <video>. Where the API does exist (Android, desktop, iPad) the
+  // page itself also goes truly full screen to drop the browser's own
+  // bars, and Android additionally gets turned landscape, since a 16:9
+  // camera fills a landscape screen. Every one of those extras is best-
+  // effort: a refusal just leaves the fixed-overlay version in place.
+  let camFsBox = null;
+  let camFsUsedApi = false;
+
+  function openCamFullscreen(cam) {
+    const box = $(cam.boxId);
+    if (!box || camFsBox) return;
+    camFsBox = box;
+    box.classList.add('is-fullscreen');
+    document.body.classList.add('cam-fs-open');
+    ensureCamPlaying(cam);
+    const root = document.documentElement;
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (req) {
+      try {
+        Promise.resolve(req.call(root)).then(() => {
+          camFsUsedApi = true;
+          if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+        }).catch(() => {});
+      } catch (e) { /* not allowed here -- the fixed overlay still stands on its own */ }
+    }
+  }
+
+  function closeCamFullscreen() {
+    if (!camFsBox) return;
+    camFsBox.classList.remove('is-fullscreen');
+    document.body.classList.remove('cam-fs-open');
+    camFsBox = null;
+    if (camFsUsedApi) {
+      camFsUsedApi = false;
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (fsEl && exit) { try { Promise.resolve(exit.call(document)).catch(() => {}); } catch (e) {} }
+    }
+  }
+
+  BEACH_CAM_SLOTS.forEach(cam => {
+    const box = $(cam.boxId);
+    if (!box) return;
+    box.querySelector('.beach-cam-fs-btn').addEventListener('click', () => openCamFullscreen(cam));
+    box.querySelector('.beach-cam-fs-close').addEventListener('click', closeCamFullscreen);
+  });
+  // Leaving real full screen some other way (Android's back gesture,
+  // Esc on desktop) closes the overlay too, instead of stranding it.
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(evt => document.addEventListener(evt, () => {
+    if (camFsUsedApi && !(document.fullscreenElement || document.webkitFullscreenElement)) closeCamFullscreen();
+  }));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCamFullscreen(); });
 
   async function renderTidePanel(st) {
     events = null;
