@@ -562,7 +562,16 @@
   .nav-tile-wide .nav-tile-icon svg { width: 28px; height: 28px; }
   .nav-tile-wide .nav-tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .nav-tile-wide .nav-tile-title { font-size: 17px; }
-  .nav-tile-wide .nav-tile-sub { white-space: normal; overflow: visible; text-overflow: clip; }
+  /* Larger and bolder than every other tile's subtitle -- this one IS the
+     at-a-glance tide reading (state/countdown/time), not just a label
+     for what's behind the tile, so it needs to read easily at a glance
+     the way the old next-in/next-at text on the tide screen itself
+     always has, not shrink to match a short one-word caption like
+     "Live now" or "Tap to play". */
+  .nav-tile-wide .nav-tile-sub {
+    white-space: normal; overflow: visible; text-overflow: clip;
+    font-size: 16px; font-weight: 700; color: var(--ink);
+  }
   /* Shared by Song List and Live Video Feed -- both are a YouTube
      embed the visitor picked themselves from the "More Screens"
      gallery (screens/index.html), not pushed to any physical WaveClock.
