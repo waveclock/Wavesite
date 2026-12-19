@@ -89,6 +89,15 @@
     --rise: #0b7a3e;
     --fall: #b4361b;
     --fair: #1f5fd1;       /* Clean/Fair/Choppy's middle tier -- same brand blue as --wave, so "Fair" reads as its own color family, not a clash */
+    /* Tide direction colors ONLY -- deliberately the reverse of --rise/
+       --fall's own green-good/red-bad convention (used for risk/surf-
+       quality badges elsewhere), per an explicit request: rising reads
+       as red, falling as blue (reusing the brand blue, --wave). Kept as
+       their own variables rather than reusing --rise/--fall so a future
+       change to THOSE badges' colors can never accidentally recolor the
+       tide arrow/badge too, or vice versa. */
+    --tide-rising: #c0392b;
+    --tide-falling: var(--wave);
     /* The fixed action bar's own content height (icon + gap + label +
        its padding/border), EXCLUDING env(safe-area-inset-bottom) -- the
        panels' own bottom padding adds that separately via calc(), same
@@ -170,7 +179,7 @@
   /* the big answer */
   .state { font-size: 26px; font-weight: 800; margin: 18px 0 2px; display: flex; align-items: center; gap: 10px; }
   .state .arrow { font-size: 34px; line-height: 1; }
-  .state.rising { color: var(--rise); } .state.falling { color: var(--fall); }
+  .state.rising { color: var(--tide-rising); } .state.falling { color: var(--tide-falling); }
   .next-label { font-size: clamp(44px, 14vw, 72px); font-weight: 900; letter-spacing: -0.02em; line-height: 1; margin-top: 18px; text-transform: uppercase; }
   .next-in { font-size: clamp(40px, 12.5vw, 64px); font-weight: 800; line-height: 1.05; margin-top: 6px; }
   .next-at-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
@@ -588,14 +597,15 @@
   .tide-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
   .tide-card-head svg { width: 20px; height: 20px; color: var(--wave); display: block; }
   .tide-card-head .nav-tile-title { font-size: 18px; }
-  /* Pill badge (RISING/FALLING) -- same idea as the tide screen's own
-     .state color coding, just as a labeled chip instead of an arrow +
-     colored text, so it reads correctly even for someone who doesn't
-     already associate green/red with rising/falling. */
+  /* Pill badge (RISING/FALLING) -- same --tide-rising/--tide-falling
+     color coding as the tide screen's own .state (see :root), just as a
+     labeled chip instead of an arrow + colored text. */
   .tide-card-badge {
-    font-size: 11px; font-weight: 800; letter-spacing: .04em; color: var(--soft);
-    background: var(--wave-pale); border: 1px solid var(--line); border-radius: 999px; padding: 3px 10px;
+    font-size: 11px; font-weight: 800; letter-spacing: .04em;
+    border-radius: 999px; padding: 3px 10px; border: 1px solid transparent;
   }
+  .tide-card-badge.rising { color: var(--tide-rising); background: #fbeae7; border-color: #f3cec7; }
+  .tide-card-badge.falling { color: var(--tide-falling); background: var(--wave-pale); border-color: var(--line); }
   .tide-card-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
   .tide-card-text { min-width: 0; }
   .tide-card-headline { font-size: 21px; font-weight: 800; color: var(--ink); line-height: 1.25; }
@@ -1786,7 +1796,7 @@
     // the marker actually sits on the curve.
     const level = levelAt(events, now);
     $('tideCardBadge').textContent = rising ? 'RISING' : 'FALLING';
-    $('tideCardBadge').classList.remove('hidden');
+    $('tideCardBadge').className = 'tide-card-badge ' + (rising ? 'rising' : 'falling');
     $('tideCardHeadline').textContent = (next.hi ? 'High' : 'Low') + ' tide ' + untilText(next.t - now);
     $('tideCardTime').textContent = (dayWord(next.t) === 'Today' ? '' : dayWord(next.t) + ' ') + fmtTime(next.t);
     $('tideCardDetail').textContent = (after && level != null)
