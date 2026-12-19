@@ -154,18 +154,20 @@ async function test(name, fn) {
   });
 
   console.log("withDefaultScreens");
-  await test("an empty/missing array gets songList's WaveClock default filled in, flagged preset -- liveVideo has no default, so it's left out entirely", () => {
+  await test("an empty/missing array gets both WaveClock defaults filled in, each flagged preset", () => {
     assert.deepStrictEqual(withDefaultScreens([]), [
-      Object.assign({ preset: true }, DEFAULT_SCREENS.songList)
+      Object.assign({ preset: true }, DEFAULT_SCREENS.songList),
+      Object.assign({ preset: true }, DEFAULT_SCREENS.liveVideo)
     ]);
     assert.deepStrictEqual(withDefaultScreens(null), [
-      Object.assign({ preset: true }, DEFAULT_SCREENS.songList)
+      Object.assign({ preset: true }, DEFAULT_SCREENS.songList),
+      Object.assign({ preset: true }, DEFAULT_SCREENS.liveVideo)
     ]);
   });
-  await test("a real songList entry suppresses its own default; liveVideo stays absent either way", () => {
+  await test("a real songList entry suppresses its own default but liveVideo still gets filled in", () => {
     const real = { type: "songList", kind: "video", id: "djV11Xbc914" };
     const out = withDefaultScreens([real]);
-    assert.deepStrictEqual(out, [real]);
+    assert.deepStrictEqual(out, [real, Object.assign({ preset: true }, DEFAULT_SCREENS.liveVideo)]);
     assert.ok(!("preset" in out[0]), "a real entry is never flagged preset");
   });
   await test("once both types have real entries, no defaults are added at all", () => {

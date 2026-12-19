@@ -1009,7 +1009,12 @@
       <svg class="action-icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z" fill="currentColor"/></svg>
       <span class="action-label">Location</span>
     </button>
-    <button type="button" class="action-btn" id="moreScreensBtn">
+    <!-- Hidden for now: everything the More Screens gallery offers (Song
+         List, Live Video Feed) is editable in place with each panel's own
+         pencil, and both always show (each has a WaveClock default), so
+         the gallery link adds nothing. Its click wiring below is left
+         intact, so un-hiding is just removing this class. -->
+    <button type="button" class="action-btn hidden" id="moreScreensBtn">
       <svg class="action-icon" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="14" y="3" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="3" y="14" width="7" height="7" rx="1.5" fill="currentColor"/><rect x="14" y="14" width="7" height="7" rx="1.5" fill="currentColor"/></svg>
       <span class="action-label">Screens</span>
     </button>
@@ -2414,7 +2419,7 @@
   window.addEventListener('pageshow', (e) => { if (e.persisted) refreshPickedScreens(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPickedScreens(); });
 
-  // ---------- Live Video Feed panel (opt-in, added from the "More Screens" gallery) ----------
+  // ---------- Live Video Feed panel (WaveClock default until the visitor picks their own with the pencil) ----------
   // Always a single video (a stream's own video ID doesn't change while
   // it's live) -- muted autoplay (the one combination every browser
   // always allows without a tap, same rule the OCNJ beach cams above
