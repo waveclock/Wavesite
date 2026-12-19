@@ -243,6 +243,29 @@ async function test(name, fn) {
     ] });
   });
 
+  await test("PUT by deviceId (linked) saves to the paired tag, with no tagId in the response", async () => {
+    const bucket = mintedBucket(T1, { "device-tag-links/WC-1.json": JSON.stringify({ tagId: T1, linkedAt: "x" }) });
+    const res = fakeRes();
+    await keychainScreensProxyHandler(fakeReq({ method: "PUT", body: { deviceId: "WC-1", screens: [{ type: "liveVideo", id: "djV11Xbc914" }] } }), res, bucket);
+    assert.strictEqual(res.statusCode, 200);
+    assert.ok(!("tagId" in res.body), "response must never include the resolved tagId");
+    assert.deepStrictEqual(JSON.parse(bucket._store.get("keychain-screens/" + T1 + ".json")).screens, [{ type: "liveVideo", id: "djV11Xbc914" }]);
+  });
+
+  await test("PUT by deviceId with nothing paired is a 404 and saves nothing", async () => {
+    const bucket = makeFakeBucket();
+    const res = fakeRes();
+    await keychainScreensProxyHandler(fakeReq({ method: "PUT", body: { deviceId: "WC-unlinked", screens: [{ type: "liveVideo", id: "djV11Xbc914" }] } }), res, bucket);
+    assert.strictEqual(res.statusCode, 404);
+    assert.ok(!Array.from(bucket._store.keys()).some((k) => k.startsWith("keychain-screens/")));
+  });
+
+  await test("PUT with a malformed deviceId is rejected", async () => {
+    const res = fakeRes();
+    await keychainScreensProxyHandler(fakeReq({ method: "PUT", body: { deviceId: "bad id with spaces", screens: [] } }), res, makeFakeBucket());
+    assert.strictEqual(res.statusCode, 400);
+  });
+
   await test("an unsupported method is rejected", async () => {
     const res = fakeRes();
     await keychainScreensProxyHandler(fakeReq({ method: "DELETE" }), res, mintedBucket(T1));
