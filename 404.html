@@ -2367,24 +2367,45 @@
     const rlon = (Math.round(Number(st.lon) * 100) / 100).toFixed(2);
     return [st.id, st.srfZone || 'none', st.coastFacingDirection || 'none', rlat, rlon].join('_');
   }
-  // 404 here means either a brand new town (tomorrow morning's
-  // regenerateBeachDayCache run hasn't covered it yet) or this beach
-  // genuinely has no srfZone/coastFacingDirection on file at all -- both
-  // real, expected, non-error states, same "just hide it" treatment as
-  // every other optional panel on this page.
+  // A real (non-ok) response here means either a brand new town
+  // (tomorrow morning's regenerateBeachDayCache run hasn't covered it
+  // yet) or this beach genuinely has no srfZone/coastFacingDirection on
+  // file at all -- both real, expected, non-error states, same "just
+  // hide it" treatment as every other optional panel on this page, and
+  // never worth retrying since a 404 won't turn into a 200 moments later.
+  async function fetchBeachDayImageBlob(url) {
+    const r = await fetch(url);
+    return r.ok ? r.blob() : null;
+  }
   async function renderBeachDayPanel(st) {
     const panel = $('beachDayPanel');
     if (!st || st.lat == null || st.lon == null || !st.id) { panel.classList.add('hidden'); return; }
+    const path = encodeURIComponent('beach-day-cache/' + beachDayCacheKey(st) + '.png');
+    const url = 'https://firebasestorage.googleapis.com/v0/b/' + STORAGE_BUCKET + '/o/' + path + '?alt=media';
     try {
-      const path = encodeURIComponent('beach-day-cache/' + beachDayCacheKey(st) + '.png');
-      const url = 'https://firebasestorage.googleapis.com/v0/b/' + STORAGE_BUCKET + '/o/' + path + '?alt=media';
-      const r = await fetch(url);
-      if (!r.ok) { panel.classList.add('hidden'); return; }
-      const blob = await r.blob();
+      const blob = await fetchBeachDayImageBlob(url);
+      if (!blob) { panel.classList.add('hidden'); return; }
       $('beachDayImg').src = URL.createObjectURL(blob);
       panel.classList.remove('hidden');
     } catch (err) {
+      // fetch() itself rejecting (a dropped signal mid-request, a
+      // request that just times out) is a flaky-connection failure, not
+      // "nothing on file" -- a real 404 already returned above without
+      // reaching here. Hide for now, same as any other failure, but
+      // retry once after a beat (mirroring the Song List/Live Video
+      // title upgrade's own delayed re-render) before giving up for
+      // good, since this one's worth a second try on a weak signal.
       panel.classList.add('hidden');
+      setTimeout(async () => {
+        try {
+          const blob = await fetchBeachDayImageBlob(url);
+          if (blob) {
+            $('beachDayImg').src = URL.createObjectURL(blob);
+            panel.classList.remove('hidden');
+            renderNavGrid();
+          }
+        } catch (err2) { /* give up for good this time */ }
+      }, 2500);
     }
   }
 
