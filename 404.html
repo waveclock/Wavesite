@@ -2365,17 +2365,21 @@
   // the same free oEmbed lookup the caption already uses. Shuffle is
   // done here too: the ids are shuffled on this page and loaded back in
   // as a plain list of videos, which the player always honors.
-  const SONG_TRACKS_MAX = 50;      // titles looked up for at most this many songs
+  // 200 is YouTube's own ceiling -- the embedded player only ever loads
+  // the first 200 songs of a playlist, so getPlaylist() can't report more.
+  const SONG_TRACKS_MAX = 200;
   let songTrackIds = [];           // the playlist's own order, as listed
   let songTitleCache = {};         // videoId -> title (null = unavailable)
   let songTracksSeq = 0;           // bumps whenever the list is rebuilt, so stale title lookups drop out
   let songTracksPoll = null;
   let songPlayHintTimer = null;
+  let songTitleObserver = null;    // looks up a row's title only once it scrolls into (or near) view
 
   function clearSongTracks() {
     songTracksSeq++;
     songTrackIds = [];
     if (songTracksPoll) { clearInterval(songTracksPoll); songTracksPoll = null; }
+    if (songTitleObserver) { songTitleObserver.disconnect(); songTitleObserver = null; }
     $('songTracks').classList.add('hidden');
     $('songTrackList').innerHTML = '';
     $('songTracksHint').classList.add('hidden');
@@ -2424,21 +2428,41 @@
     $('songTracksTitle').textContent = ids.length + ' songs';
     $('songTracks').classList.remove('hidden');
     markPlayingSongTrack();
-    // Titles, a few at a time -- an unavailable (private/deleted) video
-    // just keeps its "Song N" label rather than vanishing from the list,
-    // so the numbering still matches the playlist.
-    const queue = ids.filter(id => !(id in songTitleCache));
-    const worker = async () => {
-      while (queue.length && seq === songTracksSeq) {
+    // Titles, a few at a time, and only for rows actually scrolled into
+    // (or near) view -- a 200-song list shouldn't fire 200 lookups up
+    // front. An unavailable (private/deleted) video just keeps its
+    // "Song N" label rather than vanishing, so numbering still matches.
+    const queue = [];
+    let running = 0;
+    const pump = () => {
+      while (running < 4 && queue.length && seq === songTracksSeq) {
         const id = queue.shift();
-        const title = await fetchYoutubeTitleClient('video', id);
-        songTitleCache[id] = title;
-        if (seq !== songTracksSeq || !title) continue;
-        const row = list.querySelector('.song-track[data-video-id="' + id + '"] .song-track-name');
-        if (row) row.textContent = title;
+        running++;
+        fetchYoutubeTitleClient('video', id).then((title) => {
+          running--;
+          songTitleCache[id] = title;
+          if (seq !== songTracksSeq) return;
+          if (title) {
+            const el = list.querySelector('.song-track[data-video-id="' + id + '"] .song-track-name');
+            if (el) el.textContent = title;
+          }
+          pump();
+        });
       }
     };
-    for (let k = 0; k < 4; k++) worker();
+    const want = (id) => { if (!(id in songTitleCache) && !queue.includes(id)) { queue.push(id); pump(); } };
+    if ('IntersectionObserver' in window) {
+      songTitleObserver = new IntersectionObserver((entries) => {
+        entries.forEach((en) => {
+          if (!en.isIntersecting) return;
+          songTitleObserver.unobserve(en.target);
+          want(en.target.dataset.videoId);
+        });
+      }, { root: list, rootMargin: '300px 0px' });
+      list.querySelectorAll('.song-track').forEach((row) => songTitleObserver.observe(row));
+    } else {
+      ids.forEach(want);
+    }
   }
 
   function markPlayingSongTrack() {
