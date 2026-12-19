@@ -57,8 +57,10 @@
 
   .card-form { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
   .card-form label { display: block; font-size: 13px; font-weight: 700; color: var(--soft); margin-bottom: 6px; }
-  .card-form input[type="text"] { width: 100%; padding: 11px 12px; border: 2px solid var(--line); border-radius: 8px; font-size: 16px; }
-  .card-form input[type="text"]:focus { outline: none; border-color: var(--wave); }
+  .card-form input[type="text"], .card-form select { width: 100%; padding: 11px 12px; border: 2px solid var(--line); border-radius: 8px; font-size: 16px; background: #fff; color: var(--ink); }
+  .card-form input[type="text"]:focus, .card-form select:focus { outline: none; border-color: var(--wave); }
+  .card-form select { margin-bottom: 14px; }
+  .card-or-divider { color: var(--soft); font-size: 12.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; text-align: center; margin: 2px 0 12px; }
   .card-actions { display: flex; gap: 10px; margin-top: 12px; align-items: center; flex-wrap: wrap; }
   .btn { border: 0; border-radius: 8px; padding: 10px 18px; font-weight: 700; font-size: 15px; cursor: pointer; }
   .btn-primary { background: var(--wave); color: #fff; }
@@ -81,6 +83,7 @@
 <div id="cardList"></div>
 <p id="pageStatus" class="form-status"></p>
 
+<script src="../beach-cams-data.js"></script>
 <script type="module">
   const tagId = new URLSearchParams(location.search).get('tagId') || '';
   // 404.html's own per-panel edit buttons (Song List/Live Video Feed)
@@ -158,6 +161,50 @@
       if (VIDEO_ID_PATTERN.test(trimmed)) return { kind: 'video', id: trimmed };
       return PLAYLIST_ID_PATTERN.test(trimmed) ? { kind: 'playlist', id: trimmed } : null;
     }
+  }
+
+  // ---------------------------------------------------------------------
+  // WaveClock's own curated picks -- a quick-pick <select> alongside the
+  // free-text input above, for whichever OPTIONS entry has a non-empty
+  // list. BEACH_CAMS (beach-cams-data.js, shared with 404.html's own
+  // live-cam panel and admin/beach-cams/) backs Live Video Feed's list
+  // today; Song List has none yet, so its picker is simply never built
+  // (see render() below) until a music-playlists-data.js shows up the
+  // same way.
+  // ---------------------------------------------------------------------
+  function liveVideoPickerOptions() {
+    if (typeof BEACH_CAMS === 'undefined') return [];
+    const opts = [];
+    BEACH_CAMS.slice().sort((a, b) => a.title.localeCompare(b.title)).forEach((town) => {
+      town.cams.forEach((cam, i) => {
+        const label = i === 0 ? town.caption : (cam.caption || 'Cam 2');
+        opts.push({ value: 'https://youtu.be/' + cam.ytId, label: town.title + ' \u2014 ' + (label || 'Cam ' + (i + 1)) });
+      });
+    });
+    return opts;
+  }
+
+  // Builds the quick-pick <select>'s innerHTML (a leading placeholder
+  // plus one <option> per `options` entry) -- shared by every OPTIONS
+  // entry that has a picker, so Song List gets the exact same behavior
+  // for free once it has a list to pass in.
+  function pickerOptionsHtml(placeholder, options) {
+    return '<option value="">' + placeholder + '</option>' +
+      options.map((o) => '<option value="' + o.value.replace(/"/g, '&quot;') + '">' + o.label.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])) + '</option>').join('');
+  }
+
+  // Wires a quick-pick <select> to fill `input` with the chosen value and
+  // reset itself back to the placeholder -- the text input stays the one
+  // source of truth the Add/Update button actually reads, same as if the
+  // visitor had pasted that link in by hand.
+  function wirePicker(picker, input) {
+    picker.addEventListener('change', () => {
+      if (!picker.value) return;
+      input.value = picker.value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      picker.value = '';
+      input.focus();
+    });
   }
 
   // One entry per gallery item type. Adding a second one later is just
@@ -238,7 +285,13 @@
       description: 'Paste a YouTube live stream link (a beach cam, a webcam, anything live) and it\'ll play muted on its own screen -- tap it for sound.',
       renderForm(container, existingEntry, isPreset) {
         const hasOwnEntry = existingEntry && !isPreset;
+        const pickerOptions = liveVideoPickerOptions();
         container.innerHTML = `
+          ${pickerOptions.length ? `
+          <label for="liveVideoPicker">Pick one of WaveClock's live cams</label>
+          <select id="liveVideoPicker">${pickerOptionsHtml('Choose a live cam\u2026', pickerOptions)}</select>
+          <p class="card-or-divider">or paste your own</p>
+          ` : ''}
           <label for="liveVideoInput">YouTube live video link</label>
           <input type="text" id="liveVideoInput" placeholder="https://youtube.com/watch?v=..." autocomplete="off" autocapitalize="off" spellcheck="false">
           <div class="card-actions">
@@ -251,6 +304,8 @@
         const status = container.querySelector('#liveVideoFormStatus');
         const saveBtn = container.querySelector('#liveVideoSaveBtn');
         const removeBtn = container.querySelector('#liveVideoRemoveBtn');
+        const picker = container.querySelector('#liveVideoPicker');
+        if (picker) wirePicker(picker, input);
 
         saveBtn.addEventListener('click', async () => {
           // Reuses the same playlist-or-video parser as Song List, but
