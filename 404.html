@@ -599,7 +599,7 @@
      text inside forces the WHOLE tile (and with it #homePanel itself)
      wider than the viewport instead of wrapping, overflowing the page.
      Same reasoning one level down on .tide-card-main. */
-  .nav-tile-wide { grid-column: 1 / -1; min-width: 0; text-align: left; padding: 16px 18px; }
+  .nav-tile-wide { grid-column: 1 / -1; min-width: 0; text-align: left; padding: 14px 18px; }
   /* My Screens -- same full-width span as the Tide card above, but a
      single short row (logo + title + subtitle) rather than a whole
      bespoke card, since it's just a link to a panel like any other
@@ -610,9 +610,9 @@
   .nav-tile-skinny-logo { flex: none; width: 28px; height: 28px; border-radius: 7px; }
   .nav-tile-skinny .nav-tile-title { font-size: 15px; }
   .nav-tile-skinny .nav-tile-sub { margin-left: auto; text-align: right; }
-  .tide-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-  .tide-card-head svg { width: 20px; height: 20px; color: var(--wave); display: block; }
-  .tide-card-head .nav-tile-title { font-size: 18px; }
+  .tide-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .tide-card-head svg { width: 18px; height: 18px; color: var(--wave); display: block; }
+  .tide-card-head .nav-tile-title { font-size: 17px; }
   /* Pill badge (RISING/FALLING) -- same --tide-rising/--tide-falling
      color coding as the tide screen's own .state (see :root), just as a
      labeled chip instead of an arrow + colored text. */
@@ -623,10 +623,16 @@
   .tide-card-badge.rising { color: var(--tide-rising); background: #fbeae7; border-color: #f3cec7; }
   .tide-card-badge.falling { color: var(--tide-falling); background: var(--wave-pale); border-color: var(--line); }
   .tide-card-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+  /* 18px (down from the first pass's 21px) is small enough that the
+     headline fits the card's own text column on ONE line instead of
+     wrapping to two (measured against the longest realistic countdown,
+     "High tide in 1 hr 12 min") -- that single wrap was most of this
+     card's extra height, more than the time/detail lines below it
+     combined. */
   .tide-card-text { min-width: 0; }
-  .tide-card-headline { font-size: 21px; font-weight: 800; color: var(--ink); line-height: 1.25; }
-  .tide-card-time { font-size: 21px; font-weight: 800; color: var(--ink); line-height: 1.25; }
-  .tide-card-detail { margin-top: 8px; font-size: 13.5px; color: var(--soft); }
+  .tide-card-headline { font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tide-card-time { font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.25; }
+  .tide-card-detail { margin-top: 6px; font-size: 13px; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tide-card-spark { width: 110px; height: 56px; flex: none; color: var(--wave); }
   /* Home panel's own soft-elevation look -- a faint blue-gray page behind
      white, shadowed cards, instead of the plain white/outlined panels
@@ -1828,7 +1834,7 @@
     $('tideCardHeadline').textContent = (next.hi ? 'High' : 'Low') + ' tide ' + untilText(next.t - now);
     $('tideCardTime').textContent = (dayWord(next.t) === 'Today' ? '' : dayWord(next.t) + ' ') + fmtTime(next.t);
     $('tideCardDetail').textContent = (after && level != null)
-      ? ('Water: ' + (level >= 0 ? '+' : '') + level.toFixed(1) + ' ft \u00b7 Next ' + (after.hi ? 'high' : 'low') + ': ' + fmtTime(after.t))
+      ? ((level >= 0 ? '+' : '') + level.toFixed(1) + ' ft \u00b7 Next ' + (after.hi ? 'high' : 'low') + ' ' + fmtTime(after.t))
       : '';
     renderTideSparkline(now, events, nextIdx);
   }
