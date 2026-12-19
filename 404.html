@@ -771,6 +771,11 @@
     .next-at { margin-top: 4px; }
     .curve { margin: 14px 0 4px; padding: 6px 6px 2px; }
     .curve-cap { display: none; }
+    /* Unlike the other panels' captions (flavor text with other context
+       on screen already), this one is the only thing that says WHICH
+       camera feed is showing -- so it stays visible even on a short
+       viewport, just with tighter spacing to match. */
+    #liveVideoCap { display: block; margin-bottom: 4px; }
     .list { margin-top: 10px; }
     .row { padding: 8px 2px; }
   }
@@ -1298,7 +1303,7 @@
     <!-- Same inline edit form as Song List's own (see its comment) --
          picks from BEACH_CAMS instead of MUSIC_PLAYLISTS. -->
     <div class="panel-edit-form hidden" id="liveVideoEditForm"></div>
-    <div class="curve-cap">Live now</div>
+    <div class="curve-cap" id="liveVideoCap">Live now</div>
     <!-- Same treatment as a beach cam, zoom and all: a YouTube Player API
          player (the div below gets replaced with its iframe) kept playing
          muted by createCamPlayer/ensureCamPlaying, a pinch-zoom/pan layer
