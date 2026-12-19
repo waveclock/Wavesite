@@ -541,6 +541,35 @@
      cross-origin one like YouTube's own), so touch input never reaches
      the video itself. */
   .beach-cam-pan-overlay { position: absolute; inset: 0; }
+  /* Full-screen view (see openCamFullscreen) -- the SAME frame element
+     re-positioned as a fixed, viewport-centered box rather than a new
+     copy, so the live player (and its zoom/pan state) carries straight
+     over with no reload. Stays 16:9 and just grows to the biggest box
+     the screen fits (landscape fills it edge to edge; portrait gets a
+     full-width strip), with the oversized black box-shadow blacking out
+     everything around it -- a non-16:9 box would only letterbox the
+     video inside its own iframe, and setupCamPan's %-based zoom/pan
+     assumes the frame IS the video's shape. Pinch/pan need no changes:
+     they measure the overlay's live size on every move. */
+  .beach-cam-frame.is-fullscreen {
+    position: fixed; z-index: 1000; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    width: min(100vw, calc(100vh * 16 / 9)); width: min(100vw, calc(100dvh * 16 / 9));
+    margin: 0; border: 0; border-radius: 0; background: #000;
+    box-shadow: 0 0 0 100vmax #000;
+  }
+  body.cam-fs-open #tide.snap-scroll { overflow: hidden; }
+  body.cam-fs-open .action-bar { display: none; }
+  /* Both buttons sit ABOVE the pan overlay (later in source, same
+     stacking context) so a tap on them is a tap, not the start of a pan. */
+  .beach-cam-fs-btn, .beach-cam-fs-close {
+    position: absolute; display: flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+    background: rgba(0, 0, 0, 0.5); color: #fff;
+  }
+  .beach-cam-fs-btn { right: 8px; bottom: 8px; }
+  .beach-cam-fs-close { right: 12px; top: 12px; width: 44px; height: 44px; display: none; }
+  .beach-cam-frame.is-fullscreen .beach-cam-fs-btn { display: none; }
+  .beach-cam-frame.is-fullscreen .beach-cam-fs-close { display: flex; }
   .town-marker svg { display: block; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
   .station-marker span { display: block; width: 13px; height: 13px; border-radius: 50%; background: var(--wave); border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--ink); cursor: pointer; }
   /* The one pin that's actually been picked -- a distinct color (not
@@ -792,9 +821,11 @@
          meaning swipe-to-change-screen only works from outside the
          video now), since the video itself can't reliably be drag-
          detected directly. -->
-    <div class="beach-cam-frame">
+    <div class="beach-cam-frame" id="beachCamFrame1">
       <div class="beach-cam-pan-layer" id="beachCamLayer"><div id="beachCamIframe"></div></div>
       <div class="beach-cam-pan-overlay" id="beachCamOverlay"></div>
+      <button type="button" class="beach-cam-fs-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="beach-cam-fs-close" aria-label="Exit full screen"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     </div>
     <!-- A second camera, same beach -- another .beach-cam-frame stacked
          below the first, same muted-autoplay treatment (see
@@ -807,6 +838,8 @@
     <div class="beach-cam-frame" id="beachCamFrame2">
       <div class="beach-cam-pan-layer" id="beachCamLayer2"><div id="beachCamIframe2"></div></div>
       <div class="beach-cam-pan-overlay" id="beachCamOverlay2"></div>
+      <button type="button" class="beach-cam-fs-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button type="button" class="beach-cam-fs-close" aria-label="Exit full screen"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     </div>
     <div class="curve-cap hidden" id="beachCamCaption2"></div>
   </section>
@@ -1713,8 +1746,8 @@
   // slot (same "extra state lives right on the object" pattern used
   // elsewhere in this file, e.g. a wave point's own _quality).
   const BEACH_CAM_SLOTS = [
-    { frameId: 'beachCamIframe', layerId: 'beachCamLayer', overlayId: 'beachCamOverlay', startPanX: 0.5, startPanY: 0.5, ytId: null },
-    { frameId: 'beachCamIframe2', layerId: 'beachCamLayer2', overlayId: 'beachCamOverlay2', startPanX: 0.75, startPanY: 0.5, ytId: null }
+    { boxId: 'beachCamFrame1', frameId: 'beachCamIframe', layerId: 'beachCamLayer', overlayId: 'beachCamOverlay', startPanX: 0.5, startPanY: 0.5, ytId: null },
+    { boxId: 'beachCamFrame2', frameId: 'beachCamIframe2', layerId: 'beachCamLayer2', overlayId: 'beachCamOverlay2', startPanX: 0.75, startPanY: 0.5, ytId: null }
   ];
   // The town currently loaded into BEACH_CAM_SLOTS, so the periodic
   // poll/IntersectionObserver below only ever nudge a slot that's
@@ -2483,6 +2516,64 @@
   // layer/overlay elements are fixed, only which video plays in them
   // changes later (see renderBeachCam).
   BEACH_CAM_SLOTS.forEach(cam => setupCamPan(cam, $(cam.layerId), $(cam.overlayId), cam.startPanX, cam.startPanY));
+
+  // ---------- full-screen view for each beach cam ----------
+  // The camera's own frame goes position:fixed over everything (see
+  // .beach-cam-frame.is-fullscreen) -- that alone is the whole feature
+  // on iPhone, whose Safari has no Fullscreen API for anything but a
+  // bare <video>. Where the API does exist (Android, desktop, iPad) the
+  // page itself also goes truly full screen to drop the browser's own
+  // bars, and Android additionally gets turned landscape, since a 16:9
+  // camera fills a landscape screen. Every one of those extras is best-
+  // effort: a refusal just leaves the fixed-overlay version in place.
+  let camFsBox = null;
+  let camFsUsedApi = false;
+
+  function openCamFullscreen(cam) {
+    const box = $(cam.boxId);
+    if (!box || camFsBox) return;
+    camFsBox = box;
+    box.classList.add('is-fullscreen');
+    document.body.classList.add('cam-fs-open');
+    ensureCamPlaying(cam);
+    const root = document.documentElement;
+    const req = root.requestFullscreen || root.webkitRequestFullscreen;
+    if (req) {
+      try {
+        Promise.resolve(req.call(root)).then(() => {
+          camFsUsedApi = true;
+          if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+        }).catch(() => {});
+      } catch (e) { /* not allowed here -- the fixed overlay still stands on its own */ }
+    }
+  }
+
+  function closeCamFullscreen() {
+    if (!camFsBox) return;
+    camFsBox.classList.remove('is-fullscreen');
+    document.body.classList.remove('cam-fs-open');
+    camFsBox = null;
+    if (camFsUsedApi) {
+      camFsUsedApi = false;
+      try { if (screen.orientation && screen.orientation.unlock) screen.orientation.unlock(); } catch (e) {}
+      const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+      const exit = document.exitFullscreen || document.webkitExitFullscreen;
+      if (fsEl && exit) { try { Promise.resolve(exit.call(document)).catch(() => {}); } catch (e) {} }
+    }
+  }
+
+  BEACH_CAM_SLOTS.forEach(cam => {
+    const box = $(cam.boxId);
+    if (!box) return;
+    box.querySelector('.beach-cam-fs-btn').addEventListener('click', () => openCamFullscreen(cam));
+    box.querySelector('.beach-cam-fs-close').addEventListener('click', closeCamFullscreen);
+  });
+  // Leaving real full screen some other way (Android's back gesture,
+  // Esc on desktop) closes the overlay too, instead of stranding it.
+  ['fullscreenchange', 'webkitfullscreenchange'].forEach(evt => document.addEventListener(evt, () => {
+    if (camFsUsedApi && !(document.fullscreenElement || document.webkitFullscreenElement)) closeCamFullscreen();
+  }));
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closeCamFullscreen(); });
 
   async function renderTidePanel(st) {
     events = null;
