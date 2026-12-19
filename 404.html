@@ -549,10 +549,10 @@
     background: #fff; font: inherit; cursor: pointer;
     /* A grid item's default min-width is "auto" (its own content's
        min-content size) -- without this override a tile with enough
-       unbreakable content (the Tide card's fixed-width sparkline plus
-       its headline text, in particular) forces its 1fr column wider
-       than the viewport instead of the grid just dividing the space it
-       actually has, overflowing the whole page. */
+       unbreakable content (the Tide card's own nowrap headline, in
+       particular) forces its 1fr column wider than the viewport instead
+       of the grid just dividing the space it actually has, overflowing
+       the whole page. */
     min-width: 0;
   }
   .nav-tile-icon {
@@ -588,17 +588,17 @@
   .nav-tile-sub-row { display: flex; align-items: center; gap: 2px; max-width: 100%; }
   .nav-tile-sub-row .nav-tile-sub { min-width: 0; }
   /* The Tide tile -- double-wide, with its own bespoke layout (badge +
-     headline/time/detail + a small sparkline) rather than the other
-     tiles' icon+title+caption look, since it's the one entry point back
-     to the detailed tide screen (see homePanel's own comment) and
-     carries real at-a-glance numbers, not just a label for what's
-     behind it. See its own tide-card-* rules below. */
+     headline/time) rather than the other tiles' icon+title+caption
+     look, since it's the one entry point back to the detailed tide
+     screen (see homePanel's own comment) and carries real at-a-glance
+     numbers, not just a label for what's behind it. See its own
+     tide-card-* rules below. */
   /* min-width:0 is load-bearing -- a grid item's default min-width is
      "auto" (its content's intrinsic min-content size), which ignores
      grid-column spanning entirely: without this, the long headline/time
      text inside forces the WHOLE tile (and with it #homePanel itself)
      wider than the viewport instead of wrapping, overflowing the page.
-     Same reasoning one level down on .tide-card-main. */
+     Same reasoning one level down on .tide-card-text. */
   .nav-tile-wide { grid-column: 1 / -1; min-width: 0; text-align: left; align-items: flex-start; padding: 14px 18px; }
   /* My Screens -- same full-width span as the Tide card above, but a
      single short row (logo + title + subtitle) rather than a whole
@@ -622,17 +622,14 @@
   }
   .tide-card-badge.rising { color: var(--tide-rising); background: #fbeae7; border-color: #f3cec7; }
   .tide-card-badge.falling { color: var(--tide-falling); background: var(--wave-pale); border-color: var(--line); }
-  .tide-card-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
   /* 18px (down from the first pass's 21px) is small enough that the
      headline fits the card's own text column on ONE line instead of
      wrapping to two (measured against the longest realistic countdown,
      "High tide in 1 hr 12 min") -- that single wrap was most of this
-     card's extra height, more than the time/detail lines below it
-     combined. */
+     card's extra height, more than the time line below it. */
   .tide-card-text { min-width: 0; }
   .tide-card-headline { font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tide-card-time { font-size: 18px; font-weight: 800; color: var(--ink); line-height: 1.25; }
-  .tide-card-spark { width: 110px; height: 56px; flex: none; color: var(--wave); }
   /* Home panel's own soft-elevation look -- a faint blue-gray page behind
      white, shadowed cards, instead of the plain white/outlined panels
      everywhere else (left alone, per its own instruction). Scoped to
@@ -828,8 +825,8 @@
          something to show. data-target is the panel this tile jumps to.
          The Tide tile itself is the one exception -- its target panel
          (tidePanel) is never hidden, so it always shows; its whole card
-         (badge/headline/time/detail/sparkline) is written directly by
-         render()/showMsg on the tide screen itself, the same single
+         (badge/headline/time) is written directly by render()/showMsg
+         on the tide screen itself, the same single
          source of truth as nextLabel/nextIn/nextAt there -- not a
          generic NAV_TILES sub() like every other tile, since there's no
          single already-rendered string to just copy. -->
@@ -840,12 +837,9 @@
           <span class="nav-tile-title">Tide</span>
           <span class="tide-card-badge hidden" id="tideCardBadge"></span>
         </div>
-        <div class="tide-card-main">
-          <div class="tide-card-text">
-            <div class="tide-card-headline" id="tideCardHeadline">Tap for today&rsquo;s tide</div>
-            <div class="tide-card-time" id="tideCardTime"></div>
-          </div>
-          <svg class="tide-card-spark" id="tideCardSpark" viewBox="0 0 110 56" aria-hidden="true"></svg>
+        <div class="tide-card-text">
+          <div class="tide-card-headline" id="tideCardHeadline">Tap for today&rsquo;s tide</div>
+          <div class="tide-card-time" id="tideCardTime"></div>
         </div>
       </button>
       <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileWindWave" data-target="windPanel">
@@ -1233,19 +1227,22 @@
     <div id="customScreensList"></div>
   </section>
 
-  <!-- Beach Day: a once-a-morning picture of what the beach will be
-       like today, shared by every device/keychain in the same town
-       (see beachDayCacheKey/renderBeachDayPanel) -- not gated on this
+  <!-- Tide Surfer: a once-a-morning picture of what the beach will be
+       like today, shared by every device/keychain in the same town (see
+       beachDayCacheKey/renderBeachDayPanel) -- not gated on this
        keychain's owner having added it to an actual WaveClock at all,
-       unlike customScreensPanel above. Same "only show if there's
-       something real to show" rule as every other optional panel here:
-       starts hidden, stays hidden if this beach has no srfZone on file
-       yet or the cache entry for it hasn't been generated (brand new
-       town, or tomorrow morning's run hasn't happened yet). -->
-  <section class="snap-panel hidden" id="beachDayPanel">
+       unlike customScreensPanel above. Unlike every OTHER optional panel
+       here, the tile is a permanent shortcut (same as Waves & Wind/
+       Radar below) -- it's just the IMAGE that comes and goes (brand
+       new town, cache entry not generated yet, or a flaky fetch), with
+       a friendly message standing in for it when there's nothing to
+       show rather than hiding the whole panel and leaving the tile a
+       dead end. -->
+  <section class="snap-panel" id="beachDayPanel">
     <h1 class="wind-title">Tide Surfer</h1>
     <div class="curve-cap">What today looks like, from this morning&rsquo;s forecast</div>
     <div class="custom-screen-frame" id="beachDayFrame"><img id="beachDayImg" alt="Today&rsquo;s Tide Surfer forecast"></div>
+    <p class="msg hidden" id="beachDayMsg"></p>
   </section>
 
   <!-- Song List and Live Video Feed: opt-in extras, picked from the
@@ -1836,35 +1833,6 @@
     $('tideCardBadge').className = 'tide-card-badge ' + (rising ? 'rising' : 'falling');
     $('tideCardHeadline').textContent = (next.hi ? 'High' : 'Low') + ' tide ' + untilText(next.t - now);
     $('tideCardTime').textContent = (dayWord(next.t) === 'Today' ? '' : dayWord(next.t) + ' ') + fmtTime(next.t);
-    renderTideSparkline(now, events, nextIdx);
-  }
-
-  // Small inline sparkline for the home screen's Tide card -- samples
-  // levelAt() (the curve's own height-interpolation function) across the
-  // next ~14h so the line always traces the SAME curve the tide panel
-  // itself draws, just compressed into a 110x56 box, with a dot marking
-  // the next high/low (events[nextIdx]) same as the big curve's own
-  // "next" row.
-  function renderTideSparkline(now, ev, nextIdx) {
-    const svg = $('tideCardSpark');
-    if (!ev || nextIdx < 1) { svg.innerHTML = ''; return; }
-    const start = now.getTime();
-    const spanMs = 14 * 3600 * 1000;
-    const steps = 28;
-    const pts = [];
-    for (let i = 0; i <= steps; i++) {
-      const v = levelAt(ev, new Date(start + spanMs * i / steps));
-      if (v == null) { svg.innerHTML = ''; return; }
-      pts.push(v);
-    }
-    const min = Math.min(...pts), max = Math.max(...pts), range = (max - min) || 1;
-    const w = 110, h = 56, pad = 5;
-    const x = i => pad + (w - 2 * pad) * i / steps;
-    const y = v => pad + (h - 2 * pad) * (1 - (v - min) / range);
-    const d = pts.map((v, i) => (i === 0 ? 'M' : 'L') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
-    const dotI = Math.min(steps, (ev[nextIdx].t.getTime() - start) / spanMs * steps);
-    svg.innerHTML = `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
-      + `<circle cx="${x(dotI).toFixed(1)}" cy="${y(ev[nextIdx].v).toFixed(1)}" r="3.2" fill="currentColor"/>`;
   }
 
   // Small line-art stick figure riding a surfboard, replacing the old
@@ -2020,7 +1988,6 @@
     $('tideCardBadge').classList.add('hidden');
     $('tideCardHeadline').textContent = 'Tap for today\u2019s tide';
     $('tideCardTime').textContent = '';
-    $('tideCardSpark').innerHTML = '';
   }
 
   // ---------- rip current risk (tide screen's own badge) ----------
@@ -2367,43 +2334,56 @@
     const rlon = (Math.round(Number(st.lon) * 100) / 100).toFixed(2);
     return [st.id, st.srfZone || 'none', st.coastFacingDirection || 'none', rlat, rlon].join('_');
   }
-  // A real (non-ok) response here means either a brand new town
-  // (tomorrow morning's regenerateBeachDayCache run hasn't covered it
-  // yet) or this beach genuinely has no srfZone/coastFacingDirection on
-  // file at all -- both real, expected, non-error states, same "just
-  // hide it" treatment as every other optional panel on this page, and
-  // never worth retrying since a 404 won't turn into a 200 moments later.
+  // A real (non-ok) response means either a brand new town (tomorrow
+  // morning's regenerateBeachDayCache run hasn't covered it yet) or this
+  // beach genuinely has no srfZone/coastFacingDirection on file at all --
+  // both real, expected, non-error states, and never worth retrying
+  // since a 404 won't turn into a 200 moments later.
   async function fetchBeachDayImageBlob(url) {
     const r = await fetch(url);
     return r.ok ? r.blob() : null;
   }
+  // Shows the image, or msg's text in its place -- the panel itself (and
+  // its tile) stay visible either way; see renderBeachDayPanel's own
+  // comment on why this never hides the whole thing.
+  function showBeachDayMsg(msg, text) {
+    $('beachDayFrame').classList.add('hidden');
+    msg.textContent = text;
+    msg.classList.remove('hidden');
+  }
+  function showBeachDayImage(blob, msg) {
+    $('beachDayImg').src = URL.createObjectURL(blob);
+    $('beachDayFrame').classList.remove('hidden');
+    msg.classList.add('hidden');
+  }
+  // The tile is a permanent shortcut (see this panel's own HTML comment)
+  // -- a missing/failed image never hides it or this panel, it just
+  // swaps the picture for a short explanation.
   async function renderBeachDayPanel(st) {
-    const panel = $('beachDayPanel');
-    if (!st || st.lat == null || st.lon == null || !st.id) { panel.classList.add('hidden'); return; }
+    const msg = $('beachDayMsg');
+    if (!st || st.lat == null || st.lon == null || !st.id) {
+      showBeachDayMsg(msg, 'No forecast for this beach yet.');
+      return;
+    }
     const path = encodeURIComponent('beach-day-cache/' + beachDayCacheKey(st) + '.png');
     const url = 'https://firebasestorage.googleapis.com/v0/b/' + STORAGE_BUCKET + '/o/' + path + '?alt=media';
     try {
       const blob = await fetchBeachDayImageBlob(url);
-      if (!blob) { panel.classList.add('hidden'); return; }
-      $('beachDayImg').src = URL.createObjectURL(blob);
-      panel.classList.remove('hidden');
+      if (!blob) { showBeachDayMsg(msg, 'No forecast for this beach yet \u2014 check back tomorrow morning.'); return; }
+      showBeachDayImage(blob, msg);
     } catch (err) {
       // fetch() itself rejecting (a dropped signal mid-request, a
       // request that just times out) is a flaky-connection failure, not
       // "nothing on file" -- a real 404 already returned above without
-      // reaching here. Hide for now, same as any other failure, but
-      // retry once after a beat (mirroring the Song List/Live Video
-      // title upgrade's own delayed re-render) before giving up for
-      // good, since this one's worth a second try on a weak signal.
-      panel.classList.add('hidden');
+      // reaching here. Show the message for now, but retry once after a
+      // beat (mirroring the Song List/Live Video title upgrade's own
+      // delayed re-render) before giving up for good, since this one's
+      // worth a second try on a weak signal.
+      showBeachDayMsg(msg, 'Couldn\u2019t load today\u2019s forecast.');
       setTimeout(async () => {
         try {
           const blob = await fetchBeachDayImageBlob(url);
-          if (blob) {
-            $('beachDayImg').src = URL.createObjectURL(blob);
-            panel.classList.remove('hidden');
-            renderNavGrid();
-          }
+          if (blob) showBeachDayImage(blob, msg);
         } catch (err2) { /* give up for good this time */ }
       }, 2500);
     }
@@ -3261,9 +3241,9 @@
   // never show for a screen that panel itself decided has nothing to
   // show, and never drifts out of sync with it.
   // tidePanel has no entry here -- its target panel is never hidden, and
-  // its whole card (badge/headline/time/detail/sparkline) is written
-  // directly by render()/showMsg on the tide screen itself (see their
-  // own comments), not through this generic single-subtitle path.
+  // its whole card (badge/headline/time) is written directly by
+  // render()/showMsg on the tide screen itself (see their own
+  // comments), not through this generic single-subtitle path.
   const NAV_TILES = [
     { panelId: 'windPanel', tileId: 'navTileWindWave', subId: 'navTileWindWaveSub', sub: () => {
       const h = $('waveHeight').textContent, w = $('windMph').textContent, d = $('windDirLabel').textContent;
