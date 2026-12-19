@@ -558,10 +558,6 @@
      cross-origin one like YouTube's own), so touch input never reaches
      the video itself. */
   .beach-cam-pan-overlay { position: absolute; inset: 0; }
-  /* Live Video Feed's own frame -- a beach-cam frame with no zoom, so the
-     video just fills it (see #liveVideoBox's own comment). */
-  .live-video-layer { position: absolute; inset: 0; pointer-events: none; }
-  .live-video-layer iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; }
   /* Full-screen view (see openCamFullscreen) -- the SAME frame element
      re-positioned as a fixed, viewport-centered box rather than a new
      copy, so the live player (and its zoom/pan state) carries straight
@@ -1027,14 +1023,15 @@
          picks from BEACH_CAMS instead of MUSIC_PLAYLISTS. -->
     <div class="panel-edit-form hidden" id="liveVideoEditForm"></div>
     <div class="curve-cap">Live now</div>
-    <!-- Same treatment as a beach cam (minus the zoom): a YouTube Player
+    <!-- Same treatment as a beach cam (pinch-zoom/drag-pan included, but
+         starting at 1x -- see setupCamPan's call for it): a YouTube Player
          API player (the div below gets replaced with its iframe) kept
          playing muted by createCamPlayer/ensureCamPlaying, a clear layer
          on top so YouTube's own controls never pop up over it (a tap
          there just nudges playback, see LIVE_VIDEO_SLOT), and the same
          full-screen button. -->
     <div class="beach-cam-frame live-video-box" id="liveVideoBox">
-      <div class="live-video-layer"><div id="liveVideoFrame"></div></div>
+      <div class="beach-cam-pan-layer" id="liveVideoLayer"><div id="liveVideoFrame"></div></div>
       <div class="beach-cam-pan-overlay" id="liveVideoOverlay"></div>
       <button type="button" class="beach-cam-fs-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button type="button" class="beach-cam-fs-close" aria-label="Exit full screen"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
@@ -2677,7 +2674,6 @@
   }
   // A tap on the video (it can't reach YouTube's own controls) is a clear
   // "I'm looking at this" -- nudge it, same as a touch on a beach cam.
-  $('liveVideoOverlay').addEventListener('touchstart', () => { if (liveVideoActive) ensureCamPlaying(LIVE_VIDEO_SLOT); }, { passive: true });
   $('liveVideoOverlay').addEventListener('click', () => { if (liveVideoActive) ensureCamPlaying(LIVE_VIDEO_SLOT); });
   // Same stall net as the beach cams' own 25s poll.
   setInterval(() => {
@@ -2712,8 +2708,8 @@
   // share one gesture handler (rather than two independent ones) so a
   // two-finger pinch that loses a finger mid-gesture falls straight into
   // panning with the remaining one, instead of needing a fresh touch.
-  function setupCamPan(cam, layerEl, overlayEl, startPanX, startPanY) {
-    let zoom = BEACH_CAM_DEFAULT_ZOOM, panX = startPanX, panY = startPanY;
+  function setupCamPan(cam, layerEl, overlayEl, startPanX, startPanY, startZoom) {
+    let zoom = startZoom || BEACH_CAM_DEFAULT_ZOOM, panX = startPanX, panY = startPanY;
     let mode = null; // 'pan' | 'pinch' -- which gesture the current touch sequence is doing
     let lastX = 0, lastY = 0; // mode === 'pan'
     let pinchStartDist = 1, pinchStartZoom = zoom; // mode === 'pinch'
@@ -2797,6 +2793,11 @@
   // layer/overlay elements are fixed, only which video plays in them
   // changes later (see renderBeachCam).
   BEACH_CAM_SLOTS.forEach(cam => setupCamPan(cam, $(cam.layerId), $(cam.overlayId), cam.startPanX, cam.startPanY));
+  // Live Video Feed gets the same pinch-zoom/drag-pan, but starts at 1x
+  // (the whole picture) -- it can be any video, not a wide beach view
+  // that's only worth looking at zoomed in. Its touchstart nudges
+  // playback the same way a beach cam's does.
+  setupCamPan(LIVE_VIDEO_SLOT, $('liveVideoLayer'), $('liveVideoOverlay'), 0.5, 0.5, BEACH_CAM_MIN_ZOOM);
 
   // ---------- full-screen view for each beach cam ----------
   // The camera's own frame goes position:fixed over everything (see
