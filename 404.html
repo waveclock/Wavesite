@@ -3254,14 +3254,19 @@
     $('picker').classList.add('hidden'); $('tide').classList.remove('hidden');
     document.body.classList.add('tide-active');
     $('tide').scrollTo(0, 0); // always land back on the home panel (first in the reel), not wherever the scroll-snap was left
-    // Awaited in registry order -- same sequencing this always had (Tide's
-    // own fetch settles, THEN Waves & Wind starts -- see renderWindWave's
-    // own comment on why it's independent/never blocks on the tide fetch
-    // failing), just driven by a list now instead of two screens called
-    // by name. One screen's own failure (each module owns its own try/
-    // catch) never stops the next screen in the list from rendering --
-    // same "degrade the extra, not the core thing" principle as before.
-    for (const screen of SCREENS) { await screen.render(st); }
+    // All started together rather than one after another -- nothing here
+    // actually depends on another screen's own fetch (each hits its own
+    // endpoint(s) independently; see e.g. renderLiveOceanPanel's own
+    // fetchWindWave/fetchTides calls, duplicated from Waves & Wind/Tide
+    // rather than reused, precisely because it was already written to
+    // stand alone), so queuing them one at a time only added up every
+    // screen's own network latency instead of just the slowest one. One
+    // screen's own failure (each module owns its own try/catch) never
+    // stops any other screen from rendering -- same "degrade the extra,
+    // not the core thing" principle as always; allSettled on top means
+    // even an uncaught throw from one screen can't take the rest down
+    // with it either.
+    await Promise.allSettled(SCREENS.map(screen => screen.render(st)));
     renderNavGrid(); // after every screen has settled its own hidden state, so every tile's availability reflects this render pass exactly
   }
 
