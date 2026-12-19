@@ -566,6 +566,22 @@
     font-size: 12.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis;
     white-space: nowrap; max-width: 100%;
   }
+  /* The 6 plain icon/title/subtitle tiles -- icon and text side by side
+     in one short row instead of stacked in three, so six tiles read as
+     three short rows instead of three TALL ones (the square look cost
+     real scroll room the grid doesn't need to spend). The Tide card and
+     My Screens banner (.nav-tile-wide/.nav-tile-skinny) already have
+     their own row-ish layouts and don't take this class. */
+  .nav-tile-compact { flex-direction: row; align-items: center; text-align: left; gap: 8px; padding: 10px 12px; }
+  .nav-tile-compact .nav-tile-icon { width: 30px; height: 30px; margin-bottom: 0; flex: none; }
+  .nav-tile-compact .nav-tile-icon svg { width: 16px; height: 16px; }
+  .nav-tile-compact .nav-tile-title { font-size: 13px; }
+  .nav-tile-compact .nav-tile-sub { font-size: 11.5px; }
+  /* Stacks title above subtitle next to the icon -- min-width:0 so the
+     subtitle's own ellipsis still kicks in inside this narrower row
+     instead of forcing the tile wider (same reasoning as .nav-tile's
+     own min-width override above). */
+  .nav-tile-text { display: flex; flex-direction: column; min-width: 0; gap: 1px; }
   /* Lets a trailing glyph (the wind-direction arrow, see .nav-tile-wind-arrow)
      sit on the same line as the subtitle instead of wrapping under it --
      .nav-tile-sub keeps its own ellipsis behavior via min-width:0 here. */
@@ -823,18 +839,22 @@
           <svg class="tide-card-spark" id="tideCardSpark" viewBox="0 0 110 56" aria-hidden="true"></svg>
         </div>
       </button>
-      <button type="button" class="nav-tile hidden" id="navTileWindWave" data-target="windPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileWindWave" data-target="windPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 12.5h15.5a2.5 2.5 0 1 1-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 17h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
-        <span class="nav-tile-title">Waves &amp; Wind</span>
-        <span class="nav-tile-sub-row">
-          <span class="nav-tile-sub" id="navTileWindWaveSub"></span>
-          <svg class="nav-tile-wind-arrow hidden" id="navTileWindWaveArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L17.5 15 L12 11.8 L6.5 15 Z" fill="currentColor"/></svg>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Waves &amp; Wind</span>
+          <span class="nav-tile-sub-row">
+            <span class="nav-tile-sub" id="navTileWindWaveSub"></span>
+            <svg class="nav-tile-wind-arrow hidden" id="navTileWindWaveArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L17.5 15 L12 11.8 L6.5 15 Z" fill="currentColor"/></svg>
+          </span>
         </span>
       </button>
-      <button type="button" class="nav-tile hidden" id="navTileRadar" data-target="radarPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileRadar" data-target="radarPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2.5v1.6M8 11v1.6M3.1 8h1.6M11.3 8h1.6M4.9 4.9l1.1 1.1M10 10l1.1 1.1M4.9 11.1l1.1-1.1M10 6l1.1-1.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 20h7a3.3 3.3 0 0 0 .5-6.56 4.6 4.6 0 0 0-8.86-1.7A3 3 0 0 0 9.5 20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
-        <span class="nav-tile-title">Radar &amp; Forecast</span>
-        <span class="nav-tile-sub" id="navTileRadarSub"></span>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Radar &amp; Forecast</span>
+          <span class="nav-tile-sub" id="navTileRadarSub"></span>
+        </span>
       </button>
       <!-- Same stick-figure-on-a-surfboard artwork as the tide curve's own
            "now" marker (see surferMarker), unmodified except for the fixed
@@ -842,7 +862,7 @@
            meant to read against a white chart background, this one sits on
            the tile's own pale circle badge alongside every other icon
            here, so it takes the same brand-blue tint they all do. -->
-      <button type="button" class="nav-tile hidden" id="navTileBeachDay" data-target="beachDayPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileBeachDay" data-target="beachDayPanel">
         <span class="nav-tile-icon"><svg viewBox="40 10 480 450" aria-hidden="true">
           <g fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="243" cy="73" r="38"/>
@@ -855,23 +875,31 @@
           <path fill="currentColor" d="M66 404 C 200 372 380 318 497 270 C 500 268 503 274 498 278 C 420 330 250 392 80 420 C 62 423 56 407 66 404 Z"/>
           <path fill="currentColor" d="M106 410 C 98 424 102 440 116 440 C 124 430 130 420 136 406 Z"/>
         </svg></span>
-        <span class="nav-tile-title">Beach Day</span>
-        <span class="nav-tile-sub" id="navTileBeachDaySub"></span>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Beach Day</span>
+          <span class="nav-tile-sub" id="navTileBeachDaySub"></span>
+        </span>
       </button>
-      <button type="button" class="nav-tile hidden" id="navTileBeachCam" data-target="beachCamPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileBeachCam" data-target="beachCamPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 10.5l6-3v9l-6-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
-        <span class="nav-tile-title">Beach Cam<span class="nav-tile-live-badge">Live</span></span>
-        <span class="nav-tile-sub" id="navTileBeachCamSub"></span>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Beach Cam<span class="nav-tile-live-badge">Live</span></span>
+          <span class="nav-tile-sub" id="navTileBeachCamSub"></span>
+        </span>
       </button>
-      <button type="button" class="nav-tile hidden" id="navTileSongList" data-target="songListPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileSongList" data-target="songListPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="15" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
-        <span class="nav-tile-title">Song List</span>
-        <span class="nav-tile-sub" id="navTileSongListSub"></span>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Song List</span>
+          <span class="nav-tile-sub" id="navTileSongListSub"></span>
+        </span>
       </button>
-      <button type="button" class="nav-tile hidden" id="navTileLiveVideo" data-target="liveVideoPanel">
+      <button type="button" class="nav-tile nav-tile-compact hidden" id="navTileLiveVideo" data-target="liveVideoPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9l6 3-6 3z" fill="currentColor"/></svg></span>
-        <span class="nav-tile-title">Live Video</span>
-        <span class="nav-tile-sub" id="navTileLiveVideoSub"></span>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Live Video</span>
+          <span class="nav-tile-sub" id="navTileLiveVideoSub"></span>
+        </span>
       </button>
       <!-- Same target/availability as the old square tile (customScreensPanel
            never shows unless there's actually a linked device with screens
