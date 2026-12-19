@@ -54,6 +54,13 @@
 <link rel="preconnect" href="https://api.tidesandcurrents.noaa.gov">
 <link rel="preconnect" href="https://api.open-meteo.com">
 <link rel="preconnect" href="https://marine-api.open-meteo.com">
+<!-- Every Storage-hosted fetch here (locations/device-status lookups, a
+     linked device's own Custom Screens, the dynamic metadata sidecar)
+     goes through this one host regardless of which object -- now that
+     every screen's render fires at once (see openTide's own
+     Promise.allSettled) rather than queued one at a time, this host can
+     be in the very first wave of requests, not just a later one. -->
+<link rel="preconnect" href="https://firebasestorage.googleapis.com">
 <style>
   /*
     This file is GitHub Pages' site-wide 404 fallback -- but it's also
@@ -3255,12 +3262,14 @@
     document.body.classList.add('tide-active');
     $('tide').scrollTo(0, 0); // always land back on the home panel (first in the reel), not wherever the scroll-snap was left
     // All started together rather than one after another -- nothing here
-    // actually depends on another screen's own fetch (each hits its own
-    // endpoint(s) independently; see e.g. renderLiveOceanPanel's own
-    // fetchWindWave/fetchTides calls, duplicated from Waves & Wind/Tide
-    // rather than reused, precisely because it was already written to
-    // stand alone), so queuing them one at a time only added up every
-    // screen's own network latency instead of just the slowest one. One
+    // actually depends on another screen's own fetch (each calls its own
+    // fetch function(s) independently; see e.g. renderLiveOceanPanel's
+    // own fetchWindWave/fetchTides calls, each written to stand alone
+    // rather than reach into Waves & Wind/Tide's own state -- fetchWindWave's
+    // own windWaveInFlightByKey is what keeps that independence from
+    // costing a real duplicate request), so queuing them one at a time
+    // only added up every screen's own network latency instead of just
+    // the slowest one. One
     // screen's own failure (each module owns its own try/catch) never
     // stops any other screen from rendering -- same "degrade the extra,
     // not the core thing" principle as always; allSettled on top means
@@ -3832,6 +3841,16 @@
   let radarRenderToken = 0;
   async function renderRadarPanel(st) {
     const myRenderToken = ++radarRenderToken;
+    // Started immediately, in parallel with the Leaflet map load below --
+    // Waves & Wind and Live Ocean call fetchWindWave with this exact same
+    // beach's lat/lon in this same render pass (see openTide's own
+    // Promise.allSettled), and fetchWindWave's own windWaveInFlightByKey
+    // shares one request across all three callers, but only if this one
+    // actually starts in the SAME tick as theirs -- started only after
+    // awaiting loadLeaflet() below (a real, if usually quick, script
+    // load/parse delay of its own) it would almost always miss that
+    // shared in-flight promise and fire its own separate request instead.
+    const windWavePromise = (Number.isFinite(st.lat) && Number.isFinite(st.lon)) ? fetchWindWave(st.lat, st.lon) : null;
     $('radarTownName').textContent = st.name;
     $('radarRainStatus').classList.add('hidden');
     if (radarMap) { radarMap.remove(); radarMap = null; }
@@ -3876,13 +3895,7 @@
     $('homeWeather').classList.add('hidden');
     if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon)) return;
     try {
-      // A second, independent fetchWindWave call -- renderWindWave (the
-      // PREVIOUS screen in the SCREENS registry) already fetched this
-      // same beach's hourly forecast, but keeping each screen's own
-      // render function self-contained (no reaching into another
-      // screen's local state) is worth one extra free, keyless Open-
-      // Meteo request per beach load.
-      const series = await fetchWindWave(st.lat, st.lon);
+      const series = await windWavePromise;
       if (myRenderToken !== radarRenderToken) return; // superseded by a newer renderRadarPanel call while this fetch was in flight
       const dayWindow = todayWindow(new Date());
       const todayPoints = series.filter(p => p.t >= dayWindow.start && p.t <= dayWindow.end);
@@ -4746,62 +4759,77 @@
   // person confirmed was otherwise fine -- Open-Meteo is a free,
   // keyless API with no real SLA, so a single dropped/slow/5xx request
   // is a real, if occasional, possibility, not a sign anything's
-  // actually broken. This call already has nothing else racing it (no
-  // shared in-flight cache to dedupe against, unlike the coastline
-  // lookup), so a plain retry loop is enough.
+  // actually broken.
   const WIND_WAVE_RETRY_DELAY_MS = 2500;
+  // Keyed by lat/lon (exact values as passed, not rounded -- there's no
+  // persistent cache behind this one the way fetchCoastFacingBearing's
+  // localStorage entry is, just concurrent-call dedup) for the same
+  // reason that lookup's own coastBearingInFlightByKey is a Map and not
+  // a single flat variable: Waves & Wind, Radar, and Live Ocean all call
+  // this with the SAME beach's lat/lon in the same render pass (see
+  // openTide's own Promise.allSettled), so without this they'd fire 3
+  // identical Open-Meteo request pairs instead of sharing one -- and a
+  // flat variable would risk the same stuck-on-the-wrong-beach bug that
+  // comment describes if a beach switch ever overlapped two lookups.
+  const windWaveInFlightByKey = new Map();
   async function fetchWindWave(lat, lon) {
-    const weatherParams = new URLSearchParams({
-      latitude: lat, longitude: lon, hourly: 'wind_speed_10m,wind_direction_10m,precipitation,cloud_cover,temperature_2m',
-      wind_speed_unit: 'mph', precipitation_unit: 'inch', temperature_unit: 'fahrenheit', timezone: 'UTC', past_hours: '36', forecast_hours: '72'
-    });
-    const marineParams = new URLSearchParams({
-      latitude: lat, longitude: lon, hourly: 'wave_height,wave_period,sea_surface_temperature',
-      length_unit: 'imperial', temperature_unit: 'fahrenheit', timezone: 'UTC', past_hours: '36', forecast_hours: '72'
-    });
-    let lastError = null;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      if (attempt > 0) await sleep(WIND_WAVE_RETRY_DELAY_MS);
-      try {
-        const [weatherResult, marineResult] = await Promise.allSettled([
-          fetch(OPEN_METEO_WEATHER + '?' + weatherParams).then(r => r.ok ? r.json() : Promise.reject(new Error('http ' + r.status))),
-          fetch(OPEN_METEO_MARINE + '?' + marineParams).then(r => r.ok ? r.json() : Promise.reject(new Error('http ' + r.status)))
-        ]);
-        // Wind is the must-have here (same role NOAA's tide curve plays on
-        // the other panel) -- a weather-API failure fails this attempt
-        // (and gets a retry, see above). The marine model doesn't cover
-        // every coordinate (inland water, some near-shore spots), so ITS
-        // failure just means no wave data on an otherwise-successful
-        // attempt, not a retry-worthy one -- wind alone still renders.
-        if (weatherResult.status !== 'fulfilled') throw new Error('wind forecast unavailable');
-        const wh = weatherResult.value.hourly || {};
-        const times = wh.time || [];
-        const mh = marineResult.status === 'fulfilled' ? (marineResult.value.hourly || {}) : null;
-        const marineByTime = {};
-        if (mh) (mh.time || []).forEach((t, i) => {
-          // sea_surface_temperature coverage is patchy very close to shore --
-          // same gap the backend's own fetchOpenMeteoMarine already tolerates
-          // (see functions/lib/astro.js), so a null here just means "no water
-          // temp for this beach," not a fetch problem.
-          marineByTime[t] = { waveHeightFt: mh.wave_height ? mh.wave_height[i] : null, wavePeriodS: mh.wave_period ? mh.wave_period[i] : null, waterTempF: mh.sea_surface_temperature ? mh.sea_surface_temperature[i] : null };
-        });
-        return times.map((t, i) => {
-          const mv = marineByTime[t] || {};
-          return {
-            t: parseOpenMeteoTime(t),
-            windMph: wh.wind_speed_10m ? wh.wind_speed_10m[i] : null,
-            windDir: wh.wind_direction_10m ? wh.wind_direction_10m[i] : null,
-            precipIn: wh.precipitation ? wh.precipitation[i] : null,
-            cloudPct: wh.cloud_cover ? wh.cloud_cover[i] : null,
-            tempF: wh.temperature_2m ? wh.temperature_2m[i] : null,
-            waveHeightFt: mv.waveHeightFt != null ? mv.waveHeightFt : null,
-            wavePeriodS: mv.wavePeriodS != null ? mv.wavePeriodS : null,
-            waterTempF: mv.waterTempF != null ? mv.waterTempF : null
-          };
-        });
-      } catch (e) { lastError = e; }
-    }
-    throw lastError;
+    const cacheKey = lat + ',' + lon;
+    if (windWaveInFlightByKey.has(cacheKey)) return windWaveInFlightByKey.get(cacheKey);
+    const inFlight = (async () => {
+      const weatherParams = new URLSearchParams({
+        latitude: lat, longitude: lon, hourly: 'wind_speed_10m,wind_direction_10m,precipitation,cloud_cover,temperature_2m',
+        wind_speed_unit: 'mph', precipitation_unit: 'inch', temperature_unit: 'fahrenheit', timezone: 'UTC', past_hours: '36', forecast_hours: '72'
+      });
+      const marineParams = new URLSearchParams({
+        latitude: lat, longitude: lon, hourly: 'wave_height,wave_period,sea_surface_temperature',
+        length_unit: 'imperial', temperature_unit: 'fahrenheit', timezone: 'UTC', past_hours: '36', forecast_hours: '72'
+      });
+      let lastError = null;
+      for (let attempt = 0; attempt < 2; attempt++) {
+        if (attempt > 0) await sleep(WIND_WAVE_RETRY_DELAY_MS);
+        try {
+          const [weatherResult, marineResult] = await Promise.allSettled([
+            fetch(OPEN_METEO_WEATHER + '?' + weatherParams).then(r => r.ok ? r.json() : Promise.reject(new Error('http ' + r.status))),
+            fetch(OPEN_METEO_MARINE + '?' + marineParams).then(r => r.ok ? r.json() : Promise.reject(new Error('http ' + r.status)))
+          ]);
+          // Wind is the must-have here (same role NOAA's tide curve plays on
+          // the other panel) -- a weather-API failure fails this attempt
+          // (and gets a retry, see above). The marine model doesn't cover
+          // every coordinate (inland water, some near-shore spots), so ITS
+          // failure just means no wave data on an otherwise-successful
+          // attempt, not a retry-worthy one -- wind alone still renders.
+          if (weatherResult.status !== 'fulfilled') throw new Error('wind forecast unavailable');
+          const wh = weatherResult.value.hourly || {};
+          const times = wh.time || [];
+          const mh = marineResult.status === 'fulfilled' ? (marineResult.value.hourly || {}) : null;
+          const marineByTime = {};
+          if (mh) (mh.time || []).forEach((t, i) => {
+            // sea_surface_temperature coverage is patchy very close to shore --
+            // same gap the backend's own fetchOpenMeteoMarine already tolerates
+            // (see functions/lib/astro.js), so a null here just means "no water
+            // temp for this beach," not a fetch problem.
+            marineByTime[t] = { waveHeightFt: mh.wave_height ? mh.wave_height[i] : null, wavePeriodS: mh.wave_period ? mh.wave_period[i] : null, waterTempF: mh.sea_surface_temperature ? mh.sea_surface_temperature[i] : null };
+          });
+          return times.map((t, i) => {
+            const mv = marineByTime[t] || {};
+            return {
+              t: parseOpenMeteoTime(t),
+              windMph: wh.wind_speed_10m ? wh.wind_speed_10m[i] : null,
+              windDir: wh.wind_direction_10m ? wh.wind_direction_10m[i] : null,
+              precipIn: wh.precipitation ? wh.precipitation[i] : null,
+              cloudPct: wh.cloud_cover ? wh.cloud_cover[i] : null,
+              tempF: wh.temperature_2m ? wh.temperature_2m[i] : null,
+              waveHeightFt: mv.waveHeightFt != null ? mv.waveHeightFt : null,
+              wavePeriodS: mv.wavePeriodS != null ? mv.wavePeriodS : null,
+              waterTempF: mv.waterTempF != null ? mv.waterTempF : null
+            };
+          });
+        } catch (e) { lastError = e; }
+      }
+      throw lastError;
+    })();
+    windWaveInFlightByKey.set(cacheKey, inFlight);
+    try { return await inFlight; } finally { windWaveInFlightByKey.delete(cacheKey); }
   }
 
   function nearestWindWave(series, atMs) {
