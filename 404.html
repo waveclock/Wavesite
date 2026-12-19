@@ -527,6 +527,23 @@
      video players, not a mirror of the device's own display. */
   .video-embed-frame { width: 100%; max-width: 480px; margin: 14px auto 0; aspect-ratio: 16 / 9; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
   .video-embed-frame iframe { width: 100%; height: 100%; display: block; border: 0; }
+  /* Song List's own track list (see renderSongTracks) -- every song in
+     the playlist, tap one to play it. Scrolls on its own (capped
+     height) so a 50-song list never makes the panel itself a long page;
+     overscroll-behavior keeps a fling at its end from scrolling the
+     whole screen to the next panel. */
+  .song-tracks { width: 100%; max-width: 480px; margin: 12px auto 0; }
+  .song-tracks-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }
+  .song-tracks-title { font-size: 14px; font-weight: 700; color: var(--soft); text-transform: uppercase; letter-spacing: .03em; }
+  .song-shuffle-btn { display: flex; align-items: center; gap: 6px; padding: 6px 12px; border: 2px solid var(--line); border-radius: 999px; background: #fff; color: var(--wave); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .song-track-list { max-height: 38vh; overflow-y: auto; overscroll-behavior: contain; border: 2px solid var(--line); border-radius: 12px; }
+  .song-track { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 0; border-top: 1px solid var(--line); background: none; text-align: left; font: inherit; font-size: 15px; color: var(--ink); cursor: pointer; }
+  .song-track:first-child { border-top: 0; }
+  .song-track-num { flex: none; width: 22px; text-align: right; font-size: 13px; font-weight: 700; color: var(--soft); }
+  .song-track-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .song-track.playing { background: var(--wave-pale); }
+  .song-track.playing .song-track-num, .song-track.playing .song-track-name { color: var(--wave); font-weight: 700; }
+  .song-tracks-hint { margin-top: 6px; font-size: 13px; color: var(--soft); text-align: center; }
   /* Zoomable (pinch) and pannable (drag) -- see setupCamPan, which owns
      width/height/left/top as inline styles (in % of .beach-cam-frame's
      own box, not measured pixels, so it's always correct at any
@@ -972,9 +989,22 @@
          id names with its own real <iframe> (keeping the same id), which
          is the API's own documented way to bind to an element; it isn't
          meant to "take over" an iframe that doesn't already have a real
-         embed URL loaded. Needed for setShuffle/setLoop, neither of
-         which the plain embed URL's own query params reliably honor. -->
+         embed URL loaded. Needed for setLoop, playVideoAt and getPlaylist, none of
+         which a plain embed URL offers. -->
     <div class="video-embed-frame"><div id="songListFrame"></div></div>
+    <!-- Every song in the playlist (see renderSongTracks) -- hidden for a
+         single video, or until the player has reported the list. -->
+    <div class="song-tracks hidden" id="songTracks">
+      <div class="song-tracks-head">
+        <span class="song-tracks-title" id="songTracksTitle">Songs</span>
+        <button type="button" class="song-shuffle-btn" id="songShuffleBtn">
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M16 3h5v5M4 20L21 3M21 16v5h-5M15 15l6 6M4 4l5 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Shuffle
+        </button>
+      </div>
+      <div class="song-track-list" id="songTrackList"></div>
+      <p class="song-tracks-hint hidden" id="songTracksHint">Tap play on the video to start this song.</p>
+    </div>
   </section>
 
   <!-- Muted autoplay (unlike Song List's deliberate no-autoplay -- see
@@ -2322,15 +2352,156 @@
     if (songListPlayer) { try { songListPlayer.destroy(); } catch (e) {} songListPlayer = null; }
     const wrap = $('songListPanel').querySelector('.video-embed-frame');
     wrap.innerHTML = '<div id="songListFrame"></div>';
+    clearSongTracks();
     return wrap;
   }
+
+  // ---------- Song List's own track list ----------
+  // YouTube's own embed has no reliable way to pick a song (its playlist
+  // menu often doesn't show at all on a phone) and setShuffle() is
+  // ignored more often than not -- so both live here instead, on this
+  // page. The player itself reports the playlist's video ids once it's
+  // cued (getPlaylist(), no API key needed), and each title comes from
+  // the same free oEmbed lookup the caption already uses. Shuffle is
+  // done here too: the ids are shuffled on this page and loaded back in
+  // as a plain list of videos, which the player always honors.
+  const SONG_TRACKS_MAX = 50;      // titles looked up for at most this many songs
+  let songTrackIds = [];           // the playlist's own order, as listed
+  let songTitleCache = {};         // videoId -> title (null = unavailable)
+  let songTracksSeq = 0;           // bumps whenever the list is rebuilt, so stale title lookups drop out
+  let songTracksPoll = null;
+  let songPlayHintTimer = null;
+
+  function clearSongTracks() {
+    songTracksSeq++;
+    songTrackIds = [];
+    if (songTracksPoll) { clearInterval(songTracksPoll); songTracksPoll = null; }
+    $('songTracks').classList.add('hidden');
+    $('songTrackList').innerHTML = '';
+    $('songTracksHint').classList.add('hidden');
+  }
+
+  // Waits (up to ~12s) for the freshly cued playlist's ids -- getPlaylist()
+  // stays empty until YouTube has actually fetched the list.
+  function loadSongTracks(player) {
+    clearSongTracks();
+    const seq = songTracksSeq;
+    let tries = 0;
+    songTracksPoll = setInterval(() => {
+      if (seq !== songTracksSeq) return;
+      tries++;
+      let ids = null;
+      try { ids = player.getPlaylist(); } catch (e) {}
+      if (Array.isArray(ids) && ids.length > 1) {
+        clearInterval(songTracksPoll); songTracksPoll = null;
+        renderSongTracks(ids.slice(0, SONG_TRACKS_MAX), seq);
+      } else if (tries >= 24) {
+        clearInterval(songTracksPoll); songTracksPoll = null;
+      }
+    }, 500);
+  }
+
+  function songTrackLabel(id, i) {
+    const t = songTitleCache[id];
+    return t || ('Song ' + (i + 1));
+  }
+
+  function renderSongTracks(ids, seq) {
+    songTrackIds = ids;
+    const list = $('songTrackList');
+    list.innerHTML = '';
+    ids.forEach((id, i) => {
+      const row = document.createElement('button');
+      row.type = 'button';
+      row.className = 'song-track';
+      row.dataset.videoId = id;
+      const num = document.createElement('span'); num.className = 'song-track-num'; num.textContent = String(i + 1);
+      const name = document.createElement('span'); name.className = 'song-track-name'; name.textContent = songTrackLabel(id, i);
+      row.append(num, name);
+      row.addEventListener('click', () => playSongTrack(id));
+      list.appendChild(row);
+    });
+    $('songTracksTitle').textContent = ids.length + ' songs';
+    $('songTracks').classList.remove('hidden');
+    markPlayingSongTrack();
+    // Titles, a few at a time -- an unavailable (private/deleted) video
+    // just keeps its "Song N" label rather than vanishing from the list,
+    // so the numbering still matches the playlist.
+    const queue = ids.filter(id => !(id in songTitleCache));
+    const worker = async () => {
+      while (queue.length && seq === songTracksSeq) {
+        const id = queue.shift();
+        const title = await fetchYoutubeTitleClient('video', id);
+        songTitleCache[id] = title;
+        if (seq !== songTracksSeq || !title) continue;
+        const row = list.querySelector('.song-track[data-video-id="' + id + '"] .song-track-name');
+        if (row) row.textContent = title;
+      }
+    };
+    for (let k = 0; k < 4; k++) worker();
+  }
+
+  function markPlayingSongTrack() {
+    let current = null;
+    try { const d = songListPlayer && songListPlayer.getVideoData(); current = d && d.video_id; } catch (e) {}
+    $('songTrackList').querySelectorAll('.song-track').forEach(row => {
+      row.classList.toggle('playing', !!current && row.dataset.videoId === current);
+    });
+  }
+
+  function onSongPlayerState(state) {
+    markPlayingSongTrack();
+    if (state === 1) { clearTimeout(songPlayHintTimer); $('songTracksHint').classList.add('hidden'); }
+  }
+
+  // Plays the tapped song from wherever it sits in what's loaded now
+  // (the playlist's own order, or a shuffled order from the button
+  // below). A phone can refuse to start sound from a tap outside the
+  // video itself until the video's own play button has been tapped once
+  // -- the song is still lined up either way, so if it hasn't started
+  // shortly, say so instead of looking broken.
+  function playSongTrack(id) {
+    const player = songListPlayer;
+    if (!player) return;
+    let loaded = [];
+    try { loaded = player.getPlaylist() || []; } catch (e) {}
+    const idx = loaded.indexOf(id);
+    if (idx >= 0) player.playVideoAt(idx);
+    else player.loadPlaylist(songTrackIds, Math.max(0, songTrackIds.indexOf(id)));
+    armSongPlayHint();
+  }
+
+  function armSongPlayHint() {
+    clearTimeout(songPlayHintTimer);
+    songPlayHintTimer = setTimeout(() => {
+      let state = null;
+      try { state = songListPlayer && songListPlayer.getPlayerState(); } catch (e) {}
+      if (state !== 1 && state !== 3) $('songTracksHint').classList.remove('hidden');
+    }, 2500);
+  }
+
+  $('songShuffleBtn').addEventListener('click', () => {
+    const player = songListPlayer;
+    if (!player || songTrackIds.length < 2) return;
+    const ids = songTrackIds.slice();
+    for (let i = ids.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [ids[i], ids[j]] = [ids[j], ids[i]];
+    }
+    player.setLoop(true);
+    player.loadPlaylist(ids, 0);
+    armSongPlayHint();
+  });
   function buildSongListPlayer() {
     freshSongListHolder();
     return loadYoutubeIframeApi().then((YT) => new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('YouTube player never became ready')), YT_API_TIMEOUT_MS);
       const player = new YT.Player('songListFrame', {
         playerVars: { rel: 0, playsinline: 1 },
-        events: { onReady: () => { clearTimeout(timer); resolve(player); } }
+        events: {
+          onReady: () => { clearTimeout(timer); resolve(player); },
+          onStateChange: (e) => { if (songListPlayer === player) onSongPlayerState(e.data); }
+        }
       });
       songListPlayer = player;
     }));
@@ -2373,8 +2544,10 @@
             player.setLoop(true);
             player.cuePlaylist([entry.id]);
           } else {
-            player.setShuffle(true);
+            // No setShuffle -- YouTube mostly ignores it; the track
+            // list's own Shuffle button does it reliably instead.
             player.cuePlaylist({ listType: 'playlist', list: entry.id });
+            loadSongTracks(player);
           }
         } catch (err) {
           if (seq !== songListRenderSeq) return;
