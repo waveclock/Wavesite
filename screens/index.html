@@ -207,13 +207,18 @@
   // reset itself back to the placeholder -- the text input stays the one
   // source of truth the Add/Update button actually reads, same as if the
   // visitor had pasted that link in by hand.
-  function wirePicker(picker, input) {
+  // saveBtn is optional (404.html's own copy of this function passes it
+  // too, kept in sync -- see that file's own comment) -- when given,
+  // picking a quick-pick option saves it immediately, same as if the
+  // visitor had pasted the link in by hand AND clicked Add/Update
+  // themselves, rather than leaving it sitting in the input unsaved.
+  function wirePicker(picker, input, saveBtn) {
     picker.addEventListener('change', () => {
       if (!picker.value) return;
       input.value = picker.value;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       picker.value = '';
-      input.focus();
+      if (saveBtn) saveBtn.click(); else input.focus();
     });
   }
 
@@ -257,7 +262,7 @@
         const saveBtn = container.querySelector('#songListSaveBtn');
         const removeBtn = container.querySelector('#songListRemoveBtn');
         const picker = container.querySelector('#songListPicker');
-        if (picker) wirePicker(picker, input);
+        if (picker) wirePicker(picker, input, saveBtn);
 
         saveBtn.addEventListener('click', async () => {
           const ref = extractYoutubeMusicRefClient(input.value);
@@ -323,7 +328,7 @@
         const saveBtn = container.querySelector('#liveVideoSaveBtn');
         const removeBtn = container.querySelector('#liveVideoRemoveBtn');
         const picker = container.querySelector('#liveVideoPicker');
-        if (picker) wirePicker(picker, input);
+        if (picker) wirePicker(picker, input, saveBtn);
 
         saveBtn.addEventListener('click', async () => {
           // Reuses the same playlist-or-video parser as Song List, but

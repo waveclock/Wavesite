@@ -2455,17 +2455,43 @@
       label: p.title + ' \u2014 ' + p.genre
     }));
   }
+  // Same town/cam match as liveVideoPickerOptions' own label-building
+  // (first cam's label is the town's own caption, any other cam's is
+  // its own caption or a numbered fallback) -- used as an immediate,
+  // reliable title for a curated pick (see renderLiveVideoPanel), since
+  // it needs no network round trip and so never depends on YouTube's
+  // oEmbed endpoint actually being reachable (ad blockers and browser
+  // tracking protection both commonly block it). Returns null for a
+  // visitor's own pasted link, which isn't in this list at all.
+  function liveVideoCamLabel(ytId) {
+    if (typeof BEACH_CAMS === 'undefined') return null;
+    for (const town of BEACH_CAMS) {
+      for (let i = 0; i < town.cams.length; i++) {
+        const cam = town.cams[i];
+        if (cam.ytId === ytId) {
+          const label = i === 0 ? town.caption : (cam.caption || 'Cam 2');
+          return town.title + (label ? ' \u2014 ' + label : '');
+        }
+      }
+    }
+    return null;
+  }
   function pickerOptionsHtml(placeholder, options) {
     return '<option value="">' + placeholder + '</option>' +
       options.map((o) => '<option value="' + o.value.replace(/"/g, '&quot;') + '">' + o.label.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])) + '</option>').join('');
   }
-  function wirePicker(picker, input) {
+  // saveBtn is optional (screens/index.html's own copy of this function
+  // passes it too, kept in sync -- see that file's own comment) -- when
+  // given, picking a quick-pick option saves it immediately, same as if
+  // the visitor had pasted the link in by hand AND clicked Add/Update
+  // themselves, rather than leaving it sitting in the input unsaved.
+  function wirePicker(picker, input, saveBtn) {
     picker.addEventListener('change', () => {
       if (!picker.value) return;
       input.value = picker.value;
       input.dispatchEvent(new Event('input', { bubbles: true }));
       picker.value = '';
-      input.focus();
+      if (saveBtn) saveBtn.click(); else input.focus();
     });
   }
   // Builds the inline pencil-edit form's innerHTML for `type` ('songList'
@@ -2498,7 +2524,7 @@
     const saveBtn = container.querySelector('#' + type + 'EditSaveBtn');
     const removeBtn = container.querySelector('#' + type + 'EditRemoveBtn');
     const picker = container.querySelector('#' + type + 'EditPicker');
-    if (picker) wirePicker(picker, input);
+    if (picker) wirePicker(picker, input, saveBtn);
 
     saveBtn.addEventListener('click', async () => {
       const ref = extractYoutubeMusicRefClient(input.value);
@@ -2953,7 +2979,12 @@
       if (slot.ytId !== entry.id) {
         slot.ytId = entry.id;
         const cap = panel.querySelector('.curve-cap');
-        cap.textContent = 'Live now';
+        // A curated pick's own town/cam label shows immediately, with no
+        // network round trip -- see liveVideoCamLabel's own comment on
+        // why that matters. Only a visitor's own pasted link (not in
+        // that list) falls back to "Live now" while the real oEmbed
+        // title is still in flight.
+        cap.textContent = liveVideoCamLabel(entry.id) || 'Live now';
         fetchYoutubeTitleClient('video', entry.id).then((title) => {
           if (title && slot.ytId === entry.id) { cap.textContent = title; renderNavGrid(); }
         });
