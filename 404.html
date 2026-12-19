@@ -520,17 +520,18 @@
   .custom-screen-frame { width: 100%; max-width: 400px; margin: 14px auto 0; aspect-ratio: 792 / 272; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
   .custom-screen-frame img { width: 100%; height: 100%; display: block; object-fit: contain; }
   #customScreensList .custom-screen-frame:first-child { margin-top: 0; }
-  /* Quick-jump grid at the bottom of today's Tide panel -- one square
-     tile per OTHER screen in this swipe reel (never Tide itself, this
-     tile's already on it), so a visitor who doesn't want to swipe
-     through everything in order can jump straight to the one they want.
-     Tapping a tile scrolls #tide to that panel (see the .nav-tile click
-     handler near renderNavGrid) rather than replacing swiping -- both
-     keep working side by side. Each tile
-     starts hidden and is only ever shown by renderNavGrid once its own
-     target panel is confirmed available (not hidden), same "degrade
-     gracefully" rule as the panels themselves -- so the grid never links
-     to a screen that has nothing to show. */
+  /* Quick-jump dashboard, home panel's whole reason to exist (see its own
+     comment) -- one square tile per screen in this swipe reel, including
+     Tide itself (as the one double-wide .nav-tile-wide entry, see its
+     own comment below), so a visitor who doesn't want to swipe through
+     everything in order can jump straight to the one they want. Tapping
+     a tile scrolls #tide to that panel (see the .nav-tile click handler
+     near renderNavGrid) rather than replacing swiping -- both keep
+     working side by side. Every tile but Tide's own starts hidden and is
+     only ever shown by renderNavGrid once its target panel is confirmed
+     available (not hidden), same "degrade gracefully" rule as the panels
+     themselves -- so the grid never links to a screen that has nothing
+     to show. */
   .nav-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
   .nav-tile {
     display: flex; flex-direction: column; align-items: center; text-align: center;
@@ -548,6 +549,20 @@
     font-size: 12.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis;
     white-space: nowrap; max-width: 100%;
   }
+  /* The Tide tile -- double-wide and laid out as a horizontal banner
+     (icon left, text right) rather than the other tiles' stacked-and-
+     centered look, since it's the one entry point back to the detailed
+     tide screen (see homePanel's own comment) and carries a longer,
+     more sentence-like status line than a short label ever needs. */
+  .nav-tile-wide {
+    grid-column: 1 / -1; flex-direction: row; align-items: center; text-align: left;
+    gap: 14px; padding: 14px 16px;
+  }
+  .nav-tile-wide .nav-tile-icon { width: 54px; height: 54px; margin-bottom: 0; flex: none; }
+  .nav-tile-wide .nav-tile-icon svg { width: 28px; height: 28px; }
+  .nav-tile-wide .nav-tile-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .nav-tile-wide .nav-tile-title { font-size: 17px; }
+  .nav-tile-wide .nav-tile-sub { white-space: normal; overflow: visible; text-overflow: clip; }
   /* Shared by Song List and Live Video Feed -- both are a YouTube
      embed the visitor picked themselves from the "More Screens"
      gallery (screens/index.html), not pushed to any physical WaveClock.
@@ -672,44 +687,35 @@
      showing," true for either panel), so nothing about the existing
      open/close logic (or tests keyed off that selector) had to change. -->
 <main id="tide" class="hidden snap-scroll" aria-live="polite">
-  <section class="snap-panel" id="tidePanel">
+  <!-- The FIRST screen -- a quick-jump dashboard, not the detailed tide
+       curve (that's tidePanel, now the second screen, swipe or tap the
+       wide Tide tile below to reach it). Same station header as
+       tidePanel's own (see stationNameHome/stationSubHome, kept in sync
+       by renderTidePanel alongside its own stationName/stationSub) so
+       this still reads as "this keychain's beach" at a glance before
+       swiping any further. -->
+  <section class="snap-panel" id="homePanel">
     <div class="top">
       <img class="brand-logo" src="/logo.png" alt="WaveClock.net" width="36" height="36">
       <div class="station-names">
-        <div class="station" id="stationName">—</div>
-        <div class="station-sub" id="stationSub"></div>
+        <div class="station" id="stationNameHome">—</div>
+        <div class="station-sub" id="stationSubHome"></div>
       </div>
     </div>
-
-    <div id="tideBody">
-      <div class="state" id="state"><span class="arrow" id="arrow"></span><span id="stateText"></span></div>
-      <div class="next-label" id="nextLabel"></div>
-      <div class="next-in" id="nextIn"></div>
-      <div class="next-at-row">
-        <div class="next-at" id="nextAt"></div>
-        <!-- This beach's own current rip current risk -- same colored-pill
-             format as the Waves chart's Clean/Fair/Choppy badge (literally
-             the same .chart-header-badge class), just its own green/amber/
-             red tiers instead of that badge's green/blue/red ones (see
-             .risk-low/.risk-mid/.risk-high below). Hidden whenever there's
-             no swell reading yet (or at all) for this beach, same as every
-             other badge here. -->
-        <span class="chart-header-badge hidden" id="ripRiskBadge"></span>
-      </div>
-
-      <div class="curve" id="curveWrap">
-        <svg id="curve" viewBox="0 0 360 175" role="img" aria-label="Tide curve for today"></svg>
-        <div class="curve-cap">Today's tide · the surfer is now</div>
-      </div>
-
-      <div class="list" id="list"></div>
-    </div>
-    <div class="msg hidden" id="tideMsg"></div>
 
     <!-- See .nav-grid's own comment -- each tile starts hidden; renderNavGrid
          un-hides and fills in the ones whose target panel actually has
-         something to show. data-target is the panel this tile jumps to. -->
+         something to show. data-target is the panel this tile jumps to.
+         The Tide tile itself is the one exception -- its target panel
+         (tidePanel) is never hidden, so it always shows. -->
     <nav class="nav-grid" id="navGrid" aria-label="Jump to a screen">
+      <button type="button" class="nav-tile nav-tile-wide" id="navTileTide" data-target="tidePanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c2.5 0 2.5-3 5-3s2.5 3 5 3 2.5-3 5-3 2.5 3 5 3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+        <span class="nav-tile-text">
+          <span class="nav-tile-title">Tide</span>
+          <span class="nav-tile-sub" id="navTileTideSub"></span>
+        </span>
+      </button>
       <button type="button" class="nav-tile hidden" id="navTileWindWave" data-target="windPanel">
         <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c2.5 0 2.5-3 5-3s2.5 3 5 3 2.5-3 5-3 2.5 3 5 3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
         <span class="nav-tile-title">Waves &amp; Wind</span>
@@ -746,6 +752,41 @@
         <span class="nav-tile-sub" id="navTileLiveVideoSub"></span>
       </button>
     </nav>
+  </section>
+
+  <section class="snap-panel" id="tidePanel">
+    <div class="top">
+      <img class="brand-logo" src="/logo.png" alt="WaveClock.net" width="36" height="36">
+      <div class="station-names">
+        <div class="station" id="stationName">—</div>
+        <div class="station-sub" id="stationSub"></div>
+      </div>
+    </div>
+
+    <div id="tideBody">
+      <div class="state" id="state"><span class="arrow" id="arrow"></span><span id="stateText"></span></div>
+      <div class="next-label" id="nextLabel"></div>
+      <div class="next-in" id="nextIn"></div>
+      <div class="next-at-row">
+        <div class="next-at" id="nextAt"></div>
+        <!-- This beach's own current rip current risk -- same colored-pill
+             format as the Waves chart's Clean/Fair/Choppy badge (literally
+             the same .chart-header-badge class), just its own green/amber/
+             red tiers instead of that badge's green/blue/red ones (see
+             .risk-low/.risk-mid/.risk-high below). Hidden whenever there's
+             no swell reading yet (or at all) for this beach, same as every
+             other badge here. -->
+        <span class="chart-header-badge hidden" id="ripRiskBadge"></span>
+      </div>
+
+      <div class="curve" id="curveWrap">
+        <svg id="curve" viewBox="0 0 360 175" role="img" aria-label="Tide curve for today"></svg>
+        <div class="curve-cap">Today's tide · the surfer is now</div>
+      </div>
+
+      <div class="list" id="list"></div>
+    </div>
+    <div class="msg hidden" id="tideMsg"></div>
   </section>
 
   <section class="snap-panel" id="windPanel">
@@ -2928,11 +2969,14 @@
   async function renderTidePanel(st) {
     events = null;
     $('stationName').textContent = st.name;
+    $('stationNameHome').textContent = st.name;
     // Only shown when it's actually informative -- a legacy registration
     // (before townName existed) has st.stationName === st.name already,
     // and a town that happens to share its name with its own NOAA
     // station shouldn't repeat itself underneath.
-    $('stationSub').textContent = (st.stationName && st.stationName !== st.name) ? ('Tide station: ' + st.stationName) : '';
+    const sub = (st.stationName && st.stationName !== st.name) ? ('Tide station: ' + st.stationName) : '';
+    $('stationSub').textContent = sub;
+    $('stationSubHome').textContent = sub;
     showMsg('Getting the tide…');
     try { events = await fetchTides(st.id); render(); }
     catch (e) { showMsg('Couldn’t reach the tide service. Check your signal and try again.'); }
@@ -2949,6 +2993,15 @@
   // never show for a screen that panel itself decided has nothing to
   // show, and never drifts out of sync with it.
   const NAV_TILES = [
+    // Reads the exact text render() already wrote into nextLabel/nextIn/
+    // nextAt/arrow for tidePanel itself -- same "reuse what's already
+    // rendered" rule as every other tile, just for the one tile whose
+    // target panel is never hidden (it's always available, hence no
+    // availability check needed beyond the generic one below).
+    { panelId: 'tidePanel', tileId: 'navTileTide', subId: 'navTileTideSub', sub: () => {
+      if ($('tideBody').classList.contains('hidden')) return 'Tap for today\u2019s tide';
+      return [$('arrow').textContent, $('nextLabel').textContent, $('nextIn').textContent].filter(Boolean).join(' ') + ' \u00b7 ' + $('nextAt').textContent;
+    } },
     { panelId: 'windPanel', tileId: 'navTileWindWave', subId: 'navTileWindWaveSub', sub: () => {
       const h = $('waveHeight').textContent, w = $('windMph').textContent, d = $('windDirLabel').textContent;
       if (h === '—' || w === '—') return '';
@@ -3006,7 +3059,7 @@
     current = st;
     $('picker').classList.add('hidden'); $('tide').classList.remove('hidden');
     document.body.classList.add('tide-active');
-    $('tide').scrollTo(0, 0); // always land back on the tide panel, not wherever the scroll-snap was left
+    $('tide').scrollTo(0, 0); // always land back on the home panel (first in the reel), not wherever the scroll-snap was left
     // Awaited in registry order -- same sequencing this always had (Tide's
     // own fetch settles, THEN Waves & Wind starts -- see renderWindWave's
     // own comment on why it's independent/never blocks on the tide fetch
