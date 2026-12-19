@@ -968,7 +968,7 @@
     <div class="panel-edit-form hidden" id="songListEditForm"></div>
     <div class="curve-cap">Tap play for some beach music</div>
     <!-- A plain <div>, not an <iframe> -- the YouTube IFrame Player API
-         (see ensureSongListPlayer below) replaces whatever element this
+         (see buildSongListPlayer below) replaces whatever element this
          id names with its own real <iframe> (keeping the same id), which
          is the API's own documented way to bind to an element; it isn't
          meant to "take over" an iframe that doesn't already have a real
@@ -2248,7 +2248,7 @@
       return null;
     }
   }
-  // Fallback only now (see ensureSongListPlayer below) -- a plain embed
+  // Fallback only now (see buildSongListPlayer below) -- a plain embed
   // URL's &shuffle=1 is well known to be unreliable on YouTube's actual
   // embed player (it's accepted but often just doesn't shuffle), which
   // is exactly the live report this was rewritten for. Kept as the
@@ -2267,7 +2267,7 @@
   // a visit that doesn't use Song List at all) and resolves once it's
   // actually ready to construct a Player -- cached so this only ever
   // happens once per page load, no matter how many times
-  // ensureSongListPlayer below gets called. Rejects (rather than hangs
+  // buildSongListPlayer below gets called. Rejects (rather than hangs
   // forever) if the script errors or simply never calls back within
   // YT_API_TIMEOUT_MS, so a blocked/slow network degrades to the plain
   // embed fallback instead of leaving Song List stuck.
@@ -2303,18 +2303,33 @@
   // without starting playback, preserving this panel's deliberate
   // no-autoplay-with-sound behavior (see below) exactly as the old
   // plain-src version did.
-  let songListPlayerPromise = null;
-  function ensureSongListPlayer() {
-    if (!songListPlayerPromise) {
-      songListPlayerPromise = loadYoutubeIframeApi().then((YT) => new Promise((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error('YouTube player never became ready')), YT_API_TIMEOUT_MS);
-        const player = new YT.Player('songListFrame', {
-          playerVars: { rel: 0, playsinline: 1 },
-          events: { onReady: () => { clearTimeout(timer); resolve(player); } }
-        });
-      }));
-    }
-    return songListPlayerPromise;
+  //
+  // A FRESH player for every change of entry, not cuePlaylist() on the
+  // one already there: cueing a new playlist into an existing player
+  // only ever worked on its very first cue -- after a pencil-edit (or a
+  // change made on the More Screens page) the panel kept showing the
+  // OLD pick until a full page refresh, while Live Video Feed (which
+  // just swaps a plain iframe's src) updated fine. Tearing down and
+  // rebuilding is the one path that's identical to a first page load,
+  // which is exactly the case that always worked.
+  let songListPlayer = null;
+  let songListRenderSeq = 0; // bumps on every render, so an older render still awaiting the player never overwrites a newer one
+  function freshSongListHolder() {
+    if (songListPlayer) { try { songListPlayer.destroy(); } catch (e) {} songListPlayer = null; }
+    const wrap = $('songListPanel').querySelector('.video-embed-frame');
+    wrap.innerHTML = '<div id="songListFrame"></div>';
+    return wrap;
+  }
+  function buildSongListPlayer() {
+    freshSongListHolder();
+    return loadYoutubeIframeApi().then((YT) => new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('YouTube player never became ready')), YT_API_TIMEOUT_MS);
+      const player = new YT.Player('songListFrame', {
+        playerVars: { rel: 0, playsinline: 1 },
+        events: { onReady: () => { clearTimeout(timer); resolve(player); } }
+      });
+      songListPlayer = player;
+    }));
   }
   // No autoplay param at all -- YouTube's own native play button inside
   // the iframe is what makes this playable WITH sound in the first
@@ -2326,17 +2341,26 @@
   async function renderSongListPanel(st) {
     const panel = $('songListPanel');
     if (!tagId && !previewDeviceId) { panel.classList.add('hidden'); return; } // neither identity available -- shouldn't really happen, boot() already 404s this case
+    const seq = ++songListRenderSeq;
     try {
       const screens = await fetchKeychainScreensClient();
+      if (seq !== songListRenderSeq) return;
       const entry = screens.find(s => s.type === 'songList');
-      if (!entry || !entry.id || (entry.kind !== 'video' && entry.kind !== 'playlist')) { panel.classList.add('hidden'); return; }
-      const frame = $('songListFrame');
+      if (!entry || !entry.id || (entry.kind !== 'video' && entry.kind !== 'playlist')) {
+        // Removed -- also stop whatever was playing, not just hide it
+        // (a hidden player keeps playing audio otherwise).
+        if (panel.dataset.songKey) { freshSongListHolder(); delete panel.dataset.songKey; }
+        panel.classList.add('hidden');
+        return;
+      }
       const key = entry.kind + ':' + entry.id;
-      if (frame.dataset.songKey !== key) {
+      if (panel.dataset.songKey !== key) {
+        panel.dataset.songKey = key;
         const cap = panel.querySelector('.curve-cap');
         cap.textContent = 'Tap play for some beach music';
         try {
-          const player = await ensureSongListPlayer();
+          const player = await buildSongListPlayer();
+          if (seq !== songListRenderSeq) return;
           if (entry.kind === 'video') {
             // A single video treated as its own 1-item playlist (an
             // array of one video ID, not a real playlist ID) is what
@@ -2348,33 +2372,47 @@
             player.setShuffle(true);
             player.cuePlaylist({ listType: 'playlist', list: entry.id });
           }
-          player.getIframe().dataset.songKey = key;
         } catch (err) {
+          if (seq !== songListRenderSeq) return;
           // The Player API didn't load/init in time -- fall back to the
-          // plain embed URL. A real <iframe> this time (not the <div>
-          // placeholder the Player API would have replaced), since
-          // nothing ever took that div over.
+          // plain embed URL, replacing whatever the half-built player
+          // left behind in the frame.
+          const wrap = freshSongListHolder();
           const fallback = document.createElement('iframe');
           fallback.id = 'songListFrame';
           fallback.title = 'Beach playlist';
           fallback.allow = 'autoplay; encrypted-media';
           fallback.allowFullscreen = true;
           fallback.loading = 'lazy';
-          fallback.dataset.songKey = key;
           fallback.src = songListEmbedSrc(entry);
-          frame.replaceWith(fallback);
+          wrap.innerHTML = '';
+          wrap.appendChild(fallback);
         }
         fetchYoutubeTitleClient(entry.kind, entry.id).then((title) => {
-          if (!title) return;
-          const current = $('songListFrame');
-          if (current && current.dataset.songKey === key) cap.textContent = title;
+          if (title && panel.dataset.songKey === key) cap.textContent = title;
         });
       }
       panel.classList.remove('hidden');
     } catch (err) {
-      panel.classList.add('hidden');
+      if (seq === songListRenderSeq) panel.classList.add('hidden');
     }
   }
+
+  // Coming BACK to this page -- the phone's back gesture from More
+  // Screens restores it from the browser's back/forward cache, a frozen
+  // snapshot that never re-runs anything, so a Song List / Live Video
+  // change just made there didn't show until a manual refresh. Re-check
+  // both whenever the page is shown again; each render only rebuilds its
+  // player when the saved pick actually changed, so this is a single
+  // small fetch apiece otherwise.
+  function refreshPickedScreens() {
+    if (!tagId && !previewDeviceId) return;
+    if ($('tide').classList.contains('hidden')) return;
+    renderSongListPanel();
+    renderLiveVideoPanel();
+  }
+  window.addEventListener('pageshow', (e) => { if (e.persisted) refreshPickedScreens(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPickedScreens(); });
 
   // ---------- Live Video Feed panel (opt-in, added from the "More Screens" gallery) ----------
   // Always a single video (a stream's own video ID doesn't change while
@@ -2391,8 +2429,13 @@
     try {
       const screens = await fetchKeychainScreensClient();
       const entry = screens.find(s => s.type === 'liveVideo');
-      if (!entry || !entry.id) { panel.classList.add('hidden'); return; }
       const frame = $('liveVideoFrame');
+      if (!entry || !entry.id) {
+        // Removed -- stop the stream too, not just hide it.
+        if (frame.dataset.videoId) { frame.removeAttribute('src'); delete frame.dataset.videoId; }
+        panel.classList.add('hidden');
+        return;
+      }
       if (frame.dataset.videoId !== entry.id) {
         frame.src = 'https://www.youtube.com/embed/' + encodeURIComponent(entry.id) + '?autoplay=1&mute=1&playsinline=1&rel=0';
         frame.dataset.videoId = entry.id;
