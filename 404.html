@@ -85,9 +85,19 @@
     --wave: #1f5fd1;       /* Wave Clock blue */
     --wave-pale: #e7effc;
     --bg: #ffffff;
+    --home-bg: #eef1f8;   /* home panel's own faint blue-gray backdrop behind its white, shadowed cards -- see #homePanel's own comment */
     --rise: #0b7a3e;
     --fall: #b4361b;
     --fair: #1f5fd1;       /* Clean/Fair/Choppy's middle tier -- same brand blue as --wave, so "Fair" reads as its own color family, not a clash */
+    /* Tide direction colors ONLY -- deliberately the reverse of --rise/
+       --fall's own green-good/red-bad convention (used for risk/surf-
+       quality badges elsewhere), per an explicit request: rising reads
+       as red, falling as blue (reusing the brand blue, --wave). Kept as
+       their own variables rather than reusing --rise/--fall so a future
+       change to THOSE badges' colors can never accidentally recolor the
+       tide arrow/badge too, or vice versa. */
+    --tide-rising: #c0392b;
+    --tide-falling: var(--wave);
     /* The fixed action bar's own content height (icon + gap + label +
        its padding/border), EXCLUDING env(safe-area-inset-bottom) -- the
        panels' own bottom padding adds that separately via calc(), same
@@ -169,7 +179,7 @@
   /* the big answer */
   .state { font-size: 26px; font-weight: 800; margin: 18px 0 2px; display: flex; align-items: center; gap: 10px; }
   .state .arrow { font-size: 34px; line-height: 1; }
-  .state.rising { color: var(--rise); } .state.falling { color: var(--fall); }
+  .state.rising { color: var(--tide-rising); } .state.falling { color: var(--tide-falling); }
   .next-label { font-size: clamp(44px, 14vw, 72px); font-weight: 900; letter-spacing: -0.02em; line-height: 1; margin-top: 18px; text-transform: uppercase; }
   .next-in { font-size: clamp(40px, 12.5vw, 64px); font-weight: 800; line-height: 1.05; margin-top: 6px; }
   .next-at-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-top: 6px; }
@@ -520,6 +530,119 @@
   .custom-screen-frame { width: 100%; max-width: 400px; margin: 14px auto 0; aspect-ratio: 792 / 272; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; background: #fff; }
   .custom-screen-frame img { width: 100%; height: 100%; display: block; object-fit: contain; }
   #customScreensList .custom-screen-frame:first-child { margin-top: 0; }
+  /* Quick-jump dashboard, home panel's whole reason to exist (see its own
+     comment) -- one square tile per screen in this swipe reel, including
+     Tide itself (as the one double-wide .nav-tile-wide entry, see its
+     own comment below), so a visitor who doesn't want to swipe through
+     everything in order can jump straight to the one they want. Tapping
+     a tile scrolls #tide to that panel (see the .nav-tile click handler
+     near renderNavGrid) rather than replacing swiping -- both keep
+     working side by side. Every tile but Tide's own starts hidden and is
+     only ever shown by renderNavGrid once its target panel is confirmed
+     available (not hidden), same "degrade gracefully" rule as the panels
+     themselves -- so the grid never links to a screen that has nothing
+     to show. */
+  .nav-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 18px; }
+  .nav-tile {
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+    gap: 2px; padding: 16px 10px 14px; border: 2px solid var(--line); border-radius: 16px;
+    background: #fff; font: inherit; cursor: pointer;
+    /* A grid item's default min-width is "auto" (its own content's
+       min-content size) -- without this override a tile with enough
+       unbreakable content (the Tide card's fixed-width sparkline plus
+       its headline text, in particular) forces its 1fr column wider
+       than the viewport instead of the grid just dividing the space it
+       actually has, overflowing the whole page. */
+    min-width: 0;
+  }
+  .nav-tile-icon {
+    width: 44px; height: 44px; border-radius: 50%; background: var(--wave-pale);
+    color: var(--wave); display: flex; align-items: center; justify-content: center;
+    margin-bottom: 6px;
+  }
+  .nav-tile-icon svg { width: 22px; height: 22px; display: block; }
+  .nav-tile-title { font-size: 15px; font-weight: 800; color: var(--ink); }
+  .nav-tile-sub {
+    font-size: 12.5px; color: var(--soft); overflow: hidden; text-overflow: ellipsis;
+    white-space: nowrap; max-width: 100%;
+  }
+  /* Lets a trailing glyph (the wind-direction arrow, see .nav-tile-wind-arrow)
+     sit on the same line as the subtitle instead of wrapping under it --
+     .nav-tile-sub keeps its own ellipsis behavior via min-width:0 here. */
+  .nav-tile-sub-row { display: flex; align-items: center; gap: 2px; max-width: 100%; }
+  .nav-tile-sub-row .nav-tile-sub { min-width: 0; }
+  /* The Tide tile -- double-wide, with its own bespoke layout (badge +
+     headline/time/detail + a small sparkline) rather than the other
+     tiles' icon+title+caption look, since it's the one entry point back
+     to the detailed tide screen (see homePanel's own comment) and
+     carries real at-a-glance numbers, not just a label for what's
+     behind it. See its own tide-card-* rules below. */
+  /* min-width:0 is load-bearing -- a grid item's default min-width is
+     "auto" (its content's intrinsic min-content size), which ignores
+     grid-column spanning entirely: without this, the long headline/time
+     text inside forces the WHOLE tile (and with it #homePanel itself)
+     wider than the viewport instead of wrapping, overflowing the page.
+     Same reasoning one level down on .tide-card-main. */
+  .nav-tile-wide { grid-column: 1 / -1; min-width: 0; text-align: left; padding: 16px 18px; }
+  /* My Screens -- same full-width span as the Tide card above, but a
+     single short row (logo + title + subtitle) rather than a whole
+     bespoke card, since it's just a link to a panel like any other
+     tile, not a second place carrying its own live numbers. Sits last,
+     after every square tile, so it reads as a closing "the rest of your
+     screens" entry rather than competing with Tide for top billing. */
+  .nav-tile-skinny { flex-direction: row; align-items: center; gap: 12px; padding: 12px 16px; }
+  .nav-tile-skinny-logo { flex: none; width: 28px; height: 28px; border-radius: 7px; }
+  .nav-tile-skinny .nav-tile-title { font-size: 15px; }
+  .nav-tile-skinny .nav-tile-sub { margin-left: auto; text-align: right; }
+  .tide-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .tide-card-head svg { width: 20px; height: 20px; color: var(--wave); display: block; }
+  .tide-card-head .nav-tile-title { font-size: 18px; }
+  /* Pill badge (RISING/FALLING) -- same --tide-rising/--tide-falling
+     color coding as the tide screen's own .state (see :root), just as a
+     labeled chip instead of an arrow + colored text. */
+  .tide-card-badge {
+    font-size: 11px; font-weight: 800; letter-spacing: .04em;
+    border-radius: 999px; padding: 3px 10px; border: 1px solid transparent;
+  }
+  .tide-card-badge.rising { color: var(--tide-rising); background: #fbeae7; border-color: #f3cec7; }
+  .tide-card-badge.falling { color: var(--tide-falling); background: var(--wave-pale); border-color: var(--line); }
+  .tide-card-main { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
+  .tide-card-text { min-width: 0; }
+  .tide-card-headline { font-size: 21px; font-weight: 800; color: var(--ink); line-height: 1.25; }
+  .tide-card-time { font-size: 21px; font-weight: 800; color: var(--ink); line-height: 1.25; }
+  .tide-card-detail { margin-top: 8px; font-size: 13.5px; color: var(--soft); }
+  .tide-card-spark { width: 110px; height: 56px; flex: none; color: var(--wave); }
+  /* Home panel's own soft-elevation look -- a faint blue-gray page behind
+     white, shadowed cards, instead of the plain white/outlined panels
+     everywhere else (left alone, per its own instruction). Scoped to
+     #homePanel specifically so the rest of the swipe reel, tidePanel
+     included, keeps its existing flat look untouched. */
+  #homePanel { background: var(--home-bg); }
+  #homePanel .nav-tile { border-color: transparent; box-shadow: 0 2px 10px rgba(15, 27, 61, 0.08); }
+  /* Current-conditions chip in the home header -- top-right, opposite
+     the station name, both reusing the one current-temp/description
+     renderRadarPanel already computes for the Radar tile below (see its
+     own comment) rather than a separate fetch. */
+  .home-weather { margin-left: auto; display: flex; align-items: center; gap: 8px; }
+  .home-weather-text { display: flex; flex-direction: column; align-items: flex-end; }
+  .home-weather-temp { font-size: 22px; font-weight: 800; color: var(--ink); line-height: 1.1; }
+  .home-weather-desc { font-size: 13px; color: var(--soft); line-height: 1.2; }
+  .home-weather-icon { width: 24px; height: 24px; color: var(--wave); flex: none; }
+  /* Beach Cam's own tile -- always a live stream whenever this tile is
+     showing at all (it only shows once a town cam matched), so this is a
+     static badge, not something a sub() needs to compute. */
+  .nav-tile-live-badge {
+    display: inline-flex; align-items: center; gap: 4px; margin-left: 6px;
+    font-size: 11px; font-weight: 800; color: var(--fall); background: #fdeceb;
+    border-radius: 999px; padding: 2px 8px 2px 6px; vertical-align: middle;
+  }
+  .nav-tile-live-badge::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--fall); }
+  /* Small filled triangle after Waves & Wind's own subtitle, rotated by
+     renderNavGrid to the exact same "blowing toward" angle windArrow
+     already uses on the Waves & Wind panel itself (read straight off
+     that element's own computed rotation -- see renderNavGrid) rather
+     than recomputed here from a raw direction number. */
+  .nav-tile-wind-arrow { display: inline-block; flex: none; width: 10px; height: 10px; }
   /* Shared by Song List and Live Video Feed -- both are a YouTube
      embed the visitor picked themselves from the "More Screens"
      gallery (screens/index.html), not pushed to any physical WaveClock.
@@ -644,6 +767,125 @@
      showing," true for either panel), so nothing about the existing
      open/close logic (or tests keyed off that selector) had to change. -->
 <main id="tide" class="hidden snap-scroll" aria-live="polite">
+  <!-- The FIRST screen -- a quick-jump dashboard, not the detailed tide
+       curve (that's tidePanel, now the second screen, swipe or tap the
+       wide Tide tile below to reach it). Same station header as
+       tidePanel's own (see stationNameHome/stationSubHome, kept in sync
+       by renderTidePanel alongside its own stationName/stationSub) so
+       this still reads as "this keychain's beach" at a glance before
+       swiping any further. -->
+  <section class="snap-panel" id="homePanel">
+    <div class="top">
+      <img class="brand-logo" src="/logo.png" alt="WaveClock.net" width="36" height="36">
+      <div class="station-names">
+        <div class="station" id="stationNameHome">—</div>
+        <div class="station-sub" id="stationSubHome"></div>
+      </div>
+      <!-- Current conditions chip -- temp/desc/icon all come from the
+           SAME now-point describeDayWeather/nearestWindWave already
+           compute for the Radar tile below (see renderRadarPanel's own
+           comment); this chip is just the first of two places that same
+           result gets written, never a separate fetch. Empty/hidden
+           until that resolves (or forever, on a beach with no forecast
+           data at all), same graceful-degrade as everything else here. -->
+      <div class="home-weather hidden" id="homeWeather">
+        <div class="home-weather-text">
+          <span class="home-weather-temp" id="homeWeatherTemp"></span>
+          <span class="home-weather-desc" id="homeWeatherDesc"></span>
+        </div>
+        <span class="home-weather-icon" id="homeWeatherIcon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2.5v1.6M8 11v1.6M3.1 8h1.6M11.3 8h1.6M4.9 4.9l1.1 1.1M10 10l1.1 1.1M4.9 11.1l1.1-1.1M10 6l1.1-1.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 20h7a3.3 3.3 0 0 0 .5-6.56 4.6 4.6 0 0 0-8.86-1.7A3 3 0 0 0 9.5 20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
+      </div>
+    </div>
+
+    <!-- See .nav-grid's own comment -- each tile starts hidden; renderNavGrid
+         un-hides and fills in the ones whose target panel actually has
+         something to show. data-target is the panel this tile jumps to.
+         The Tide tile itself is the one exception -- its target panel
+         (tidePanel) is never hidden, so it always shows; its whole card
+         (badge/headline/time/detail/sparkline) is written directly by
+         render()/showMsg on the tide screen itself, the same single
+         source of truth as nextLabel/nextIn/nextAt there -- not a
+         generic NAV_TILES sub() like every other tile, since there's no
+         single already-rendered string to just copy. -->
+    <nav class="nav-grid" id="navGrid" aria-label="Jump to a screen">
+      <button type="button" class="nav-tile nav-tile-wide" id="navTileTide" data-target="tidePanel">
+        <div class="tide-card-head">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12c2.5 0 2.5-3 5-3s2.5 3 5 3 2.5-3 5-3 2.5 3 5 3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          <span class="nav-tile-title">Tide</span>
+          <span class="tide-card-badge hidden" id="tideCardBadge"></span>
+        </div>
+        <div class="tide-card-main">
+          <div class="tide-card-text">
+            <div class="tide-card-headline" id="tideCardHeadline">Tap for today&rsquo;s tide</div>
+            <div class="tide-card-time" id="tideCardTime"></div>
+            <div class="tide-card-detail" id="tideCardDetail"></div>
+          </div>
+          <svg class="tide-card-spark" id="tideCardSpark" viewBox="0 0 110 56" aria-hidden="true"></svg>
+        </div>
+      </button>
+      <button type="button" class="nav-tile hidden" id="navTileWindWave" data-target="windPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8h11a2.5 2.5 0 1 0-2.5-2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 12.5h15.5a2.5 2.5 0 1 1-2.5 2.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M3 17h9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <span class="nav-tile-title">Waves &amp; Wind</span>
+        <span class="nav-tile-sub-row">
+          <span class="nav-tile-sub" id="navTileWindWaveSub"></span>
+          <svg class="nav-tile-wind-arrow hidden" id="navTileWindWaveArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 L17.5 15 L12 11.8 L6.5 15 Z" fill="currentColor"/></svg>
+        </span>
+      </button>
+      <button type="button" class="nav-tile hidden" id="navTileRadar" data-target="radarPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2.5v1.6M8 11v1.6M3.1 8h1.6M11.3 8h1.6M4.9 4.9l1.1 1.1M10 10l1.1 1.1M4.9 11.1l1.1-1.1M10 6l1.1-1.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="8" cy="8" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M9.5 20h7a3.3 3.3 0 0 0 .5-6.56 4.6 4.6 0 0 0-8.86-1.7A3 3 0 0 0 9.5 20z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
+        <span class="nav-tile-title">Radar &amp; Forecast</span>
+        <span class="nav-tile-sub" id="navTileRadarSub"></span>
+      </button>
+      <!-- Same stick-figure-on-a-surfboard artwork as the tide curve's own
+           "now" marker (see surferMarker), unmodified except for the fixed
+           #0f1b3d swapped for currentColor -- that curve-marker version is
+           meant to read against a white chart background, this one sits on
+           the tile's own pale circle badge alongside every other icon
+           here, so it takes the same brand-blue tint they all do. -->
+      <button type="button" class="nav-tile hidden" id="navTileBeachDay" data-target="beachDayPanel">
+        <span class="nav-tile-icon"><svg viewBox="40 10 480 450" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="243" cy="73" r="38"/>
+            <path d="M240 112 L218 228"/>
+            <path d="M233 124 L160 152 L118 200"/>
+            <path d="M233 124 L295 165 L355 163"/>
+            <path d="M218 228 L300 253 L320 330"/>
+            <path d="M218 228 L232 295 L190 372"/>
+          </g>
+          <path fill="currentColor" d="M66 404 C 200 372 380 318 497 270 C 500 268 503 274 498 278 C 420 330 250 392 80 420 C 62 423 56 407 66 404 Z"/>
+          <path fill="currentColor" d="M106 410 C 98 424 102 440 116 440 C 124 430 130 420 136 406 Z"/>
+        </svg></span>
+        <span class="nav-tile-title">Beach Day</span>
+        <span class="nav-tile-sub" id="navTileBeachDaySub"></span>
+      </button>
+      <button type="button" class="nav-tile hidden" id="navTileBeachCam" data-target="beachCamPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="12" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15 10.5l6-3v9l-6-3z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></span>
+        <span class="nav-tile-title">Beach Cam<span class="nav-tile-live-badge">Live</span></span>
+        <span class="nav-tile-sub" id="navTileBeachCamSub"></span>
+      </button>
+      <button type="button" class="nav-tile hidden" id="navTileSongList" data-target="songListPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17V5l10-2v12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="6.5" cy="17" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="16.5" cy="15" r="2.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></span>
+        <span class="nav-tile-title">Song List</span>
+        <span class="nav-tile-sub" id="navTileSongListSub"></span>
+      </button>
+      <button type="button" class="nav-tile hidden" id="navTileLiveVideo" data-target="liveVideoPanel">
+        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 9l6 3-6 3z" fill="currentColor"/></svg></span>
+        <span class="nav-tile-title">Live Video</span>
+        <span class="nav-tile-sub" id="navTileLiveVideoSub"></span>
+      </button>
+      <!-- Same target/availability as the old square tile (customScreensPanel
+           never shows unless there's actually a linked device with screens
+           to show -- see its own panel comment) -- just the brand's own
+           logo instead of a generic icon, and spanning full width at the
+           very bottom of the grid rather than sitting in the 2-column flow. -->
+      <button type="button" class="nav-tile nav-tile-wide nav-tile-skinny hidden" id="navTileMyScreens" data-target="customScreensPanel">
+        <img class="nav-tile-skinny-logo" src="/logo.png" alt="" width="28" height="28">
+        <span class="nav-tile-title">My Screens</span>
+        <span class="nav-tile-sub" id="navTileMyScreensSub"></span>
+      </button>
+    </nav>
+  </section>
+
   <section class="snap-panel" id="tidePanel">
     <div class="top">
       <img class="brand-logo" src="/logo.png" alt="WaveClock.net" width="36" height="36">
@@ -944,7 +1186,7 @@
        device that hasn't designed any of them yet keeps this panel
        hidden entirely, not three empty boxes. -->
   <section class="snap-panel hidden" id="customScreensPanel">
-    <h1 class="wind-title">Your Custom Screens</h1>
+    <h1 class="wind-title">WaveClock Screens</h1>
     <div class="curve-cap">What&rsquo;s on your Wave Clock right now</div>
     <div id="customScreensList"></div>
   </section>
@@ -1539,12 +1781,56 @@
     // Just the ONE tide after next -- not a 3-row list -- so this panel
     // actually fits one screen instead of needing its own internal
     // scroll before the "Wind & waves" swipe hint comes into view.
+    const after = events[nextIdx + 1];
     const rows = events.slice(nextIdx + 1, nextIdx + 2).map(e =>
       `<div class="row"><b>${e.hi ? 'High' : 'Low'}</b><span>${fmtTime(e.t)}<small>${dayWord(e.t)}</small></span></div>`).join('');
     $('list').innerHTML = rows;
 
     drawCurve(now);
     $('tideBody').classList.remove('hidden'); $('tideMsg').classList.add('hidden');
+
+    // Home screen's Tide card -- same next/after/now this function already
+    // worked out above, just written into a second set of elements. Water
+    // level reuses levelAt(), the exact same interpolation the curve's own
+    // surfer marker is positioned with, so "+2.1 ft" always matches where
+    // the marker actually sits on the curve.
+    const level = levelAt(events, now);
+    $('tideCardBadge').textContent = rising ? 'RISING' : 'FALLING';
+    $('tideCardBadge').className = 'tide-card-badge ' + (rising ? 'rising' : 'falling');
+    $('tideCardHeadline').textContent = (next.hi ? 'High' : 'Low') + ' tide ' + untilText(next.t - now);
+    $('tideCardTime').textContent = (dayWord(next.t) === 'Today' ? '' : dayWord(next.t) + ' ') + fmtTime(next.t);
+    $('tideCardDetail').textContent = (after && level != null)
+      ? ('Water: ' + (level >= 0 ? '+' : '') + level.toFixed(1) + ' ft \u00b7 Next ' + (after.hi ? 'high' : 'low') + ': ' + fmtTime(after.t))
+      : '';
+    renderTideSparkline(now, events, nextIdx);
+  }
+
+  // Small inline sparkline for the home screen's Tide card -- samples
+  // levelAt() (the curve's own height-interpolation function) across the
+  // next ~14h so the line always traces the SAME curve the tide panel
+  // itself draws, just compressed into a 110x56 box, with a dot marking
+  // the next high/low (events[nextIdx]) same as the big curve's own
+  // "next" row.
+  function renderTideSparkline(now, ev, nextIdx) {
+    const svg = $('tideCardSpark');
+    if (!ev || nextIdx < 1) { svg.innerHTML = ''; return; }
+    const start = now.getTime();
+    const spanMs = 14 * 3600 * 1000;
+    const steps = 28;
+    const pts = [];
+    for (let i = 0; i <= steps; i++) {
+      const v = levelAt(ev, new Date(start + spanMs * i / steps));
+      if (v == null) { svg.innerHTML = ''; return; }
+      pts.push(v);
+    }
+    const min = Math.min(...pts), max = Math.max(...pts), range = (max - min) || 1;
+    const w = 110, h = 56, pad = 5;
+    const x = i => pad + (w - 2 * pad) * i / steps;
+    const y = v => pad + (h - 2 * pad) * (1 - (v - min) / range);
+    const d = pts.map((v, i) => (i === 0 ? 'M' : 'L') + x(i).toFixed(1) + ' ' + y(v).toFixed(1)).join(' ');
+    const dotI = Math.min(steps, (ev[nextIdx].t.getTime() - start) / spanMs * steps);
+    svg.innerHTML = `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
+      + `<circle cx="${x(dotI).toFixed(1)}" cy="${y(ev[nextIdx].v).toFixed(1)}" r="3.2" fill="currentColor"/>`;
   }
 
   // Small line-art stick figure riding a surfboard, replacing the old
@@ -1695,7 +1981,14 @@
     $('curve').innerHTML = `${nightBands}<path d="${area}" fill="#1f5fd1" opacity="0.25"/><path d="${d}" fill="none" stroke="#1f5fd1" stroke-width="3"/>${marks}${marker}${hours}`;
   }
 
-  function showMsg(t) { $('tideBody').classList.add('hidden'); const m = $('tideMsg'); m.textContent = t; m.classList.remove('hidden'); }
+  function showMsg(t) {
+    $('tideBody').classList.add('hidden'); const m = $('tideMsg'); m.textContent = t; m.classList.remove('hidden');
+    $('tideCardBadge').classList.add('hidden');
+    $('tideCardHeadline').textContent = 'Tap for today\u2019s tide';
+    $('tideCardTime').textContent = '';
+    $('tideCardDetail').textContent = '';
+    $('tideCardSpark').innerHTML = '';
+  }
 
   // ---------- rip current risk (tide screen's own badge) ----------
   // The EXACT same formula the backend already uses (see ripCurrentRisk
@@ -2601,7 +2894,7 @@
           wrap.appendChild(fallback);
         }
         fetchYoutubeTitleClient(entry.kind, entry.id).then((title) => {
-          if (title && panel.dataset.songKey === key) cap.textContent = title;
+          if (title && panel.dataset.songKey === key) { cap.textContent = title; renderNavGrid(); }
         });
       }
       panel.classList.remove('hidden');
@@ -2617,11 +2910,12 @@
   // both whenever the page is shown again; each render only rebuilds its
   // player when the saved pick actually changed, so this is a single
   // small fetch apiece otherwise.
-  function refreshPickedScreens() {
+  async function refreshPickedScreens() {
     if (!tagId && !previewDeviceId) return;
     if ($('tide').classList.contains('hidden')) return;
-    renderSongListPanel();
-    renderLiveVideoPanel();
+    await renderSongListPanel();
+    await renderLiveVideoPanel();
+    renderNavGrid(); // these two can change their own panel's hidden state, so the grid's Song List/Live Video tiles need a refresh too
   }
   window.addEventListener('pageshow', (e) => { if (e.persisted) refreshPickedScreens(); });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPickedScreens(); });
@@ -2661,7 +2955,7 @@
         const cap = panel.querySelector('.curve-cap');
         cap.textContent = 'Live now';
         fetchYoutubeTitleClient('video', entry.id).then((title) => {
-          if (title && slot.ytId === entry.id) cap.textContent = title;
+          if (title && slot.ytId === entry.id) { cap.textContent = title; renderNavGrid(); }
         });
       }
       panel.classList.remove('hidden');
@@ -2858,22 +3152,120 @@
   async function renderTidePanel(st) {
     events = null;
     $('stationName').textContent = st.name;
+    $('stationNameHome').textContent = st.name;
     // Only shown when it's actually informative -- a legacy registration
     // (before townName existed) has st.stationName === st.name already,
     // and a town that happens to share its name with its own NOAA
     // station shouldn't repeat itself underneath.
-    $('stationSub').textContent = (st.stationName && st.stationName !== st.name) ? ('Tide station: ' + st.stationName) : '';
+    const sub = (st.stationName && st.stationName !== st.name) ? ('Tide station: ' + st.stationName) : '';
+    $('stationSub').textContent = sub;
+    $('stationSubHome').textContent = sub;
     showMsg('Getting the tide…');
     try { events = await fetchTides(st.id); render(); }
     catch (e) { showMsg('Couldn’t reach the tide service. Check your signal and try again.'); }
     renderRipRiskBadge(st); // fire-and-forget -- see its own comment
   }
 
+  // ---------- Tide panel's own quick-jump grid (see .nav-grid's comment) ----------
+  // One entry per tile -- panelId is the target panel's own id, both what
+  // decides the tile's hidden state (by reading that panel's OWN hidden
+  // class, never a separately re-derived "is this available" check) and
+  // what a tap scrolls to, and sub() reads whatever that panel's own
+  // render function already wrote into its DOM for this tile's one-line
+  // status. Reusing each panel's own state this way means a tile can
+  // never show for a screen that panel itself decided has nothing to
+  // show, and never drifts out of sync with it.
+  // tidePanel has no entry here -- its target panel is never hidden, and
+  // its whole card (badge/headline/time/detail/sparkline) is written
+  // directly by render()/showMsg on the tide screen itself (see their
+  // own comments), not through this generic single-subtitle path.
+  const NAV_TILES = [
+    { panelId: 'windPanel', tileId: 'navTileWindWave', subId: 'navTileWindWaveSub', sub: () => {
+      const h = $('waveHeight').textContent, w = $('windMph').textContent, d = $('windDirLabel').textContent;
+      if (h === '—' || w === '—') return '';
+      return [h, [w, d].filter(Boolean).join(' ')].join(' · ');
+    },
+    // Rotates the tile's own trailing triangle to the exact same angle
+    // windArrow already computed on the Waves & Wind panel (set as a
+    // CSS transform there -- see drawMiniChart/renderWindWave) -- reading
+    // that computed rotation straight off the element rather than
+    // re-deriving it from a raw wind-direction number here.
+    extra: () => {
+      const arrow = $('windArrow'), tileArrow = $('navTileWindWaveArrow');
+      const show = arrow && arrow.style.visibility !== 'hidden' && arrow.style.transform;
+      tileArrow.classList.toggle('hidden', !show);
+      if (show) tileArrow.style.transform = arrow.style.transform;
+    } },
+    { panelId: 'radarPanel', tileId: 'navTileRadar', subId: 'navTileRadarSub', sub: () => {
+      const rain = $('radarRainStatus');
+      const desc = (!rain.classList.contains('hidden') && rain.textContent) || $('radarWeatherDesc').textContent || '';
+      const temp = $('homeWeatherTemp').textContent;
+      return temp ? [desc, temp].filter(Boolean).join(' \u00b7 ') : desc;
+    } },
+    // Surf quality (Clean/Fair/Choppy) is the SAME classifySurfQuality
+    // result already written into waveHeaderBadge for the Waves & Wind
+    // panel's own chart header -- "Good/Fair/Choppy Conditions" is just
+    // that word relabeled ("Clean" reads oddly as a stand-alone
+    // condition, "Good" doesn't), plus the shared current temp.
+    { panelId: 'beachDayPanel', tileId: 'navTileBeachDay', subId: 'navTileBeachDaySub', sub: () => {
+      const q = $('waveHeaderBadge').textContent;
+      const label = q ? (q === 'Clean' ? 'Good' : q) + ' Conditions' : 'Today\u2019s forecast';
+      const temp = $('homeWeatherTemp').textContent;
+      return temp ? [temp, label].join(' \u00b7 ') : label;
+    } },
+    { panelId: 'beachCamPanel', tileId: 'navTileBeachCam', subId: 'navTileBeachCamSub', sub: () => $('beachCamTitle').textContent || '' },
+    { panelId: 'customScreensPanel', tileId: 'navTileMyScreens', subId: 'navTileMyScreensSub', sub: () => {
+      const n = $('customScreensList').children.length;
+      return n ? ('Your ' + n + ' screen' + (n === 1 ? '' : 's')) : '';
+    } },
+    // "Tap to play" alone until fetchYoutubeTitleClient resolves the
+    // real video/playlist title OVER the panel's own curve-cap (see
+    // renderSongListPanel's "Tap play for some beach music" placeholder)
+    // -- append it exactly as fetched, never a separate title lookup.
+    { panelId: 'songListPanel', tileId: 'navTileSongList', subId: 'navTileSongListSub', sub: () => {
+      const cap = $('songListPanel').querySelector('.curve-cap');
+      const title = cap && cap.textContent;
+      return 'Tap to play' + (title && title !== 'Tap play for some beach music' ? (' \u00b7 ' + title) : '');
+    } },
+    { panelId: 'liveVideoPanel', tileId: 'navTileLiveVideo', subId: 'navTileLiveVideoSub', sub: () => {
+      // cap holds the static "Live now" placeholder until
+      // fetchYoutubeTitleClient resolves a real title OVER it (see
+      // renderLiveVideoPanel) -- only append once it's something else.
+      const cap = $('liveVideoPanel').querySelector('.curve-cap');
+      const title = cap && cap.textContent;
+      return '\u25cf Live now' + (title && title !== 'Live now' ? (' \u00b7 ' + title) : '');
+    } }
+  ];
+  function renderNavGrid() {
+    NAV_TILES.forEach(t => {
+      const panel = $(t.panelId), tile = $(t.tileId);
+      const available = panel && !panel.classList.contains('hidden');
+      tile.classList.toggle('hidden', !available);
+      if (available) {
+        let text = '';
+        try { text = t.sub() || ''; } catch (err) { /* a panel's own DOM wasn't in the shape sub() expects yet -- leave the subtitle blank rather than throw */ }
+        $(t.subId).textContent = text;
+        if (t.extra) { try { t.extra(); } catch (err) { /* same graceful-degrade as sub() above */ } }
+      }
+    });
+  }
+  // Scrolls #tide (the scroll-snap container) to the tapped tile's own
+  // target panel -- native scrollIntoView finds it as the nearest
+  // scrolling ancestor, same as every other scroll-snap jump on this
+  // page. Wired once at load; which tiles are actually visible/clickable
+  // is renderNavGrid's own job above.
+  document.querySelectorAll('.nav-tile').forEach(tile => {
+    tile.addEventListener('click', () => {
+      const target = $(tile.dataset.target);
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  });
+
   async function openTide(st) {
     current = st;
     $('picker').classList.add('hidden'); $('tide').classList.remove('hidden');
     document.body.classList.add('tide-active');
-    $('tide').scrollTo(0, 0); // always land back on the tide panel, not wherever the scroll-snap was left
+    $('tide').scrollTo(0, 0); // always land back on the home panel (first in the reel), not wherever the scroll-snap was left
     // Awaited in registry order -- same sequencing this always had (Tide's
     // own fetch settles, THEN Waves & Wind starts -- see renderWindWave's
     // own comment on why it's independent/never blocks on the tide fetch
@@ -2882,6 +3274,7 @@
     // catch) never stops the next screen in the list from rendering --
     // same "degrade the extra, not the core thing" principle as before.
     for (const screen of SCREENS) { await screen.render(st); }
+    renderNavGrid(); // after every screen has settled its own hidden state, so every tile's availability reflects this render pass exactly
   }
 
   // Caches the pick locally (so the NEXT tap is instant even if the
@@ -3486,6 +3879,7 @@
     $('rainChart').innerHTML = ''; $('rainChartTomorrow').innerHTML = '';
     $('radarTempStat').textContent = ''; $('radarTempStatTomorrow').textContent = '';
     $('radarWeatherDesc').textContent = ''; $('radarWeatherDescTomorrow').textContent = '';
+    $('homeWeather').classList.add('hidden');
     if (!Number.isFinite(st.lat) || !Number.isFinite(st.lon)) return;
     try {
       // A second, independent fetchWindWave call -- renderWindWave (the
@@ -3503,6 +3897,22 @@
       drawRainChart($('rainChart'), todayPoints, dayWindow.start, dayWindow.end, true);
       setRadarTempStat($('radarTempStat'), todayPoints);
       $('radarWeatherDesc').textContent = describeDayWeather(todayPoints, dayWindow.start);
+
+      // Home header's weather chip -- the single CURRENT temp (nearest
+      // point to right now), as opposed to setRadarTempStat's high/low
+      // RANGE above. Written here, once, off the same todayPoints fetch
+      // already in hand; the Radar and Beach Day tiles' own sub()
+      // entries (see NAV_TILES) read this same element back rather than
+      // recomputing it, so there's only ever one "current temp" number
+      // on the whole home screen.
+      const nowPoint = nearestWindWave(todayPoints, Date.now());
+      if (nowPoint && nowPoint.tempF != null) {
+        $('homeWeatherTemp').textContent = Math.round(nowPoint.tempF) + '\u00b0';
+        $('homeWeatherDesc').textContent = $('radarWeatherDesc').textContent || '';
+        $('homeWeather').classList.remove('hidden');
+      } else {
+        $('homeWeather').classList.add('hidden');
+      }
 
       // Tomorrow's own pane, for the swipe-left pager -- same `series`
       // already fetched above (forecast_hours reaches comfortably past
