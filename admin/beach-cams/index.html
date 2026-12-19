@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Live Beach Cams</title>
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" type="image/png" href="../../favicon.png">
+<link rel="apple-touch-icon" href="../../apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fraunces:ital,opsz,wght@0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+  :root {
+    --sand: #F1E6CF;
+    --foam: #F8F2E4;
+    --ink: #1F3347;
+    --ink-soft: #4C6478;
+    --coral: #C97456;
+    --coral-dark: #A85C42;
+    --wax: #D9A441;
+    --navy: #2C4A63;
+    --navy-dark: #1B2E3F;
+    --driftwood: #A68A6D;
+    --line: rgba(31, 51, 71, 0.14);
+    --good: #3E7A5C;
+
+    --display: 'Bungee', system-ui, sans-serif;
+    --heading: 'Fraunces', Georgia, serif;
+    --body: 'Work Sans', -apple-system, sans-serif;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  body {
+    margin: 0;
+    background: var(--sand);
+    color: var(--ink);
+    font-family: var(--body);
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    min-height: 100vh;
+    padding-bottom: 40px;
+  }
+
+  .wrap { max-width: 720px; margin: 0 auto; padding: 0 20px; }
+
+  .admin-nav { text-align: center; font-size: 12.5px; margin: 0 0 10px; }
+  .admin-nav a { color: var(--navy); font-weight: 600; text-decoration: none; }
+  .admin-nav a:hover { text-decoration: underline; }
+
+  header.top {
+    text-align: center;
+    padding: 28px 20px 22px;
+    background:
+      radial-gradient(ellipse 500px 260px at 50% -20%, rgba(44,74,99,0.14), transparent 60%),
+      linear-gradient(180deg, var(--sand) 0%, var(--sand) 100%);
+  }
+  .brand-mark { width: 56px; height: 56px; margin: 0 auto 10px; display: block; }
+  h1.brand {
+    font-family: var(--display);
+    font-size: 22px;
+    margin: 0;
+    color: var(--ink);
+    text-shadow: 2px 2px 0 var(--navy);
+    letter-spacing: 0.01em;
+  }
+
+  .intro { text-align: center; padding: 4px 8px 22px; }
+  .intro h2 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 24px;
+    margin: 0 0 8px;
+  }
+  .intro p { color: var(--ink-soft); font-size: 14.5px; margin: 0 auto; max-width: 48ch; }
+
+  .stat-row { display: flex; gap: 12px; margin: 0 0 20px; }
+  .stat-tile {
+    flex: 1;
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 10px;
+    box-shadow: 3px 3px 0 rgba(20,48,45,0.10);
+    padding: 14px 12px;
+    text-align: center;
+  }
+  .stat-value { font-family: var(--heading); font-weight: 700; font-size: 26px; line-height: 1; color: var(--ink); }
+  .stat-label { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-soft); margin-top: 6px; }
+
+  .section-title {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 17px;
+    margin: 28px 0 10px;
+  }
+  .section-sub { font-size: 13px; color: var(--ink-soft); margin: -4px 0 14px; }
+
+  #map {
+    height: 420px;
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    box-shadow: 4px 4px 0 rgba(20,48,45,0.10);
+  }
+  .leaflet-popup-content { font-family: var(--body); font-size: 13px; color: var(--ink); min-width: 180px; }
+  .popup-title { font-family: var(--heading); font-weight: 700; font-size: 14.5px; margin: 0 0 2px; }
+  .popup-caption { color: var(--ink-soft); font-size: 12.5px; margin: 0 0 6px; }
+  .popup-coord { font-family: monospace; font-size: 11px; color: var(--driftwood); margin: 0 0 8px; }
+  .popup-cam { font-size: 12.5px; margin: 0 0 3px; }
+  .popup-cam a { color: var(--navy); }
+
+  /* ---------- Link checker ---------- */
+  .check-btn {
+    font-family: var(--body);
+    font-weight: 600;
+    font-size: 13.5px;
+    color: #fff;
+    background: var(--navy);
+    border: 2px solid var(--navy);
+    border-radius: 999px;
+    padding: 10px 22px;
+    cursor: pointer;
+  }
+  .check-btn:active { transform: translateY(1px); }
+  .check-btn:disabled { opacity: 0.55; cursor: default; }
+  .check-row { text-align: center; margin: 4px 0 16px; }
+
+  .check-summary { text-align: center; font-size: 13px; color: var(--ink-soft); margin: 0 0 14px; }
+  .check-summary.has-broken { color: var(--coral-dark); font-weight: 600; }
+
+  .link-card {
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    box-shadow: 4px 4px 0 rgba(20,48,45,0.10);
+    padding: 6px 18px;
+    display: none;
+  }
+  .link-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 12px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .link-row:last-child { border-bottom: none; }
+  .link-status {
+    flex-shrink: 0;
+    width: 20px;
+    height: 20px;
+    border-radius: 999px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    color: #fff;
+    margin-top: 1px;
+  }
+  .link-status.checking { background: var(--driftwood); }
+  .link-status.ok { background: var(--good); }
+  .link-status.broken { background: var(--coral); }
+  .link-status.unknown { background: var(--wax); }
+  .link-id { font-family: monospace; font-size: 12.5px; }
+  .link-id a { color: var(--navy); text-decoration: none; }
+  .link-id a:hover { text-decoration: underline; }
+  .link-used-by { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+  .link-title { font-size: 12.5px; color: var(--ink); margin-top: 2px; }
+  .link-note { font-size: 11.5px; color: var(--coral-dark); margin-top: 2px; }
+
+  /* ---------- Town table ---------- */
+  .town-table-wrap {
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 12px;
+    box-shadow: 4px 4px 0 rgba(20,48,45,0.10);
+    overflow: hidden;
+    margin-top: 10px;
+  }
+  table.town-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  table.town-table th, table.town-table td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.town-table th { font-family: var(--heading); font-weight: 700; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.03em; color: var(--ink-soft); background: var(--foam); }
+  table.town-table tr:last-child td { border-bottom: none; }
+  table.town-table td.coord { font-family: monospace; color: var(--driftwood); white-space: nowrap; }
+  table.town-table td.cams-cell a { color: var(--navy); margin-right: 6px; }
+  table.town-table tr.flagged { background: rgba(201,116,86,0.08); }
+
+  .banner {
+    border-radius: 4px;
+    padding: 10px 14px;
+    font-size: 12.5px;
+    margin: 0 0 14px;
+    background: var(--foam);
+    border-left: 4px solid var(--navy);
+    color: var(--ink-soft);
+  }
+
+  footer {
+    text-align: center;
+    padding: 30px 20px 10px;
+    font-size: 12.5px;
+    color: var(--ink-soft);
+  }
+  footer a { color: var(--navy); }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <p class="admin-nav"><a href="../">&larr; All Admin Pages</a></p>
+  <img src="../../logo.png" alt="WaveClock.net logo" class="brand-mark">
+  <h1 class="brand">WAVE CLOCK</h1>
+</header>
+
+<div class="wrap">
+
+  <div class="intro">
+    <h2>Live Beach Cams</h2>
+    <p>Every town the keychain tide page (404.html) shows a live cam for, where it's pinned, and whether each YouTube video still loads.</p>
+  </div>
+
+  <div class="stat-row">
+    <div class="stat-tile">
+      <div class="stat-value" id="townCount">&ndash;</div>
+      <div class="stat-label">Towns</div>
+    </div>
+    <div class="stat-tile">
+      <div class="stat-value" id="camCount">&ndash;</div>
+      <div class="stat-label">Cam slots</div>
+    </div>
+    <div class="stat-tile">
+      <div class="stat-value" id="videoCount">&ndash;</div>
+      <div class="stat-label">Unique videos</div>
+    </div>
+  </div>
+
+  <p class="section-title">Map</p>
+  <p class="section-sub">A pin per town. Tap one to see its cams. Radius is a flat 5 miles everywhere &mdash; a device inside more than one circle gets whichever town is actually nearest.</p>
+  <div id="map"></div>
+
+  <p class="section-title">Check video links</p>
+  <p class="section-sub">Asks YouTube's own oEmbed endpoint about each unique video ID &mdash; catches a video that's been deleted, made private, or never existed. It can't tell you whether a video still autoplays muted the way these cams expect, only whether YouTube still serves it at all.</p>
+  <div class="check-row"><button class="check-btn" id="checkBtn">Check all video links</button></div>
+  <p class="check-summary" id="checkSummary" style="display:none;"></p>
+  <div class="link-card" id="linkCard"></div>
+
+  <p class="section-title">All towns</p>
+  <p class="section-sub">Same data as the map, as a flat list. A duplicate exact coordinate would make one town unreachable &mdash; none found here as of page load.</p>
+  <div class="town-table-wrap">
+    <table class="town-table" id="townTable">
+      <thead><tr><th>Town</th><th>Coordinate</th><th>Caption</th><th>Cams</th></tr></thead>
+      <tbody id="townTableBody"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<footer>
+  <p><a href="../../index.html">waveclock.net</a></p>
+</footer>
+
+<script src="../../beach-cams-data.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+(() => {
+  function escapeHtml(str) {
+    return String(str).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // Flags any two towns sharing the exact same coordinate (one would be
+  // unreachable -- findBeachCam always returns whichever is first) --
+  // informational only, nothing here can fix it, just surfaces it.
+  const coordKey = (t) => t.lat.toFixed(4) + ',' + t.lon.toFixed(4);
+  const coordCounts = {};
+  BEACH_CAMS.forEach((t) => { const k = coordKey(t); coordCounts[k] = (coordCounts[k] || 0) + 1; });
+
+  document.getElementById('townCount').textContent = String(BEACH_CAMS.length);
+  document.getElementById('camCount').textContent = String(BEACH_CAMS.reduce((n, t) => n + t.cams.length, 0));
+  const uniqueIds = new Set();
+  BEACH_CAMS.forEach((t) => t.cams.forEach((c) => uniqueIds.add(c.ytId)));
+  document.getElementById('videoCount').textContent = String(uniqueIds.size);
+
+  // ---------- Map ----------
+  const map = L.map('map', { scrollWheelZoom: false });
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+    maxZoom: 18
+  }).addTo(map);
+
+  const bounds = [];
+  BEACH_CAMS.forEach((town) => {
+    bounds.push([town.lat, town.lon]);
+    const dupe = coordCounts[coordKey(town)] > 1;
+    const marker = L.circleMarker([town.lat, town.lon], {
+      radius: 7,
+      color: dupe ? '#C97456' : '#2C4A63',
+      weight: 2,
+      fillColor: town.cams.length > 1 ? '#2C4A63' : '#A68A6D',
+      fillOpacity: 0.85
+    }).addTo(map);
+
+    const camsHtml = town.cams.map((c, i) => {
+      const label = i === 0 ? (town.caption || 'Cam 1') : (c.caption || 'Cam ' + (i + 1));
+      return '<p class="popup-cam"><a href="https://youtu.be/' + encodeURIComponent(c.ytId) + '" target="_blank" rel="noopener">' + escapeHtml(label) + '</a></p>';
+    }).join('');
+    const dupeNote = dupe ? '<p class="popup-cam" style="color:#A85C42;">&#9888; shares its exact coordinate with another town</p>' : '';
+
+    marker.bindPopup(
+      '<p class="popup-title">' + escapeHtml(town.title) + '</p>' +
+      '<p class="popup-caption">' + escapeHtml(town.caption || '') + '</p>' +
+      '<p class="popup-coord">' + town.lat.toFixed(4) + ', ' + town.lon.toFixed(4) + '</p>' +
+      camsHtml + dupeNote
+    );
+  });
+  if (bounds.length) map.fitBounds(bounds, { padding: [24, 24] });
+
+  // ---------- Town table ----------
+  const tbody = document.getElementById('townTableBody');
+  tbody.innerHTML = BEACH_CAMS.slice().sort((a, b) => a.title.localeCompare(b.title)).map((town) => {
+    const dupe = coordCounts[coordKey(town)] > 1;
+    const camsLinks = town.cams.map((c, i) => {
+      const label = i === 0 ? 'Cam 1' : 'Cam 2';
+      return '<a href="https://youtu.be/' + encodeURIComponent(c.ytId) + '" target="_blank" rel="noopener">' + label + '</a>';
+    }).join('');
+    return (
+      '<tr' + (dupe ? ' class="flagged"' : '') + '>' +
+        '<td>' + escapeHtml(town.title) + (dupe ? ' <span title="shares its exact coordinate with another town">&#9888;</span>' : '') + '</td>' +
+        '<td class="coord">' + town.lat.toFixed(4) + ', ' + town.lon.toFixed(4) + '</td>' +
+        '<td>' + escapeHtml(town.caption || '') + '</td>' +
+        '<td class="cams-cell">' + camsLinks + '</td>' +
+      '</tr>'
+    );
+  }).join('');
+
+  // ---------- Link checker ----------
+  // Groups by video ID first -- several towns reuse the same video (a
+  // "borrowed pair," see each batch's own source list), so a single
+  // broken ID should report once, with every town/caption that uses it,
+  // not once per town.
+  function buildVideoIndex() {
+    const byId = new Map();
+    BEACH_CAMS.forEach((town) => {
+      town.cams.forEach((cam, i) => {
+        const label = i === 0 ? (town.caption || 'Cam 1') : (cam.caption || 'Cam 2');
+        if (!byId.has(cam.ytId)) byId.set(cam.ytId, []);
+        byId.get(cam.ytId).push({ town: town.title, label });
+      });
+    });
+    return byId;
+  }
+
+  function withTimeout(promise, ms) {
+    return Promise.race([
+      promise,
+      new Promise((_, reject) => setTimeout(() => reject(new Error('timed out')), ms))
+    ]);
+  }
+
+  async function checkOne(ytId) {
+    const url = 'https://www.youtube.com/oembed?url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + ytId) + '&format=json';
+    try {
+      const resp = await withTimeout(fetch(url), 8000);
+      if (resp.ok) {
+        const data = await resp.json().catch(() => null);
+        return { status: 'ok', title: data && data.title };
+      }
+      // 404/401/400 all mean YouTube won't serve this video any more
+      // (deleted, private, or never existed) -- any other non-OK status
+      // is treated the same way, since none of them mean "still fine."
+      return { status: 'broken', code: resp.status };
+    } catch (err) {
+      // Most likely a CORS restriction or a network hiccup, not
+      // necessarily a broken video -- reported separately from a
+      // confirmed-broken result so it doesn't inflate that count.
+      return { status: 'unknown', error: String(err && err.message || err) };
+    }
+  }
+
+  async function mapWithConcurrency(items, limit, worker) {
+    const results = new Array(items.length);
+    let next = 0;
+    async function run() {
+      while (next < items.length) {
+        const i = next++;
+        results[i] = await worker(items[i], i);
+      }
+    }
+    await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run));
+    return results;
+  }
+
+  const checkBtn = document.getElementById('checkBtn');
+  const checkSummary = document.getElementById('checkSummary');
+  const linkCard = document.getElementById('linkCard');
+
+  function rowHtml(ytId, usedBy, result) {
+    const statusClass = result ? result.status : 'checking';
+    const icon = statusClass === 'ok' ? '&#10003;' : statusClass === 'broken' ? '&#10007;' : statusClass === 'unknown' ? '?' : '&hellip;';
+    const usedByText = usedBy.map((u) => u.town + ' (' + u.label + ')').join(', ');
+    let note = '';
+    if (result && result.status === 'broken') note = '<p class="link-note">YouTube returned ' + result.code + ' &mdash; this video is deleted, private, or never existed.</p>';
+    if (result && result.status === 'unknown') note = '<p class="link-note">Couldn\'t check (' + escapeHtml(result.error || 'network error') + ') &mdash; open the link yourself to be sure.</p>';
+    const titleHtml = result && result.status === 'ok' && result.title ? '<p class="link-title">' + escapeHtml(result.title) + '</p>' : '';
+    return (
+      '<div class="link-row" data-yt-id="' + escapeHtml(ytId) + '">' +
+        '<div class="link-status ' + statusClass + '">' + icon + '</div>' +
+        '<div>' +
+          '<div class="link-id"><a href="https://youtu.be/' + encodeURIComponent(ytId) + '" target="_blank" rel="noopener">youtu.be/' + escapeHtml(ytId) + '</a></div>' +
+          '<div class="link-used-by">Used by: ' + escapeHtml(usedByText) + '</div>' +
+          titleHtml + note +
+        '</div>' +
+      '</div>'
+    );
+  }
+
+  checkBtn.addEventListener('click', async () => {
+    checkBtn.disabled = true;
+    checkBtn.textContent = 'Checking\u2026';
+    const byId = buildVideoIndex();
+    const ids = Array.from(byId.keys());
+
+    linkCard.style.display = 'block';
+    linkCard.innerHTML = ids.map((id) => rowHtml(id, byId.get(id), null)).join('');
+    checkSummary.style.display = 'block';
+    checkSummary.className = 'check-summary';
+    checkSummary.textContent = 'Checking ' + ids.length + ' unique videos\u2026';
+
+    const results = {};
+    await mapWithConcurrency(ids, 6, async (id) => {
+      const result = await checkOne(id);
+      results[id] = result;
+      const row = linkCard.querySelector('[data-yt-id="' + CSS.escape(id) + '"]');
+      if (row) row.outerHTML = rowHtml(id, byId.get(id), result);
+    });
+
+    const brokenCount = Object.values(results).filter((r) => r.status === 'broken').length;
+    const unknownCount = Object.values(results).filter((r) => r.status === 'unknown').length;
+    const okCount = Object.values(results).filter((r) => r.status === 'ok').length;
+
+    // Re-sort the rows so anything broken floats to the top -- the whole
+    // point of running this is to find the broken ones fast.
+    const order = { broken: 0, unknown: 1, checking: 2, ok: 3 };
+    const sortedIds = ids.slice().sort((a, b) => order[results[a].status] - order[results[b].status]);
+    linkCard.innerHTML = sortedIds.map((id) => rowHtml(id, byId.get(id), results[id])).join('');
+
+    checkSummary.className = 'check-summary' + (brokenCount ? ' has-broken' : '');
+    checkSummary.textContent = brokenCount
+      ? brokenCount + ' broken, ' + okCount + ' OK' + (unknownCount ? ', ' + unknownCount + ' couldn\u2019t check' : '') + ' out of ' + ids.length + '.'
+      : okCount + ' of ' + ids.length + ' OK' + (unknownCount ? ', ' + unknownCount + ' couldn\u2019t check (open those manually)' : '') + '.';
+
+    checkBtn.disabled = false;
+    checkBtn.textContent = 'Check all video links';
+  });
+})();
+</script>
+
+</body>
+</html>
