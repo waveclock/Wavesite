@@ -735,8 +735,25 @@
         <span class="nav-tile-title">Radar &amp; Forecast</span>
         <span class="nav-tile-sub" id="navTileRadarSub"></span>
       </button>
+      <!-- Same stick-figure-on-a-surfboard artwork as the tide curve's own
+           "now" marker (see surferMarker), unmodified except for the fixed
+           #0f1b3d swapped for currentColor -- that curve-marker version is
+           meant to read against a white chart background, this one sits on
+           the tile's own pale circle badge alongside every other icon
+           here, so it takes the same brand-blue tint they all do. -->
       <button type="button" class="nav-tile hidden" id="navTileBeachDay" data-target="beachDayPanel">
-        <span class="nav-tile-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 2v3M12 19v3M4.22 4.22l2.12 2.12M17.66 17.66l2.12 2.12M2 12h3M19 12h3M4.22 19.78l2.12-2.12M17.66 6.34l2.12-2.12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span>
+        <span class="nav-tile-icon"><svg viewBox="40 10 480 450" aria-hidden="true">
+          <g fill="none" stroke="currentColor" stroke-width="20" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="243" cy="73" r="38"/>
+            <path d="M240 112 L218 228"/>
+            <path d="M233 124 L160 152 L118 200"/>
+            <path d="M233 124 L295 165 L355 163"/>
+            <path d="M218 228 L300 253 L320 330"/>
+            <path d="M218 228 L232 295 L190 372"/>
+          </g>
+          <path fill="currentColor" d="M66 404 C 200 372 380 318 497 270 C 500 268 503 274 498 278 C 420 330 250 392 80 420 C 62 423 56 407 66 404 Z"/>
+          <path fill="currentColor" d="M106 410 C 98 424 102 440 116 440 C 124 430 130 420 136 406 Z"/>
+        </svg></span>
         <span class="nav-tile-title">Beach Day</span>
         <span class="nav-tile-sub" id="navTileBeachDaySub"></span>
       </button>
