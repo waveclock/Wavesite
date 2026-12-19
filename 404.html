@@ -1112,7 +1112,7 @@
   <a class="bigbtn" style="display:inline-block;width:auto;padding:14px 28px;text-decoration:none;" href="https://waveclock.net">Go to waveclock.net</a>
 </main>
 
-<script src="beach-cams-data.js"></script>
+<script src="/beach-cams-data.js"></script>
 <script>
 (() => {
   const API = 'https://api.tidesandcurrents.noaa.gov/api/prod/datagetter';
@@ -1665,6 +1665,7 @@
   // within more than one town's radius at once near Margate/Ventnor.
   function findBeachCam(st) {
     if (!st || st.lat == null || st.lon == null) return null;
+    if (typeof BEACH_CAMS === 'undefined') return null;
     let best = null, bestDist = Infinity;
     for (const town of BEACH_CAMS) {
       const dist = haversineMiles(st.lat, st.lon, town.lat, town.lon);
@@ -1794,35 +1795,46 @@
   }
 
   async function renderBeachCam(st) {
-    const panel = $('beachCamPanel');
-    const town = findBeachCam(st);
-    activeBeachTown = town;
-    panel.classList.toggle('hidden', !town);
-    if (town) {
-      $('beachCamTitle').textContent = town.title;
-      $('beachCamCaption').textContent = town.caption || '';
-      const cam2Caption = town.cams[1] && town.cams[1].caption;
-      const cap2El = $('beachCamCaption2');
-      cap2El.textContent = cam2Caption || '';
-      cap2El.classList.toggle('hidden', !cam2Caption);
-      $('beachCamFrame2').classList.toggle('hidden', !town.cams[1]);
-    }
-    BEACH_CAM_SLOTS.forEach((slot, i) => {
-      const camForSlot = town && town.cams[i];
-      if (camForSlot) {
-        slot.ytId = camForSlot.ytId;
-        createCamPlayer(slot); // only ever builds it once -- see its own comment
-        ensureCamPlaying(slot); // covers returning here after stopVideo() below, and loading a new town's video into an already-built player
-      } else if (slot.player && typeof slot.player.stopVideo === 'function') {
-        // "Change beach" to somewhere with no cam, or to a single-cam
-        // town leaving this slot unused -- stopVideo() cancels loading/
-        // buffering too, not just pausing, same intent the old
-        // frame.src='' had, just through the Player API now. The
-        // player itself stays alive (not destroyed) so coming back
-        // later is just another playVideo(), not a full rebuild.
-        slot.player.stopVideo();
+    // Wrapped like every other SCREENS entry's own risky work (see
+    // renderRadarPanel's own try/catch) -- a failure here (e.g.
+    // beach-cams-data.js not loading) must never throw back into the
+    // SCREENS loop in openTide, which would otherwise stop every
+    // screen listed after this one from rendering at all.
+    try {
+      const panel = $('beachCamPanel');
+      const town = findBeachCam(st);
+      activeBeachTown = town;
+      panel.classList.toggle('hidden', !town);
+      if (town) {
+        $('beachCamTitle').textContent = town.title;
+        $('beachCamCaption').textContent = town.caption || '';
+        const cam2Caption = town.cams[1] && town.cams[1].caption;
+        const cap2El = $('beachCamCaption2');
+        cap2El.textContent = cam2Caption || '';
+        cap2El.classList.toggle('hidden', !cam2Caption);
+        $('beachCamFrame2').classList.toggle('hidden', !town.cams[1]);
       }
-    });
+      BEACH_CAM_SLOTS.forEach((slot, i) => {
+        const camForSlot = town && town.cams[i];
+        if (camForSlot) {
+          slot.ytId = camForSlot.ytId;
+          createCamPlayer(slot); // only ever builds it once -- see its own comment
+          ensureCamPlaying(slot); // covers returning here after stopVideo() below, and loading a new town's video into an already-built player
+        } else if (slot.player && typeof slot.player.stopVideo === 'function') {
+          // "Change beach" to somewhere with no cam, or to a single-cam
+          // town leaving this slot unused -- stopVideo() cancels loading/
+          // buffering too, not just pausing, same intent the old
+          // frame.src='' had, just through the Player API now. The
+          // player itself stays alive (not destroyed) so coming back
+          // later is just another playVideo(), not a full rebuild.
+          slot.player.stopVideo();
+        }
+      });
+    } catch (err) {
+      console.error('renderBeachCam failed:', err);
+      const panel = $('beachCamPanel');
+      if (panel) panel.classList.add('hidden');
+    }
   }
 
   // Backup for onStateChange -- a live stream can occasionally get
