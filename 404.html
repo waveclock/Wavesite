@@ -1233,19 +1233,22 @@
     <div id="customScreensList"></div>
   </section>
 
-  <!-- Beach Day: a once-a-morning picture of what the beach will be
-       like today, shared by every device/keychain in the same town
-       (see beachDayCacheKey/renderBeachDayPanel) -- not gated on this
+  <!-- Tide Surfer: a once-a-morning picture of what the beach will be
+       like today, shared by every device/keychain in the same town (see
+       beachDayCacheKey/renderBeachDayPanel) -- not gated on this
        keychain's owner having added it to an actual WaveClock at all,
-       unlike customScreensPanel above. Same "only show if there's
-       something real to show" rule as every other optional panel here:
-       starts hidden, stays hidden if this beach has no srfZone on file
-       yet or the cache entry for it hasn't been generated (brand new
-       town, or tomorrow morning's run hasn't happened yet). -->
-  <section class="snap-panel hidden" id="beachDayPanel">
+       unlike customScreensPanel above. Unlike every OTHER optional panel
+       here, the tile is a permanent shortcut (same as Waves & Wind/
+       Radar below) -- it's just the IMAGE that comes and goes (brand
+       new town, cache entry not generated yet, or a flaky fetch), with
+       a friendly message standing in for it when there's nothing to
+       show rather than hiding the whole panel and leaving the tile a
+       dead end. -->
+  <section class="snap-panel" id="beachDayPanel">
     <h1 class="wind-title">Tide Surfer</h1>
     <div class="curve-cap">What today looks like, from this morning&rsquo;s forecast</div>
     <div class="custom-screen-frame" id="beachDayFrame"><img id="beachDayImg" alt="Today&rsquo;s Tide Surfer forecast"></div>
+    <p class="msg hidden" id="beachDayMsg"></p>
   </section>
 
   <!-- Song List and Live Video Feed: opt-in extras, picked from the
@@ -2367,43 +2370,56 @@
     const rlon = (Math.round(Number(st.lon) * 100) / 100).toFixed(2);
     return [st.id, st.srfZone || 'none', st.coastFacingDirection || 'none', rlat, rlon].join('_');
   }
-  // A real (non-ok) response here means either a brand new town
-  // (tomorrow morning's regenerateBeachDayCache run hasn't covered it
-  // yet) or this beach genuinely has no srfZone/coastFacingDirection on
-  // file at all -- both real, expected, non-error states, same "just
-  // hide it" treatment as every other optional panel on this page, and
-  // never worth retrying since a 404 won't turn into a 200 moments later.
+  // A real (non-ok) response means either a brand new town (tomorrow
+  // morning's regenerateBeachDayCache run hasn't covered it yet) or this
+  // beach genuinely has no srfZone/coastFacingDirection on file at all --
+  // both real, expected, non-error states, and never worth retrying
+  // since a 404 won't turn into a 200 moments later.
   async function fetchBeachDayImageBlob(url) {
     const r = await fetch(url);
     return r.ok ? r.blob() : null;
   }
+  // Shows the image, or msg's text in its place -- the panel itself (and
+  // its tile) stay visible either way; see renderBeachDayPanel's own
+  // comment on why this never hides the whole thing.
+  function showBeachDayMsg(msg, text) {
+    $('beachDayFrame').classList.add('hidden');
+    msg.textContent = text;
+    msg.classList.remove('hidden');
+  }
+  function showBeachDayImage(blob, msg) {
+    $('beachDayImg').src = URL.createObjectURL(blob);
+    $('beachDayFrame').classList.remove('hidden');
+    msg.classList.add('hidden');
+  }
+  // The tile is a permanent shortcut (see this panel's own HTML comment)
+  // -- a missing/failed image never hides it or this panel, it just
+  // swaps the picture for a short explanation.
   async function renderBeachDayPanel(st) {
-    const panel = $('beachDayPanel');
-    if (!st || st.lat == null || st.lon == null || !st.id) { panel.classList.add('hidden'); return; }
+    const msg = $('beachDayMsg');
+    if (!st || st.lat == null || st.lon == null || !st.id) {
+      showBeachDayMsg(msg, 'No forecast for this beach yet.');
+      return;
+    }
     const path = encodeURIComponent('beach-day-cache/' + beachDayCacheKey(st) + '.png');
     const url = 'https://firebasestorage.googleapis.com/v0/b/' + STORAGE_BUCKET + '/o/' + path + '?alt=media';
     try {
       const blob = await fetchBeachDayImageBlob(url);
-      if (!blob) { panel.classList.add('hidden'); return; }
-      $('beachDayImg').src = URL.createObjectURL(blob);
-      panel.classList.remove('hidden');
+      if (!blob) { showBeachDayMsg(msg, 'No forecast for this beach yet \u2014 check back tomorrow morning.'); return; }
+      showBeachDayImage(blob, msg);
     } catch (err) {
       // fetch() itself rejecting (a dropped signal mid-request, a
       // request that just times out) is a flaky-connection failure, not
       // "nothing on file" -- a real 404 already returned above without
-      // reaching here. Hide for now, same as any other failure, but
-      // retry once after a beat (mirroring the Song List/Live Video
-      // title upgrade's own delayed re-render) before giving up for
-      // good, since this one's worth a second try on a weak signal.
-      panel.classList.add('hidden');
+      // reaching here. Show the message for now, but retry once after a
+      // beat (mirroring the Song List/Live Video title upgrade's own
+      // delayed re-render) before giving up for good, since this one's
+      // worth a second try on a weak signal.
+      showBeachDayMsg(msg, 'Couldn\u2019t load today\u2019s forecast.');
       setTimeout(async () => {
         try {
           const blob = await fetchBeachDayImageBlob(url);
-          if (blob) {
-            $('beachDayImg').src = URL.createObjectURL(blob);
-            panel.classList.remove('hidden');
-            renderNavGrid();
-          }
+          if (blob) showBeachDayImage(blob, msg);
         } catch (err2) { /* give up for good this time */ }
       }, 2500);
     }
