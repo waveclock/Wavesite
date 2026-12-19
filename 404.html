@@ -763,8 +763,8 @@
        gracefully, don't show a dead end" principle as every other
        optional piece of this app. -->
   <section class="snap-panel hidden" id="beachCamPanel">
-    <h1 class="wind-title">OCNJ Fishing Pier</h1>
-    <div class="curve-cap">Live from 14th Street Fishing Pier</div>
+    <h1 class="wind-title" id="beachCamTitle">OCNJ Fishing Pier</h1>
+    <div class="curve-cap" id="beachCamCaption">Live from 14th Street Fishing Pier</div>
     <!-- Each camera: a 3.5x-zoomed, pannable layer (see setupCamPan) --
          the layer holds the actual iframe and is what gets scaled/
          shifted; the overlay sits on top and is what actually receives
@@ -776,14 +776,19 @@
       <div class="beach-cam-pan-layer" id="beachCamLayer"><div id="beachCamIframe"></div></div>
       <div class="beach-cam-pan-overlay" id="beachCamOverlay"></div>
     </div>
-    <!-- A second camera, same beach, no caption of its own (unlabeled by
-         request) -- just another .beach-cam-frame stacked below the
-         first, same muted-autoplay treatment (see renderBeachCam) and
-         its own independent pan state. -->
-    <div class="beach-cam-frame">
+    <!-- A second camera, same beach -- another .beach-cam-frame stacked
+         below the first, same muted-autoplay treatment (see
+         renderBeachCam) and its own independent pan state. Hidden
+         entirely for a town with only one cam (see BEACH_CAMS/
+         renderBeachCam); Ocean City always has two, same as before this
+         was a per-town list, so this stays visible and unlabeled for it
+         exactly as it always has (beachCamCaption2 stays empty/hidden
+         for a town whose second cam has no caption of its own). -->
+    <div class="beach-cam-frame" id="beachCamFrame2">
       <div class="beach-cam-pan-layer" id="beachCamLayer2"><div id="beachCamIframe2"></div></div>
       <div class="beach-cam-pan-overlay" id="beachCamOverlay2"></div>
     </div>
+    <div class="curve-cap hidden" id="beachCamCaption2"></div>
   </section>
 
   <!-- Live Ocean: an animated beach scene + a 4-cell conditions grid +
@@ -1641,7 +1646,7 @@
     { id: 'tide', label: 'Tide', render: renderTidePanel },
     { id: 'windwave', label: 'Waves & Wind', render: renderWindWave },
     { id: 'radar', label: 'Radar', render: renderRadarPanel },
-    { id: 'beachCam', label: 'OCNJ Fishing Pier', render: renderBeachCam },
+    { id: 'beachCam', label: 'Live Beach Cam', render: renderBeachCam },
     { id: 'liveOcean', label: 'Live Ocean', render: renderLiveOceanPanel },
     { id: 'customScreens', label: 'Your Custom Screens', render: renderCustomScreens },
     { id: 'beachDay', label: 'Beach Day', render: renderBeachDayPanel },
@@ -1667,20 +1672,92 @@
   // same false-positive the old name match was built to avoid in the
   // first place (see its own test), which a coordinate check avoids
   // just as well, for either path, regardless of naming format.
-  const BEACH_CAM_COORD = { lat: 39.2776, lon: -74.5746 };
   const BEACH_CAM_RADIUS_MI = 5;
-  // Both cameras for this one beach -- autoplay+mute (not plain
-  // autoplay) because every mobile/desktop browser blocks unmuted
-  // autoplay outright; this is the one combination that's actually
-  // allowed to play without the visitor tapping play themselves first.
-  // player/playerFailed are runtime state, stashed directly on each
-  // entry (same "extra state lives right on the object" pattern used
-  // elsewhere in this file, e.g. a wave point's own _quality) --
-  // populated once createCamPlayer resolves, never re-fetched after.
-  const BEACH_CAM_IDS = [
-    { frameId: 'beachCamIframe', ytId: 'EZkrTj5WfSE', layerId: 'beachCamLayer', overlayId: 'beachCamOverlay', startPanX: 0.5, startPanY: 0.5 },
-    { frameId: 'beachCamIframe2', ytId: '9S4VUEFfo_g', layerId: 'beachCamLayer2', overlayId: 'beachCamOverlay2', startPanX: 0.75, startPanY: 0.5 }
+  // One entry per shore town with a live cam, nearest-match wins when a
+  // device's coordinate falls within more than one town's radius (towns
+  // this close together do overlap, e.g. Margate/Ventnor). Ocean City's
+  // own coordinate, title, caption, and both video IDs are UNCHANGED
+  // from before this was a list -- kept first, exactly as they were.
+  // Every other entry came from a links-and-captions list sent directly
+  // for this feature; coordinates are the same ones this app already
+  // uses for these exact towns in functions/lib/streetWater.js's
+  // STREET_WATER_TOWNS, not re-geocoded here. North Wildwood's own
+  // coordinate covers Wildwood too (one combined entry, two cams) --
+  // the boroughs are immediately adjacent and there's no second
+  // coordinate for "Wildwood" alone anywhere else in this app. A cam's
+  // own `caption` is optional -- only the second cam ever needs one
+  // (see beachCamCaption2); Ocean City's second cam has none, same as
+  // always.
+  const BEACH_CAMS = [
+    {
+      lat: 39.2776, lon: -74.5746,
+      title: 'OCNJ Fishing Pier', caption: 'Live from 14th Street Fishing Pier',
+      cams: [{ ytId: 'EZkrTj5WfSE' }, { ytId: '9S4VUEFfo_g' }]
+    },
+    {
+      lat: 39.0001, lon: -74.7993,
+      title: 'The Wildwoods', caption: 'North Wildwood Beach',
+      cams: [{ ytId: 'Ntxh0ODhdXw' }, { ytId: '-Y7U1t8iTgk', caption: 'Wildwoods Sign, Boardwalk' }]
+    },
+    {
+      lat: 39.1534, lon: -74.6929,
+      title: 'Sea Isle City', caption: 'Sea Isle City Beach Patrol',
+      cams: [{ ytId: 'FYOGiFH60uM' }, { ytId: 'BY_Lar5zLr8', caption: 'Spinnaker Condos, Promenade' }]
+    },
+    {
+      lat: 39.3279, lon: -74.5035,
+      title: 'Margate', caption: 'Exeter Avenue Beach',
+      cams: [{ ytId: 'nXGXEhR32Is' }, { ytId: 'VuM5l3WV7rw', caption: 'Margate Ocean View' }]
+    },
+    {
+      lat: 39.3401, lon: -74.4774,
+      title: 'Ventnor', caption: 'Looking North to Ventnor & Atlantic City',
+      cams: [{ ytId: 'rA2dkqcDGM4' }]
+    },
+    {
+      lat: 38.5390, lon: -75.0552,
+      title: 'Bethany Beach', caption: 'Rehoboth Boardwalk (nearest)',
+      cams: [{ ytId: 'lq15dNFXISw' }]
+    },
+    {
+      lat: 38.5196, lon: -75.0574,
+      title: 'South Bethany', caption: 'Rehoboth Boardwalk (nearest)',
+      cams: [{ ytId: 'lq15dNFXISw' }]
+    }
   ];
+
+  // Finds the nearest BEACH_CAMS entry within its own radius, or null if
+  // none match -- "nearest," not "first," because a device can fall
+  // within more than one town's radius at once near Margate/Ventnor.
+  function findBeachCam(st) {
+    if (!st || st.lat == null || st.lon == null) return null;
+    let best = null, bestDist = Infinity;
+    for (const town of BEACH_CAMS) {
+      const dist = haversineMiles(st.lat, st.lon, town.lat, town.lon);
+      if (dist <= BEACH_CAM_RADIUS_MI && dist < bestDist) { best = town; bestDist = dist; }
+    }
+    return best;
+  }
+
+  // The two on-page camera slots this panel actually has -- every town
+  // above shares them; only ever one town's cams are loaded into them
+  // at a time (see renderBeachCam). frameId/layerId/overlayId/startPanX/
+  // startPanY never change; ytId does, whenever the matched town
+  // changes ("Change beach" to a different cam-covered town). player/
+  // playerFailed/loadedYtId are runtime state, stashed directly on each
+  // slot (same "extra state lives right on the object" pattern used
+  // elsewhere in this file, e.g. a wave point's own _quality).
+  const BEACH_CAM_SLOTS = [
+    { frameId: 'beachCamIframe', layerId: 'beachCamLayer', overlayId: 'beachCamOverlay', startPanX: 0.5, startPanY: 0.5, ytId: null },
+    { frameId: 'beachCamIframe2', layerId: 'beachCamLayer2', overlayId: 'beachCamOverlay2', startPanX: 0.75, startPanY: 0.5, ytId: null }
+  ];
+  // The town currently loaded into BEACH_CAM_SLOTS, so the periodic
+  // poll/IntersectionObserver below only ever nudge a slot that's
+  // actually part of today's matched town (a single-cam town leaves
+  // slot 2 stopped but still populated with its last town's ytId --
+  // without this check the poll would keep restarting a hidden,
+  // nobody's-watching-it video every 25s).
+  let activeBeachTown = null;
 
   // Loads YouTube's real IFrame Player API once, shared by both cameras
   // -- free, no key, same youtube.com domain the embed already used.
@@ -1713,8 +1790,32 @@
   // less screen can legitimately pause/end/cue a video on purpose, so
   // any state other than PLAYING(1) or BUFFERING(3, normal mid-stream,
   // not a stall) gets a playVideo() nudge.
+  function slotEmbedSrc(ytId) {
+    return 'https://www.youtube.com/embed/' + ytId + '?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1';
+  }
+
   function ensureCamPlaying(cam) {
+    if (cam.playerFailed) {
+      // Plain-iframe fallback (see createCamPlayer's catch branch) has no
+      // playback-state API to check -- but "Change beach" to a different
+      // town sharing this slot still needs to swap which video the
+      // iframe actually shows, so that one update still happens here.
+      if (cam.loadedYtId !== cam.ytId) {
+        const el = $(cam.frameId);
+        if (el) el.src = slotEmbedSrc(cam.ytId);
+        cam.loadedYtId = cam.ytId;
+      }
+      return;
+    }
     if (!cam.player || typeof cam.player.getPlayerState !== 'function') return;
+    if (cam.loadedYtId !== cam.ytId) {
+      // "Change beach" to a different town sharing this slot -- load the
+      // new video into the existing player (loadVideoById also starts
+      // playback on its own) instead of tearing down and rebuilding it.
+      cam.player.loadVideoById(cam.ytId);
+      cam.loadedYtId = cam.ytId;
+      return;
+    }
     const state = cam.player.getPlayerState();
     if (state === -1 || state === 0 || state === 2 || state === 5) cam.player.playVideo();
   }
@@ -1738,6 +1839,7 @@
           onStateChange: e => { if (e.data === -1 || e.data === 0 || e.data === 2 || e.data === 5) e.target.playVideo(); }
         }
       });
+      cam.loadedYtId = cam.ytId;
     } catch (err) {
       // The API script itself never loaded (blocked, offline, timed
       // out) -- same embed as before the Player API switch, just
@@ -1747,41 +1849,56 @@
       if (holder) {
         const iframe = document.createElement('iframe');
         iframe.id = cam.frameId;
-        iframe.src = 'https://www.youtube.com/embed/' + cam.ytId + '?autoplay=1&mute=1&playsinline=1&rel=0&modestbranding=1';
+        iframe.src = slotEmbedSrc(cam.ytId);
         iframe.setAttribute('allow', 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share');
         iframe.setAttribute('allowfullscreen', '');
         iframe.style.border = '0';
         holder.replaceWith(iframe);
+        cam.loadedYtId = cam.ytId;
       }
     }
   }
 
   async function renderBeachCam(st) {
     const panel = $('beachCamPanel');
-    const isCamBeach = !!(st && st.lat != null && st.lon != null &&
-      haversineMiles(st.lat, st.lon, BEACH_CAM_COORD.lat, BEACH_CAM_COORD.lon) <= BEACH_CAM_RADIUS_MI);
-    panel.classList.toggle('hidden', !isCamBeach);
-    BEACH_CAM_IDS.forEach(cam => {
-      if (isCamBeach) {
-        createCamPlayer(cam); // only ever builds it once -- see its own comment
-        ensureCamPlaying(cam); // covers returning here after stopVideo() below, same as any other trigger
-      } else if (cam.player && typeof cam.player.stopVideo === 'function') {
-        // "Change beach" away from here -- stopVideo() cancels loading/
+    const town = findBeachCam(st);
+    activeBeachTown = town;
+    panel.classList.toggle('hidden', !town);
+    if (town) {
+      $('beachCamTitle').textContent = town.title;
+      $('beachCamCaption').textContent = town.caption || '';
+      const cam2Caption = town.cams[1] && town.cams[1].caption;
+      const cap2El = $('beachCamCaption2');
+      cap2El.textContent = cam2Caption || '';
+      cap2El.classList.toggle('hidden', !cam2Caption);
+      $('beachCamFrame2').classList.toggle('hidden', !town.cams[1]);
+    }
+    BEACH_CAM_SLOTS.forEach((slot, i) => {
+      const camForSlot = town && town.cams[i];
+      if (camForSlot) {
+        slot.ytId = camForSlot.ytId;
+        createCamPlayer(slot); // only ever builds it once -- see its own comment
+        ensureCamPlaying(slot); // covers returning here after stopVideo() below, and loading a new town's video into an already-built player
+      } else if (slot.player && typeof slot.player.stopVideo === 'function') {
+        // "Change beach" to somewhere with no cam, or to a single-cam
+        // town leaving this slot unused -- stopVideo() cancels loading/
         // buffering too, not just pausing, same intent the old
         // frame.src='' had, just through the Player API now. The
         // player itself stays alive (not destroyed) so coming back
         // later is just another playVideo(), not a full rebuild.
-        cam.player.stopVideo();
+        slot.player.stopVideo();
       }
     });
   }
 
   // Backup for onStateChange -- a live stream can occasionally get
   // stuck mid-buffer without ever cleanly firing a state-change event,
-  // so this is the net under the net, not the primary mechanism.
+  // so this is the net under the net, not the primary mechanism. Only
+  // nudges a slot that's actually part of today's matched town (see
+  // activeBeachTown's own comment).
   setInterval(() => {
-    if ($('beachCamPanel').classList.contains('hidden')) return;
-    BEACH_CAM_IDS.forEach(ensureCamPlaying);
+    if (!activeBeachTown || $('beachCamPanel').classList.contains('hidden')) return;
+    BEACH_CAM_SLOTS.forEach((slot, i) => { if (activeBeachTown.cams[i]) ensureCamPlaying(slot); });
   }, 25000);
 
   // Resumes whichever camera(s) just scrolled back into view -- the
@@ -1789,11 +1906,15 @@
   // throttling it while this screen was off-screen, so catching it
   // right as the visitor actually looks at it again matters more than
   // the periodic poll above ever could on its own. A fully hidden panel
-  // (any beach but Ocean City) has no box at all, so it's never
-  // reported as intersecting -- nothing to gate on beach here.
+  // (anywhere with no live cam) has no box at all, so it's never
+  // reported as intersecting -- nothing to gate on beach here beyond the
+  // same activeBeachTown check the poll above uses.
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(entries => {
-      entries.forEach(entry => { if (entry.isIntersecting) BEACH_CAM_IDS.forEach(ensureCamPlaying); });
+      entries.forEach(entry => {
+        if (!entry.isIntersecting || !activeBeachTown) return;
+        BEACH_CAM_SLOTS.forEach((slot, i) => { if (activeBeachTown.cams[i]) ensureCamPlaying(slot); });
+      });
     }, { threshold: 0.5 }).observe($('beachCamPanel'));
   }
 
@@ -2134,12 +2255,15 @@
     }, { passive: false });
   }
 
-  // Each camera's own deliberate starting look (see its own startPanX/
-  // startPanY in BEACH_CAM_IDS above) -- the top camera starts dead
+  // Each slot's own deliberate starting look (see its own startPanX/
+  // startPanY in BEACH_CAM_SLOTS above) -- the top camera starts dead
   // center on both axes; the one below it starts centered vertically
   // but horizontally halfway toward the right edge of its own pannable
-  // range (0.75 on the 0-1 scale applyCamPan takes).
-  BEACH_CAM_IDS.forEach(cam => setupCamPan(cam, $(cam.layerId), $(cam.overlayId), cam.startPanX, cam.startPanY));
+  // range (0.75 on the 0-1 scale applyCamPan takes). Set up once at load
+  // for both slots regardless of which town ends up matching -- the
+  // layer/overlay elements are fixed, only which video plays in them
+  // changes later (see renderBeachCam).
+  BEACH_CAM_SLOTS.forEach(cam => setupCamPan(cam, $(cam.layerId), $(cam.overlayId), cam.startPanX, cam.startPanY));
 
   async function renderTidePanel(st) {
     events = null;
