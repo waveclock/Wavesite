@@ -213,6 +213,11 @@
   .curve { margin: 22px 0 6px; background: #fff; border: 2px solid var(--line); border-radius: 16px; padding: 10px 6px 4px; }
   .curve svg { display: block; width: 100%; height: auto; }
   .curve-cap { font-size: 15px; color: var(--soft); text-align: center; margin-bottom: 6px; }
+  /* Its own class, not .curve-cap, so Live Video Feed's panel.querySelector('.curve-cap')
+     (which sets the PLAYER's own caption) keeps resolving to that one
+     element unambiguously -- this panel now has two caption-shaped
+     lines in it. */
+  .live-video-map-cap { font-size: 13px; color: var(--soft); text-align: center; margin: 14px 0 6px; }
 
   /* upcoming list */
   .list { margin-top: 18px; border-top: 2px solid var(--line); }
@@ -749,7 +754,7 @@
      and eating into the map's visible height, which is exactly what it
      did at the default ~11px size on a narrow phone. Still a real,
      visible credit, just a smaller one. */
-  #radarMap .leaflet-control-attribution { font-size: 9px; line-height: 1.3; padding: 1px 4px; }
+  #radarMap .leaflet-control-attribution, #liveVideoMap .leaflet-control-attribution { font-size: 9px; line-height: 1.3; padding: 1px 4px; }
 
   /* genuine site 404 (anything NOT /t/:id) */
   .notfound { text-align: center; margin-top: 60px; }
@@ -1315,6 +1320,21 @@
       <button type="button" class="beach-cam-fs-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button type="button" class="beach-cam-fs-close" aria-label="Exit full screen"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     </div>
+    <!-- Every BEACH_CAMS town as its own pin -- tap one to switch the
+         player above to that town's feed, for THIS VISIT ONLY (just
+         swaps LIVE_VIDEO_SLOT.ytId and nudges ensureCamPlaying, same
+         mechanism "Change beach" already uses to swap a shared slot's
+         video -- see that function's own comment); it never touches
+         this tag's own SAVED pick (the pencil above, saveKeychainScreenEntry),
+         so a reload or the next visit goes right back to it. Built once
+         (see ensureLiveVideoMap) since these pins never change, centered
+         on the active beach at the same zoom renderRadarPanel's own map
+         uses -- BEACH_CAMS spans the whole country, so this deliberately
+         favors starting on the visitor's own nearby cluster over
+         zooming out to fit every pin, the same trade either beach-cam
+         frame above already makes by picking just the nearest one. -->
+    <div class="live-video-map-cap">Tap a pin to switch feeds for this visit</div>
+    <div class="radar-map" id="liveVideoMap"></div>
   </section>
 
   <!-- Location/WaveClock live OUTSIDE all three snap-panels, as a fixed
@@ -2956,8 +2976,72 @@
       panel.classList.remove('hidden');
       createCamPlayer(slot); // builds once; later calls are no-ops
       ensureCamPlaying(slot); // loads a changed video into the existing player, or restarts a stopped one
+      ensureLiveVideoMap(st); // fire-and-forget -- a missing/failed map never holds up the video itself
     } catch (err) {
       panel.classList.add('hidden');
+    }
+  }
+  // Every BEACH_CAMS town as its own pin, built once -- these pins never
+  // change, so later renderLiveVideoPanel calls (the 3-hourly refresh, a
+  // beach switch) just leave the existing map alone rather than tearing
+  // it down and rebuilding it like renderRadarPanel's own map does for
+  // its very different (beach-specific) content.
+  let liveVideoMap = null, liveVideoMapMarkers = [];
+  // Same plain-dot/selected-orange-dot icon as the beach picker's own
+  // station pins (see stationMarkerIcon above) -- one consistent "this
+  // one's picked" look everywhere this page shows a field of same-size
+  // choices on a map.
+  function liveVideoMarkerIcon(selected) {
+    return L.divIcon({ className: 'station-marker' + (selected ? ' selected' : ''), html: '<span></span>', iconSize: [13, 13] });
+  }
+  function highlightLiveVideoMarker(ytId) {
+    liveVideoMapMarkers.forEach(m => m.setIcon(liveVideoMarkerIcon(m.town.cams.some(c => c.ytId === ytId))));
+  }
+  // THIS VISIT ONLY -- swaps LIVE_VIDEO_SLOT.ytId and nudges the existing
+  // player, same mechanism a beach switch already uses to load a
+  // different video into a shared slot (see ensureCamPlaying's own
+  // comment). Never calls saveKeychainScreenEntry, so it never touches
+  // this tag's own saved pick (the pencil-edit form above) -- a reload
+  // goes right back to that.
+  function switchLiveVideoFeed(town) {
+    const ytId = town.cams[0].ytId;
+    if (LIVE_VIDEO_SLOT.ytId === ytId) return;
+    LIVE_VIDEO_SLOT.ytId = ytId;
+    const cap = $('liveVideoPanel').querySelector('.curve-cap');
+    cap.textContent = liveVideoCamLabel(ytId) || town.title;
+    ensureCamPlaying(LIVE_VIDEO_SLOT);
+    highlightLiveVideoMarker(ytId);
+  }
+  async function ensureLiveVideoMap(st) {
+    if (liveVideoMap || typeof BEACH_CAMS === 'undefined') return;
+    await loadLeaflet();
+    if (typeof L === 'undefined') return;
+    try {
+      const el = $('liveVideoMap');
+      // Centered on the active beach, same zoom renderRadarPanel's own
+      // map uses -- BEACH_CAMS spans the whole country (California to
+      // New England), so fitting every pin in view would zoom out so far
+      // most towns would overlap into an unreadable cluster. Favoring the
+      // visitor's own nearby pins over a full-country view is the same
+      // trade-off findBeachCam already makes by picking just the nearest
+      // one for the beach-cam panel itself; panning/zooming out from here
+      // still reaches every other pin, same as any other map here.
+      const center = (st && Number.isFinite(st.lat) && Number.isFinite(st.lon)) ? [st.lat, st.lon] : [BEACH_CAMS[0].lat, BEACH_CAMS[0].lon];
+      liveVideoMap = L.map(el, { zoomControl: true, attributionControl: true }).setView(center, 7);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(liveVideoMap);
+      BEACH_CAMS.forEach(town => {
+        const m = L.marker([town.lat, town.lon], { icon: liveVideoMarkerIcon(false) }).addTo(liveVideoMap);
+        m.town = town;
+        m.on('click', () => switchLiveVideoFeed(town));
+        liveVideoMapMarkers.push(m);
+      });
+      highlightLiveVideoMarker(LIVE_VIDEO_SLOT.ytId);
+    } catch (e) {
+      console.error('Live Video map failed to load:', e);
+      if (liveVideoMap) { liveVideoMap.remove(); liveVideoMap = null; }
+      liveVideoMapMarkers = [];
     }
   }
   // A tap on the video (it can't reach YouTube's own controls) is a clear
