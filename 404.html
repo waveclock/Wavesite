@@ -2045,9 +2045,9 @@
   }
   // Upserts (or, with entryOrNull === null, removes) this tag's own
   // Song List/Live Video Feed entry, called from the inline pencil-edit
-  // form below -- only reachable with a real tagId (same write-needs-a-
-  // real-tag rule as moreScreensBtn/editSongListBtn/editLiveVideoBtn's
-  // own hidden-without-tagId guard further down), never previewDeviceId.
+  // form below -- saved by tagId on a keychain's own page, or by
+  // deviceId on a device PREVIEW (the server resolves the paired tag
+  // itself, so the preview never learns the tagId).
   // Mirrors screens/index.html's own handleSave: re-fetches first so an
   // edit from another tab/device isn't clobbered, drops any `preset`
   // entry before resaving (a preset is never a real saved choice, see
@@ -2061,7 +2061,7 @@
     const r = await fetch(KEYCHAIN_SCREENS_PROXY, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ tagId, screens: next })
+      body: JSON.stringify(tagId ? { tagId, screens: next } : { deviceId: previewDeviceId, screens: next })
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error((j && j.error) || ('http ' + r.status));
@@ -2213,8 +2213,7 @@
   // Opens (building fresh each time, so Add/Update/Remove always matches
   // what's really saved right now) or closes the pencil-edit form for
   // `type` -- a second tap of the same pencil just closes it again,
-  // same toggle feel as everywhere else on this page. Only ever wired up
-  // when a real tagId exists (see its own call site below).
+  // same toggle feel as everywhere else on this page.
   async function toggleScreenEditForm(type) {
     const form = $(type + 'EditForm');
     if (!form.classList.contains('hidden')) { form.classList.add('hidden'); form.innerHTML = ''; return; }
@@ -3624,14 +3623,19 @@
   // can't add/edit one without a real tagId to write to, so the gallery
   // link itself stays hidden there -- same as every other write path on
   // this page (pairing, registering a beach) needing the real tag.
-  if (!tagId) {
-    $('moreScreensBtn').classList.add('hidden');
+  // The two pencils also work on a device PREVIEW now -- the save goes
+  // out by deviceId and the server resolves the paired keychain itself
+  // (see saveKeychainScreenEntry / keychainScreensProxy's PUT), so the
+  // tagId still never reaches this page. The More Screens gallery link
+  // still needs a real tagId (and is hidden for now anyway).
+  if (!tagId) $('moreScreensBtn').classList.add('hidden');
+  else $('moreScreensBtn').addEventListener('click', () => {
+    window.location.href = '../screens/?tagId=' + encodeURIComponent(tagId);
+  });
+  if (!tagId && !previewDeviceId) {
     $('editSongListBtn').classList.add('hidden');
     $('editLiveVideoBtn').classList.add('hidden');
   } else {
-    $('moreScreensBtn').addEventListener('click', () => {
-      window.location.href = '../screens/?tagId=' + encodeURIComponent(tagId);
-    });
     // Unlike moreScreensBtn above (the full gallery, still worth a real
     // page of its own), these two open/close their inline form right on
     // this screen instead of navigating away -- see toggleScreenEditForm.

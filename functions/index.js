@@ -1370,7 +1370,35 @@ async function keychainScreensProxyHandler(req, res, bucketImpl) {
   }
 
   if (req.method === "PUT") {
-    const { tagId, screens } = req.body || {};
+    const body = req.body || {};
+    const { screens } = body;
+    let tagId = body.tagId;
+    // deviceId alternative -- 404.html's device-scoped PREVIEW (opened
+    // from a WaveClock's Manage page) edits its paired keychain's Song
+    // List/Live Video Feed too. Same server-side-only resolution as the
+    // deviceId GET above, so the tagId still never reaches the client,
+    // and the same trust model every other device-scoped write already
+    // uses (deviceId is the device pages' own ?id=). A tagId, when
+    // given, still wins, same precedence as GET.
+    const viaDevice = !(typeof tagId === "string" && tagId) && typeof body.deviceId === "string" && body.deviceId;
+    if (viaDevice) {
+      if (!isValidDeviceId(body.deviceId)) {
+        res.status(400).json({ error: DEVICE_ID_HINT });
+        return;
+      }
+      try {
+        const link = await fetchDeviceTagLinkSelfHealing(bucket, body.deviceId);
+        if (!link) {
+          res.status(404).json({ error: "No keychain is paired with this WaveClock" });
+          return;
+        }
+        tagId = link.tagId;
+      } catch (err) {
+        logger.error("Keychain screens proxy PUT (by deviceId) link lookup failed for " + body.deviceId + ":", err);
+        res.status(502).json({ error: "Couldn't reach storage right now" });
+        return;
+      }
+    }
     if (typeof tagId !== "string" || !isValidTagId(tagId)) {
       res.status(400).json({ error: TAG_ID_HINT });
       return;
