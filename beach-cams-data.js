@@ -22,17 +22,21 @@ const BEACH_CAM_RADIUS_MI = 5;
 // app already tracks elsewhere (see functions/lib/streetWater.js's
 // STREET_WATER_TOWNS) reuse that same point rather than re-geocoding;
 // every other coordinate was looked up fresh (town/harbor center, not
-// a specific camera's own position -- there usually isn't one). North
-// Wildwood's own coordinate covers "Wildwood" too in one combined
-// entry (the boroughs are immediately adjacent and there's no second
-// coordinate for "Wildwood" alone anywhere else in this app); West
-// Wildwood later got its own real coordinate and its own entry. A few
-// towns genuinely do cluster close enough that two circles overlap
-// (e.g. Margate/Ventnor/Longport, or the Wildwoods/Stone
-  // Harbor/Avalon group) -- that's expected, not a bug: nearest-match
-  // still resolves each town's own point to itself (see
-  // admin/beach-cams/'s own link/coord checks), it just means a point
-  // genuinely between two towns can go to whichever is actually
+// a specific camera's own position -- there usually isn't one). Wildwood
+// and North Wildwood used to share one combined "The Wildwoods" entry
+// anchored at North Wildwood's own coordinate, on the assumption that
+// the boroughs are close enough it wouldn't matter -- but once West
+// Wildwood (a real, separately-geocoded borough that happens to sit
+// almost exactly between the two, slightly bayward) got its own entry,
+// it out-competed that combined entry for anyone actually standing in
+// Wildwood proper, matching West Wildwood instead. Now split into two
+// entries, each at its own real town center, so nearest-match resolves
+// correctly for both. A few towns genuinely do cluster close enough
+// that two circles overlap regardless (e.g. Margate/Ventnor/Longport,
+  // or the Wildwoods/Stone Harbor/Avalon group) -- that's expected, not
+  // a bug: nearest-match still resolves each town's own point to itself
+  // (see admin/beach-cams/'s own link/coord checks), it just means a
+  // point genuinely between two towns can go to whichever is actually
   // closer, including a third town neither request was about. A cam's
   // own `caption` is optional -- only the second cam ever needs one
   // (second-cam captions render under the top one); Ocean City's
@@ -46,8 +50,13 @@ const BEACH_CAMS = [
     cams: [{ ytId: 'EZkrTj5WfSE' }, { ytId: '9S4VUEFfo_g' }]
   },
   {
+    lat: 38.9889, lon: -74.8198,
+    title: 'Wildwood', caption: 'North Wildwood Beach',
+    cams: [{ ytId: 'Ntxh0ODhdXw' }, { ytId: '-Y7U1t8iTgk', caption: 'Wildwoods Sign, Boardwalk' }]
+  },
+  {
     lat: 39.0001, lon: -74.7993,
-    title: 'The Wildwoods', caption: 'North Wildwood Beach',
+    title: 'North Wildwood', caption: 'North Wildwood Beach',
     cams: [{ ytId: 'Ntxh0ODhdXw' }, { ytId: '-Y7U1t8iTgk', caption: 'Wildwoods Sign, Boardwalk' }]
   },
   {
