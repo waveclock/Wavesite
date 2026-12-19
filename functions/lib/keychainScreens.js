@@ -12,11 +12,13 @@
 // visit resolves a tagId from the URL first, device-linking is a
 // secondary lookup on top of that).
 //
-// Song List and Live Video Feed aren't strictly opt-in anymore -- every
-// keychain shows WaveClock's own default for whichever of these it
-// hasn't set its own entry for (see DEFAULT_SCREENS/withDefaultScreens
-// below), so every visitor sees SOMETHING instead of a blank/missing
-// panel, with a clear path to replace it with their own pick.
+// Song List isn't strictly opt-in -- every keychain shows WaveClock's
+// own default playlist until it sets its own entry (see
+// DEFAULT_SCREENS/withDefaultScreens below), so every visitor sees
+// SOMETHING instead of a blank/missing panel, with a clear path to
+// replace it with their own pick. Live Video Feed has no such default
+// (it used to, see DEFAULT_SCREENS' own comment) -- it's genuinely
+// opt-in, staying hidden until a visitor picks their own live feed.
 "use strict";
 
 const { isValidTagId } = require("./tideTag");
@@ -159,14 +161,20 @@ async function saveKeychainScreens(bucket, tagId, screens) {
 }
 
 // WaveClock's own pick for a keychain that hasn't set its own yet -- one
-// per type, keyed the same way SCREEN_VALIDATORS is. Real links, run
+// per type, keyed the same way SCREEN_VALIDATORS is. The real link, run
 // through extractYoutubeMusicRef the same as any customer paste would
 // be (see that function's own comment on the /live/ share-link shape):
-// https://www.youtube.com/live/1l-nqyyhzro and
 // https://youtube.com/playlist?list=PLmXxqSJJq-yXrCPGIT2gn8b34JjOrl4Xf
+//
+// liveVideo used to have one too (a fixed WaveClock stream, id
+// 1l-nqyyhzro), but now that 404.html offers an inline library of real
+// town live cams right on the panel itself (see its own panel-edit-form),
+// defaulting every unconfigured keychain to one fixed unrelated stream
+// stopped making sense -- removed here, so Live Video Feed now just stays
+// hidden (see renderLiveVideoPanel in 404.html) until a visitor picks
+// their own.
 const DEFAULT_SCREENS = {
-  songList: { type: "songList", kind: "playlist", id: "PLmXxqSJJq-yXrCPGIT2gn8b34JjOrl4Xf" },
-  liveVideo: { type: "liveVideo", id: "1l-nqyyhzro" }
+  songList: { type: "songList", kind: "playlist", id: "PLmXxqSJJq-yXrCPGIT2gn8b34JjOrl4Xf" }
 };
 
 // Fills in WaveClock's own default for any type the customer hasn't set

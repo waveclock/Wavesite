@@ -222,6 +222,24 @@
     align-items: center; justify-content: center; cursor: pointer;
   }
   .panel-edit-btn:active { background: var(--line); }
+  /* Song List/Live Video Feed's inline pencil-edit form (see
+     toggleScreenEditForm) -- built fresh each time the pencil above is
+     tapped, so it can pick or paste a replacement right on this screen,
+     no trip to screens/index.html. Sits between the title row and the
+     video, hidden (and empty) whenever it isn't open. */
+  .panel-edit-form { background: #fff; border: 2px solid var(--line); border-radius: 14px; padding: 14px; margin: 0 0 14px; }
+  .panel-edit-form label { display: block; font-size: 13px; font-weight: 700; color: var(--soft); margin-bottom: 6px; }
+  .panel-edit-form select, .panel-edit-form input[type="text"] {
+    width: 100%; box-sizing: border-box; padding: 11px 12px; margin-bottom: 10px;
+    border: 2px solid var(--line); border-radius: 8px; font-size: 16px; background: #fff; color: var(--ink);
+  }
+  .panel-edit-divider { color: var(--soft); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; text-align: center; margin: -2px 0 10px; }
+  .panel-edit-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 16px; }
+  .panel-edit-save { background: var(--wave); color: #fff; border: 0; border-radius: 10px; padding: 10px 18px; font-size: 16px; font-weight: 800; cursor: pointer; }
+  .panel-edit-save:disabled { opacity: .6; }
+  .panel-edit-remove { background: none; border: 0; color: var(--soft); font-size: 14px; font-weight: 700; cursor: pointer; padding: 10px 2px; }
+  .panel-edit-status { flex-basis: 100%; font-size: 13px; font-weight: 600; color: var(--soft); margin: 0; min-height: 16px; }
+  .panel-edit-status.error { color: var(--fall); }
   .surf-debug { font-size: 13px; color: var(--soft); margin: -12px 0 14px; }
   .wind-arrow { color: var(--wave); flex-shrink: 0; }
   /* Per-chart header -- the SAME format for both today and tomorrow (a
@@ -907,6 +925,12 @@
         <svg class="panel-edit-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" fill="currentColor"/></svg>
       </button>
     </div>
+    <!-- Filled in by toggleScreenEditForm/buildScreenEditFormHtml when the
+         pencil above is tapped -- lets you pick or paste a new Song List
+         right here, saved via KEYCHAIN_SCREENS_PROXY without ever leaving
+         this screen (unlike the old behavior, which sent you to
+         screens/index.html and back). Empty and hidden otherwise. -->
+    <div class="panel-edit-form hidden" id="songListEditForm"></div>
     <div class="curve-cap">Tap play for some beach music</div>
     <!-- A plain <div>, not an <iframe> -- the YouTube IFrame Player API
          (see ensureSongListPlayer below) replaces whatever element this
@@ -930,6 +954,9 @@
         <svg class="panel-edit-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 17.25V21h3.75L17.81 9.94l-3.75-3.75L3 17.25zM20.71 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z" fill="currentColor"/></svg>
       </button>
     </div>
+    <!-- Same inline edit form as Song List's own (see its comment) --
+         picks from BEACH_CAMS instead of MUSIC_PLAYLISTS. -->
+    <div class="panel-edit-form hidden" id="liveVideoEditForm"></div>
     <div class="curve-cap">Live now</div>
     <div class="video-embed-frame"><iframe id="liveVideoFrame" title="Live video feed" allow="autoplay; encrypted-media" allowfullscreen loading="lazy"></iframe></div>
   </section>
@@ -1113,6 +1140,7 @@
 </main>
 
 <script src="/beach-cams-data.js"></script>
+<script src="/music-playlists-data.js"></script>
 <script>
 (() => {
   const API = 'https://api.tidesandcurrents.noaa.gov/api/prod/datagetter';
@@ -1974,6 +2002,197 @@
     if (!r.ok) throw new Error('http ' + r.status);
     const j = await r.json();
     return Array.isArray(j.screens) ? j.screens : [];
+  }
+  // Upserts (or, with entryOrNull === null, removes) this tag's own
+  // Song List/Live Video Feed entry, called from the inline pencil-edit
+  // form below -- only reachable with a real tagId (same write-needs-a-
+  // real-tag rule as moreScreensBtn/editSongListBtn/editLiveVideoBtn's
+  // own hidden-without-tagId guard further down), never previewDeviceId.
+  // Mirrors screens/index.html's own handleSave: re-fetches first so an
+  // edit from another tab/device isn't clobbered, drops any `preset`
+  // entry before resaving (a preset is never a real saved choice, see
+  // withDefaultScreens' own comment server-side), then PUTs the whole
+  // array back -- sanitizeKeychainScreens server-side already collapses
+  // this to one entry per type regardless.
+  async function saveKeychainScreenEntry(type, entryOrNull) {
+    const current = await fetchKeychainScreensClient();
+    const next = current.filter(s => s.type !== type && !s.preset);
+    if (entryOrNull) next.push(entryOrNull);
+    const r = await fetch(KEYCHAIN_SCREENS_PROXY, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tagId, screens: next })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j && j.error) || ('http ' + r.status));
+  }
+  // Same YouTube playlist/video link parsing as lib/keychainScreens.js's
+  // own extractYoutubeMusicRef, duplicated client-side exactly like
+  // screens/index.html's own copy (this project's established no-build-
+  // step convention, see dynamic.js's own header comment) -- gives an
+  // immediate "that doesn't look like a YouTube link" instead of waiting
+  // on a round trip for the same rejection the server would give anyway.
+  const PLAYLIST_ID_PATTERN = /^[A-Za-z0-9_-]{10,64}$/;
+  const VIDEO_ID_PATTERN = /^[A-Za-z0-9_-]{11}$/;
+  const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'youtu.be']);
+  function extractYoutubeMusicRefClient(input) {
+    const trimmed = (input || '').trim();
+    if (!trimmed) return null;
+    try {
+      const u = new URL(trimmed);
+      const host = u.hostname.toLowerCase();
+      if (!YOUTUBE_HOSTS.has(host)) return null;
+      const pathVideo = host === 'youtu.be' ? u.pathname.slice(1).split('/')[0]
+        : /^\/(shorts|live)\//.test(u.pathname) ? u.pathname.split('/')[2]
+        : null;
+      const v = u.searchParams.get('v');
+      const videoId = pathVideo && VIDEO_ID_PATTERN.test(pathVideo) ? pathVideo
+        : v && VIDEO_ID_PATTERN.test(v) ? v
+        : null;
+      if (videoId) return { kind: 'video', id: videoId };
+      const list = u.searchParams.get('list');
+      return list && PLAYLIST_ID_PATTERN.test(list) ? { kind: 'playlist', id: list } : null;
+    } catch (err) {
+      if (VIDEO_ID_PATTERN.test(trimmed)) return { kind: 'video', id: trimmed };
+      return PLAYLIST_ID_PATTERN.test(trimmed) ? { kind: 'playlist', id: trimmed } : null;
+    }
+  }
+  // WaveClock's own curated picks -- a quick-pick <select> alongside the
+  // free-text input, for whichever type has a non-empty list. Same two
+  // data sources and same options-building logic as screens/index.html's
+  // own copies (BEACH_CAMS/MUSIC_PLAYLISTS, loaded via their own <script
+  // src> tags above) -- kept in sync there so the dropdown reads
+  // identically whichever page you edit from.
+  function liveVideoPickerOptions() {
+    if (typeof BEACH_CAMS === 'undefined') return [];
+    const opts = [];
+    BEACH_CAMS.slice().sort((a, b) => a.title.localeCompare(b.title)).forEach((town) => {
+      town.cams.forEach((cam, i) => {
+        const label = i === 0 ? town.caption : (cam.caption || 'Cam 2');
+        opts.push({ value: 'https://youtu.be/' + cam.ytId, label: town.title + ' \u2014 ' + (label || 'Cam ' + (i + 1)) });
+      });
+    });
+    return opts;
+  }
+  function songListPickerOptions() {
+    if (typeof MUSIC_PLAYLISTS === 'undefined') return [];
+    return MUSIC_PLAYLISTS.map((p) => ({
+      value: 'https://youtube.com/playlist?list=' + p.id,
+      label: p.title + ' \u2014 ' + p.genre
+    }));
+  }
+  function pickerOptionsHtml(placeholder, options) {
+    return '<option value="">' + placeholder + '</option>' +
+      options.map((o) => '<option value="' + o.value.replace(/"/g, '&quot;') + '">' + o.label.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c])) + '</option>').join('');
+  }
+  function wirePicker(picker, input) {
+    picker.addEventListener('change', () => {
+      if (!picker.value) return;
+      input.value = picker.value;
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      picker.value = '';
+      input.focus();
+    });
+  }
+  // Builds the inline pencil-edit form's innerHTML for `type` ('songList'
+  // or 'liveVideo') -- same shape as screens/index.html's own
+  // OPTIONS[...].renderForm, just inlined here since this page only ever
+  // needs these two, not a whole gallery of types.
+  function buildScreenEditFormHtml(type, hasOwnEntry) {
+    const isSong = type === 'songList';
+    const options = isSong ? songListPickerOptions() : liveVideoPickerOptions();
+    const inputPlaceholder = isSong ? 'https://youtube.com/watch?v=... or /playlist?list=...' : 'https://youtube.com/watch?v=...';
+    return (options.length ? (
+      '<label for="' + type + 'EditPicker">Pick one of WaveClock\u2019s ' + (isSong ? 'playlists' : 'live cams') + '</label>' +
+      '<select id="' + type + 'EditPicker">' + pickerOptionsHtml('Choose ' + (isSong ? 'a playlist' : 'a live cam') + '\u2026', options) + '</select>' +
+      '<p class="panel-edit-divider">or paste your own</p>'
+    ) : '') +
+      '<label for="' + type + 'EditInput">YouTube ' + (isSong ? 'playlist or video' : 'live video') + ' link</label>' +
+      '<input type="text" id="' + type + 'EditInput" placeholder="' + inputPlaceholder + '" autocomplete="off" autocapitalize="off" spellcheck="false">' +
+      '<div class="panel-edit-actions">' +
+        '<button type="button" class="panel-edit-save" id="' + type + 'EditSaveBtn">' + (hasOwnEntry ? 'Update' : 'Add') + '</button>' +
+        (hasOwnEntry ? '<button type="button" class="panel-edit-remove" id="' + type + 'EditRemoveBtn">Remove</button>' : '') +
+        '<p class="panel-edit-status" id="' + type + 'EditStatus"></p>' +
+      '</div>';
+  }
+  // Wires the just-built form's picker/Save/Remove -- onSaved is called
+  // (and awaited) right after a successful save/remove so the caller can
+  // close the form and refresh the panel to show the new pick immediately.
+  function wireScreenEditForm(type, container, hasOwnEntry, onSaved) {
+    const input = container.querySelector('#' + type + 'EditInput');
+    const status = container.querySelector('#' + type + 'EditStatus');
+    const saveBtn = container.querySelector('#' + type + 'EditSaveBtn');
+    const removeBtn = container.querySelector('#' + type + 'EditRemoveBtn');
+    const picker = container.querySelector('#' + type + 'EditPicker');
+    if (picker) wirePicker(picker, input);
+
+    saveBtn.addEventListener('click', async () => {
+      const ref = extractYoutubeMusicRefClient(input.value);
+      if (type === 'liveVideo' && ref && ref.kind === 'playlist') {
+        status.textContent = 'That looks like a playlist link \u2014 paste a single video link instead.';
+        status.classList.add('error');
+        return;
+      }
+      if (!ref) {
+        status.textContent = "That doesn't look like a YouTube " + (type === 'songList' ? 'playlist or video' : 'video') + ' link.';
+        status.classList.add('error');
+        return;
+      }
+      status.textContent = '';
+      status.classList.remove('error');
+      saveBtn.disabled = true;
+      saveBtn.textContent = 'Saving\u2026';
+      try {
+        const entry = type === 'songList' ? { type, kind: ref.kind, id: ref.id } : { type, id: ref.id };
+        await saveKeychainScreenEntry(type, entry);
+        await onSaved();
+      } catch (err) {
+        status.textContent = "Couldn't save that right now (" + err.message + ')';
+        status.classList.add('error');
+        saveBtn.disabled = false;
+        saveBtn.textContent = hasOwnEntry ? 'Update' : 'Add';
+      }
+    });
+
+    if (removeBtn) {
+      removeBtn.addEventListener('click', async () => {
+        removeBtn.disabled = true;
+        saveBtn.disabled = true;
+        try {
+          await saveKeychainScreenEntry(type, null);
+          await onSaved();
+        } catch (err) {
+          status.textContent = "Couldn't remove that right now (" + err.message + ')';
+          status.classList.add('error');
+          removeBtn.disabled = false;
+          saveBtn.disabled = false;
+        }
+      });
+    }
+  }
+  // Opens (building fresh each time, so Add/Update/Remove always matches
+  // what's really saved right now) or closes the pencil-edit form for
+  // `type` -- a second tap of the same pencil just closes it again,
+  // same toggle feel as everywhere else on this page. Only ever wired up
+  // when a real tagId exists (see its own call site below).
+  async function toggleScreenEditForm(type) {
+    const form = $(type + 'EditForm');
+    if (!form.classList.contains('hidden')) { form.classList.add('hidden'); form.innerHTML = ''; return; }
+    form.innerHTML = '<p class="panel-edit-status">Loading\u2026</p>';
+    form.classList.remove('hidden');
+    try {
+      const screens = await fetchKeychainScreensClient();
+      const existing = screens.find(s => s.type === type) || null;
+      const hasOwnEntry = !!(existing && !existing.preset);
+      form.innerHTML = buildScreenEditFormHtml(type, hasOwnEntry);
+      wireScreenEditForm(type, form, hasOwnEntry, async () => {
+        form.classList.add('hidden');
+        form.innerHTML = '';
+        await (type === 'songList' ? renderSongListPanel : renderLiveVideoPanel)();
+      });
+    } catch (err) {
+      form.innerHTML = '<p class="panel-edit-status error">Couldn\u2019t load your current pick right now \u2014 try again in a bit.</p>';
+    }
   }
   // YouTube's own public oEmbed endpoint -- no API key, just the normal
   // watch/playlist URL for whatever's actually playing -- so a caption
@@ -3220,12 +3439,11 @@
     $('moreScreensBtn').addEventListener('click', () => {
       window.location.href = '../screens/?tagId=' + encodeURIComponent(tagId);
     });
-    $('editSongListBtn').addEventListener('click', () => {
-      window.location.href = '../screens/?tagId=' + encodeURIComponent(tagId) + '&focus=songList';
-    });
-    $('editLiveVideoBtn').addEventListener('click', () => {
-      window.location.href = '../screens/?tagId=' + encodeURIComponent(tagId) + '&focus=liveVideo';
-    });
+    // Unlike moreScreensBtn above (the full gallery, still worth a real
+    // page of its own), these two open/close their inline form right on
+    // this screen instead of navigating away -- see toggleScreenEditForm.
+    $('editSongListBtn').addEventListener('click', () => { toggleScreenEditForm('songList'); });
+    $('editLiveVideoBtn').addEventListener('click', () => { toggleScreenEditForm('liveVideo'); });
   }
   // Backs all the way out without touching the registration -- no
   // network call, `current` stays exactly what it was. Only reachable
