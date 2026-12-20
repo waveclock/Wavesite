@@ -185,6 +185,18 @@
 
   .hero-visual { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 
+  /* ---------- Color picker -- swaps the hero photo between colors so
+     a visitor can preview the one they want before buying (size/color
+     is still actually chosen at Stripe checkout; this is just a
+     same-page preview). ---------- */
+  .color-picker { display: flex; align-items: center; gap: 10px; }
+  .color-picker-label { font-size: 13px; font-weight: 700; color: var(--ink-soft); }
+  .color-swatch {
+    width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--ink);
+    padding: 0; cursor: pointer;
+  }
+  .color-swatch[aria-pressed="true"] { box-shadow: 0 0 0 3px var(--foam), 0 0 0 5px var(--navy); }
+
   /* ---------- Wave divider ---------- */
   .wave-divider { display: block; width: 100%; height: 46px; }
   .wave-divider path { fill: var(--foam); }
@@ -264,12 +276,17 @@
 
       <div class="hero-visual">
         <div class="hero-photo-frame">
-          <img src="hoodie_hooked_sand_back.webp" alt="Tan WaveClock hoodie, back view, with the Hooked on Fishing design: a fish on a dock hooking a swimmer, retro sunset circle, WaveClock.net">
+          <img id="heroPhoto" src="hoodie_hooked_sand_back.webp" alt="Tan WaveClock hoodie, back view, with the Hooked on Fishing design: a fish on a dock hooking a swimmer, retro sunset circle, WaveClock.net">
+        </div>
+        <div class="color-picker" role="group" aria-label="Preview a color">
+          <span class="color-picker-label">Color:</span>
+          <button type="button" class="color-swatch" style="background:#ccb69a" data-img="hoodie_hooked_sand_back.webp" data-alt="Tan WaveClock hoodie, back view, with the Hooked on Fishing design: a fish on a dock hooking a swimmer, retro sunset circle, WaveClock.net" data-label="Sand" aria-pressed="true" aria-label="Sand"></button>
+          <button type="button" class="color-swatch" style="background:#c3d7ea" data-img="hoodie_hooked_lightblue_back.webp" data-alt="Light blue WaveClock hoodie, back view, with the Hooked on Fishing design" data-label="Light Blue" aria-pressed="false" aria-label="Light Blue"></button>
         </div>
         <div class="buy-card">
           <div>
             <span class="buy-price">$49.99</span>
-            <p class="buy-sub">Sizes S&ndash;XL &middot; Sand or Light Blue</p>
+            <p class="buy-sub">Sizes S&ndash;XL &middot; <span id="buyColor">Sand</span></p>
             <p class="buy-shipping">Free US shipping</p>
           </div>
           <a class="btn btn-aqua" href="https://buy.stripe.com/7sYaEZeBwcJC34l7g42cg06" target="_blank" rel="noopener">Buy now &rarr;</a>
@@ -355,6 +372,18 @@
     <p><a href="index.html#contact">Questions? Get in touch &rarr;</a></p>
   </div>
 </footer>
+
+<script>
+  document.querySelectorAll('.color-swatch').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.color-swatch').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
+      btn.setAttribute('aria-pressed', 'true');
+      document.getElementById('heroPhoto').src = btn.getAttribute('data-img');
+      document.getElementById('heroPhoto').alt = btn.getAttribute('data-alt');
+      document.getElementById('buyColor').textContent = btn.getAttribute('data-label');
+    });
+  });
+</script>
 
 </body>
 </html>
