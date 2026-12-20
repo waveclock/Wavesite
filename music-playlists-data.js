@@ -30,5 +30,15 @@ const MUSIC_PLAYLISTS = [
   { title: 'Acoustic Covers 2026', genre: 'Acoustic', id: 'PLzgNR90nQBQCmJdLinrmlo7_Ac8QLc6-i' },
   { title: "Today's R&B Hits", genre: 'R&B', id: 'PLkqz3S84Tw-R5RNP1mfhfMX4DqY_XWBWs' },
   { title: 'Old School Hip Hop', genre: 'Hip hop classics', id: 'PLKPMYbgiUf4V6Yx2VkBdfEiD8ItFEQvNA' },
-  { title: 'Disney Songs', genre: 'Disney/family', id: 'PLTVRe9aECZ6eFMc7LUtXta79M-kq8hCM8' }
+  { title: 'Disney Songs', genre: 'Disney/family', id: 'PLTVRe9aECZ6eFMc7LUtXta79M-kq8hCM8' },
+  { title: 'Jimmy Buffett - Songs You Know By Heart', genre: 'Beach / Margaritaville', id: 'PLSw9aIEGqfY_nnmv5OorXGr4UPfiHfJzR' },
+  { title: 'Country Beach Songs', genre: 'Beach country', id: 'PL_sfAlbGA2SZLRFMZTBxkSg4gLSpOhICa' },
+  { title: 'Best Summer Country Songs', genre: 'Summer country', id: 'PLLDVfSPfze0tExFaJFV09hr_EnRYgi_Fo' },
+  { title: 'Yacht Rock + Smooth CCM', genre: 'Yacht rock', id: 'PL33E62911696AAF89' },
+  { title: 'The Beach Boys - Made In USA', genre: 'Surf rock / Beach Boys', id: 'PLHYpStYnVRG6C9jMbqIc0s5I1ShRRuGzU' },
+  { title: 'Surf Music - Surfer Songs', genre: 'Surf / chill beach', id: 'PL6w6y4GDwBpuKhGPOX-7blrxbyhajkG-z' },
+  { title: 'Jack Johnson Music Videos', genre: 'Beach acoustic', id: 'PLpet_ybYm6y_G2Om0pJ0iK8F2s_vfDx6l' },
+  { title: 'Bob Marley - Greatest Hits at Studio One', genre: 'Reggae / island', id: 'PLnvVNd96RFMSxb_fMSONneLUcTLVBc7Vh' },
+  { title: 'Caribbean Steel Drums', genre: 'Steel drum / Caribbean', id: 'PLzGdgDVrjKkZug0d70PiYv0JHc7UG6ipF' },
+  { title: 'Classic Carolina Beach Music', genre: 'Carolina beach / shag', id: 'PL_9c9OXdKi10U58QJ7L0Vgbxei6irs_IY' }
 ];
