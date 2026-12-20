@@ -184,7 +184,20 @@
   <h1 class="brand">WAVE CLOCK</h1>
 </header>
 
-<div class="wrap">
+<div class="wrap" id="loginGate">
+  <div class="intro">
+    <h2>Sign in</h2>
+    <p>This page lists every device's ID, so it's gated behind your own Firebase sign-in rather than left open.</p>
+  </div>
+  <form id="signInForm">
+    <input class="search-input" id="signInEmail" type="email" placeholder="Email" autocomplete="username" required>
+    <input class="search-input" id="signInPassword" type="password" placeholder="Password" autocomplete="current-password" required style="margin-top:8px;">
+    <div class="refresh-row"><button class="refresh-btn" type="submit">Sign in</button></div>
+  </form>
+  <div class="banner error" id="signInError" style="display:none;"></div>
+</div>
+
+<div class="wrap" id="appWrap" style="display:none;">
 
   <div class="intro">
     <h2>Backfill Missing Previews</h2>
@@ -227,6 +240,7 @@
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
   import { getStorage, ref, listAll, uploadBytes } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+  import { getAuth, onAuthStateChanged, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
   // Same Firebase project/bucket used by /design/ and every other admin
   // page -- see admin/custom-screens/index.html's own comment for the
@@ -243,6 +257,35 @@
   };
   const app = initializeApp(firebaseConfig);
   const storage = getStorage(app);
+  const auth = getAuth(app);
+
+  const loginGate = document.getElementById("loginGate");
+  const appWrap = document.getElementById("appWrap");
+  const signInForm = document.getElementById("signInForm");
+  const signInError = document.getElementById("signInError");
+  // The Storage rule only grants `list` on designs/ to this signed-in
+  // identity (see storage.rules) -- everything below still runs exactly
+  // as before once that succeeds, just no longer reachable without it.
+  onAuthStateChanged(auth, (user) => {
+    if (user) {
+      loginGate.style.display = "none";
+      appWrap.style.display = "";
+      load();
+    } else {
+      loginGate.style.display = "";
+      appWrap.style.display = "none";
+    }
+  });
+  signInForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    signInError.style.display = "none";
+    try {
+      await signInWithEmailAndPassword(auth, document.getElementById("signInEmail").value.trim(), document.getElementById("signInPassword").value);
+    } catch (err) {
+      signInError.textContent = "Sign-in failed: " + (err && err.message ? err.message : "check your email/password.");
+      signInError.style.display = "";
+    }
+  });
 
   // Mirrors CANVAS_WIDTH/HEIGHT/BIT_THRESHOLD in functions/lib/dynamic.js's
   // packTo1Bit -- 1 bit per pixel, MSB-first within each byte, each row
@@ -478,7 +521,6 @@
 
   searchInput.addEventListener("input", renderList);
   refreshBtn.addEventListener("click", load);
-  load();
 </script>
 
 </body>
