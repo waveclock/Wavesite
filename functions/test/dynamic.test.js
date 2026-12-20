@@ -2651,32 +2651,44 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
     const day8 = moodForBeachData(data, new Date(NOON.getTime() + 8 * 86400000));
     assert.strictEqual(day8.pose, "biking");
   });
-  await test("in December, the calm-day rotation widens to a 10th Christmas tree variant (8 base + cocoa + christmasTree)", () => {
-    // 2026-12-02T16:00:00Z is 11:00 AM EST (UTC-5 in December) --
-    // dayNumber % 10 lands on index 9 (the appended christmasTree
-    // variant, after cocoa at index 8), confirmed by the plain node
-    // calculation this test's own fixture was picked from.
+  await test("December overrides the calm-day fallback entirely, returning HAPPY HOLIDAYS regardless of day-of-cycle", () => {
+    // Any December date works here -- there's no rotation index left to
+    // hit now that the top-level December check in moodForBeachData
+    // returns before CALM_DAY_VARIANTS is ever built.
     const data = wideOpenDaytimeData({});
-    const mood = moodForBeachData(data, new Date("2026-12-02T16:00:00.000Z"));
+    const mood = moodForBeachData(data, new Date("2026-12-06T16:00:00.000Z"));
     assert.strictEqual(mood.pose, "christmasTree");
     assert.strictEqual(mood.headline, "HAPPY HOLIDAYS");
+    assert.strictEqual(mood.sub, null);
     assert.deepStrictEqual(mood.props, ["christmasTree"]);
   });
-  await test("the December Christmas tree variant still gets a sun added on top of its own props, same as any other calm-day variant", () => {
-    const data = wideOpenDaytimeData({ weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: null, businessHoursCloudCoverPct: 5 } });
-    const mood = moodForBeachData(data, new Date("2026-12-02T16:00:00.000Z"));
+  await test("December overrides genuine paddleboard-range weather too -- the reported case (used to show PADDLE DAY in December)", () => {
+    const data = beachData({
+      businessHoursStart: { t: "2026-12-10T14:00:00.000Z", label: "10:00 AM" },
+      businessHoursEnd: { t: "2026-12-10T20:30:00.000Z", label: "4:30 PM" },
+      weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: null, businessHoursWind: { mph: 8, dir: "S" }, businessHoursSwell: { heightFt: 1.5, periodS: 6 } }
+    });
+    const mood = moodForBeachData(data, new Date("2026-12-10T16:00:00.000Z"));
     assert.strictEqual(mood.pose, "christmasTree");
-    assert.deepStrictEqual(mood.props, ["christmasTree", "sun"]);
+    assert.strictEqual(mood.headline, "HAPPY HOLIDAYS");
+    assert.notStrictEqual(mood.pose, "paddleboard");
   });
-  await test("December also gets the cocoa variant (winter-wide), at index 8 right before christmasTree", () => {
-    // 2026-12-01T16:00:00Z -- dayNumber % 10 lands on index 8, confirmed
-    // by the plain node calculation this test's own fixture was picked
-    // from.
+  await test("December overrides rain/wind/cold too, not just the calm-day fallback", () => {
+    const data = beachData({
+      timeZone: "America/New_York",
+      businessHoursStart: { t: "2026-12-10T14:00:00.000Z", label: "10:00 AM" },
+      businessHoursEnd: { t: "2026-12-10T20:30:00.000Z", label: "4:30 PM" },
+      weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [{ start: "2026-12-10T14:00:00.000Z", end: "2026-12-10T20:00:00.000Z" }], windRamp: null, swell: null, waterTempF: null, businessHoursAirTempF: 30 }
+    });
+    const mood = moodForBeachData(data, new Date("2026-12-10T16:00:00.000Z"));
+    assert.strictEqual(mood.pose, "christmasTree");
+    assert.strictEqual(mood.headline, "HAPPY HOLIDAYS");
+  });
+  await test("the day right after December (Jan 1) is New Year's, not HAPPY HOLIDAYS -- the December override doesn't bleed past month-end", () => {
     const data = wideOpenDaytimeData({});
-    const mood = moodForBeachData(data, new Date("2026-12-01T16:00:00.000Z"));
-    assert.strictEqual(mood.pose, "cocoa");
-    assert.strictEqual(mood.headline, "HOT COCOA");
-    assert.deepStrictEqual(mood.props, ["cocoaCup"]);
+    const mood = moodForBeachData(data, new Date("2027-01-01T16:00:00.000Z"));
+    assert.strictEqual(mood.pose, "newyear");
+    assert.notStrictEqual(mood.pose, "christmasTree");
   });
   await test("January (winter, but not December) widens to 9 variants (8 base + cocoa), no christmasTree", () => {
     // 2027-01-07T16:00:00Z -- dayNumber % 9 lands on index 8/cocoa,

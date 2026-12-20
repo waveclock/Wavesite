@@ -2879,11 +2879,9 @@ function isThanksgiving(at, timeZone) {
 
 // U.S. December, checked against the device's own LOCAL calendar month
 // (data.timeZone) -- same reasoning isThanksgiving's own comment gives
-// for why raw UTC alone isn't right near a month boundary. Unlike
-// Thanksgiving (one specific day, overriding everything), this just
-// widens the CALM_DAY_VARIANTS rotation below for the whole month --
-// a monthlong "last resort" mood should actually feel seasonal most of
-// the times it fires, not just once a year.
+// for why raw UTC alone isn't right near a month boundary. Same
+// "overrides everything, checked first" treatment Thanksgiving gets,
+// just stretched across the whole month instead of one day.
 function isDecember(at, timeZone) {
   const month = new Intl.DateTimeFormat("en-US", { timeZone, month: "numeric" }).format(at);
   return Number(month) === 12;
@@ -2940,6 +2938,15 @@ function moodForBeachData(data, now) {
   }
   if (isFixedHoliday(at, tz, 10, 31)) {
     return { pose: "halloween", headline: "HAPPY HALLOWEEN", sub: null, props: ["pumpkin"] };
+  }
+  // December gets the same "overrides everything, checked first"
+  // treatment as the fixed single-day holidays above, just stretched
+  // across the whole month instead of one day -- real conditions
+  // (paddleboard weather, wind, rain, swell, etc.) take a back seat to
+  // the holiday scene for all of December, the same tradeoff
+  // Thanksgiving's own comment above already accepts for its one day.
+  if (isDecember(at, tz)) {
+    return { pose: "christmasTree", headline: "HAPPY HOLIDAYS", sub: null, props: ["christmasTree"] };
   }
   const bhStartMs = data.businessHoursStart ? new Date(data.businessHoursStart.t).getTime() : null;
   const bhEndMs = data.businessHoursEnd ? new Date(data.businessHoursEnd.t).getTime() : null;
@@ -3136,18 +3143,15 @@ function moodForBeachData(data, now) {
     { pose: "dogwalk", headline: "DOG WALK", props: ["dog"] },
     { pose: "bonfire", headline: "BONFIRE NIGHT", props: ["bonfire"] }
   ];
-  // Widens the rotation across Dec/Jan/Feb (see isWinter's own comment
-  // for why that's wider than isDecember below), and again just for
-  // December on top of that -- both appended, not prepended, so the
-  // existing eight variants keep their exact dayNumber%8 mapping outside
-  // winter (adding a variant at the FRONT would shift every other day's
-  // pick too).
+  // Widens the rotation across Jan/Feb (and December too, but December
+  // never actually reaches this point -- it returns at the top of the
+  // function above -- so in practice this only fires in Jan/Feb).
+  // Appended, not prepended, so the existing eight variants keep their
+  // exact dayNumber%8 mapping outside winter (adding a variant at the
+  // FRONT would shift every other day's pick too).
   const tzForSeason = data.timeZone || "America/New_York";
   if (isWinter(at, tzForSeason)) {
     CALM_DAY_VARIANTS.push({ pose: "cocoa", headline: "HOT COCOA", props: ["cocoaCup"] });
-  }
-  if (isDecember(at, tzForSeason)) {
-    CALM_DAY_VARIANTS.push({ pose: "christmasTree", headline: "HAPPY HOLIDAYS", props: ["christmasTree"] });
   }
   const dayNumber = Math.floor(nowMs / 86400000);
   const variant = CALM_DAY_VARIANTS[dayNumber % CALM_DAY_VARIANTS.length];
