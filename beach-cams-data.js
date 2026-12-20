@@ -208,5 +208,117 @@ const BEACH_CAMS = [
     lat: 39.0006, lon: -74.8236,
     title: 'West Wildwood', caption: 'Wildwoods Sign, Boardwalk',
     cams: [{ ytId: '-Y7U1t8iTgk' }, { ytId: 'Ntxh0ODhdXw', caption: 'North Wildwood Beach' }]
+  },
+  // Batch added 2026-12-20 -- oEmbed-verified that day, coordinates
+  // (town/harbor center) supplied directly rather than looked up here.
+  {
+    lat: 35.12435, lon: -120.57684,
+    title: 'Arroyo Grande', caption: 'Pismo Beach Pier & Promenade',
+    cams: [{ ytId: 'xZCW782VTxw' }, { ytId: 'wN-LFgA0Uaw', caption: 'Avila Beach Pier' }]
+  },
+  {
+    lat: 39.29058, lon: -76.60926,
+    title: 'Baltimore', caption: 'Baltimore Shipping Channel (4K)',
+    cams: [{ ytId: 't_VfYNtprYE' }, { ytId: 'fE02qa-Phs0', caption: 'Baltimore Shipping Channel (PTZ)' }]
+  },
+  {
+    lat: 40.80006, lon: -72.78966,
+    title: 'Center Moriches', caption: 'Rogers Beach, Westhampton Beach',
+    cams: [{ ytId: 'oWKwLIixxjE' }, { ytId: 'etCrL04QgsM', caption: 'Ponquogue Beach, Hampton Bays' }]
+  },
+  {
+    lat: 36.38018, lon: -75.83065,
+    title: 'Corolla', caption: 'Corolla Light Resort Beach',
+    cams: [{ ytId: 'MOSuU34v1Go' }, { ytId: 'WEhuDqlxHmM', caption: 'Kitty Hawk Beach' }]
+  },
+  {
+    lat: 41.66077, lon: -71.44998,
+    title: 'East Greenwich', caption: "Bowen's Wharf, Newport Harbor",
+    cams: [{ ytId: 'yvJlIBJ5m1o' }, { ytId: 'iRA8zFpjoPc', caption: 'Bonnet Shores Beach, Narragansett' }]
+  },
+  {
+    lat: 41.70309, lon: -70.76263,
+    title: 'Marion', caption: 'Woods Hole Harbor, Falmouth',
+    cams: [{ ytId: '5-ClAzUV2UA' }, { ytId: '_OeFhA2XqqA', caption: 'Cape Cod Canal, Bourne' }]
+  },
+  {
+    lat: 42.09083, lon: -70.71025,
+    title: 'Marshfield', caption: 'Green Harbor, Marshfield',
+    cams: [{ ytId: 'qjgslTtqcOk' }, { ytId: 'dtIcEq1itmU', caption: 'Fore River, Weymouth' }]
+  },
+  {
+    lat: 26.13934, lon: -81.79583,
+    title: 'Naples', caption: 'Fort Myers Beach Pier & Times Square',
+    cams: [{ ytId: 'nj9jdOXXhEo' }, { ytId: '2qd9j2CbIpg', caption: 'Margaritaville Beach Resort, Fort Myers Beach' }]
+  },
+  {
+    lat: 40.71453, lon: -74.00712,
+    title: 'New York', caption: 'Coney Island, Brooklyn',
+    cams: [{ ytId: 'H67j7H-7QD0' }, { ytId: 'o5Ie_LpZ9uk', caption: 'Statue of Liberty from Brooklyn' }]
+  },
+  {
+    lat: 33.88851, lon: -78.43682,
+    title: 'Ocean Isle Beach', caption: 'Ocean Isle Fishing Center Dock',
+    cams: [{ ytId: 'ym7ee6qeIsg' }, { ytId: '9kBHbE8Y7uc', caption: 'Jinks Creek Waterfront, Ocean Isle Beach' }]
+  },
+  {
+    lat: 29.81263, lon: -85.30368,
+    title: 'Port Saint Joe', caption: 'St. Joseph Bay, Port St. Joe',
+    cams: [{ ytId: 'OdspeiI5UNE' }, { ytId: 'eMsSgbySAds', caption: 'Veterans Memorial Park, Beacon Hill' }]
+  },
+  {
+    lat: 27.27481, lon: -80.36367,
+    title: 'Port St. Lucie', caption: 'Jupiter Reef Club Beach, Jupiter',
+    cams: [{ ytId: '1FYgBpkM7SA' }, { ytId: 'jjFUDD3hWxE', caption: 'Sawfish Bay, Jupiter' }]
+  },
+  {
+    lat: 43.07066, lon: -70.77217,
+    title: 'Portsmouth', caption: 'Piscataqua River, Portsmouth',
+    cams: [{ ytId: 'BEG9zonwEQ4' }, { ytId: 'jZEvrGZ_8y0', caption: 'Hampton Beach' }]
+  },
+  {
+    lat: 40.65931, lon: -73.64547,
+    title: 'Rockville Centre', caption: 'TOBAY Beach, Jones Beach Island',
+    cams: [{ ytId: 'Qzcvhq34p6w' }, { ytId: 'Q-11wZK8b9w', caption: 'Brighton Beach, Brooklyn' }]
+  },
+  {
+    lat: 33.43043, lon: -117.60684,
+    title: 'San Clemente', caption: 'San Clemente Pier & Beach',
+    cams: [{ ytId: '2c7NV66YzKA' }, { ytId: 'eFS1aavxD6E', caption: 'Oceanside Harbor' }]
+  },
+  {
+    lat: 37.77712, lon: -122.41966,
+    title: 'San Francisco', caption: "Pier 39 Sea Lions, Fisherman's Wharf",
+    cams: [{ ytId: 'UCQivLGCx9c' }, { ytId: '46UxBBAzSaY', caption: 'Golden Gate Bridge & Palace of Fine Arts' }]
+  },
+  {
+    lat: 41.76532, lon: -70.50692,
+    title: 'Sandwich', caption: 'Cape Cod Canal, Bourne',
+    cams: [{ ytId: '_OeFhA2XqqA' }, { ytId: 'XTlwxO5bCUA', caption: 'Falmouth Heights Beach' }]
+  },
+  {
+    lat: 40.36026, lon: -73.97393,
+    title: 'Sea Bright', caption: 'Sandy Hook Bay from Highlands',
+    cams: [{ ytId: 'xIxvTSVeHGk' }, { ytId: '4ICZWsqnuP8', caption: 'Long Branch Beach' }]
+  },
+  {
+    lat: 38.84279, lon: -76.51575,
+    title: 'Shady Side', caption: 'St. Michaels Harbor',
+    cams: [{ ytId: 'BRqjnu385GQ' }, { ytId: 'uOC4CPHiOFM', caption: 'Havre de Grace, Susquehanna Flats' }]
+  },
+  {
+    lat: 34.55555, lon: -77.39913,
+    title: 'Sneads Ferry', caption: 'Bogue Inlet Pier, Emerald Isle',
+    cams: [{ ytId: 'sk8yAd0c1ws' }, { ytId: 'cVRG4zYdUP0', caption: 'Hamlet Avenue Surf Cam, Carolina Beach' }]
+  },
+  {
+    lat: 41.19875, lon: -73.13308,
+    title: 'Stratford', caption: "Water's Edge Resort, Westbrook",
+    cams: [{ ytId: 'qePP4dkyIRA' }, { ytId: '27sq3XQlF8s', caption: 'Boats Inc. Marina, Niantic' }]
+  },
+  {
+    lat: 34.23525, lon: -77.94603,
+    title: 'Wilmington', caption: "Johnnie Mercer's Pier South, Wrightsville Beach",
+    cams: [{ ytId: 'itXoEFJZtD0' }, { ytId: 'yQG1M1GU_pI', caption: "Johnnie Mercer's Pier North, Wrightsville Beach" }]
   }
 ];
