@@ -763,7 +763,12 @@
      assumes the frame IS the video's shape. Pinch/pan need no changes:
      they measure the overlay's live size on every move. */
   .beach-cam-frame.is-fullscreen {
-    position: fixed; z-index: 1000; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    /* 2000, not 1000 -- same fix as .save-overlay above and for the same
+       reason: Leaflet's own zoom controls sit at z-index 1000 by default
+       (.leaflet-top/.leaflet-bottom), which tied with this frame's old
+       1000 and let the Live Video map's zoom buttons/attribution render
+       on TOP of the fullscreened video (a live report caught this). */
+    position: fixed; z-index: 2000; top: 50%; left: 50%; transform: translate(-50%, -50%);
     width: min(100vw, calc(100vh * 16 / 9)); width: min(100vw, calc(100dvh * 16 / 9));
     margin: 0; border: 0; border-radius: 0; background: #000;
     box-shadow: 0 0 0 100vmax #000;
