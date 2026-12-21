@@ -1871,10 +1871,9 @@ exports.coastOrientationReport = onRequest({ cors: false, region: "us-central1" 
 // comment in deploy-functions.yml). Refuses to run at all unless that
 // key is present and starts with "sk_test_" -- a hard guard against
 // this ever moving real money, even by future misconfiguration.
-const CHECKOUT_PREVIEW_AMOUNT_CENTS = 11400; // $114, matches the real product's price
-const PERSONALIZED_STAND_SURCHARGE_CENTS = 500; // $5 more for a personalized stand
-function checkoutAmountCents(standOption) {
-  return CHECKOUT_PREVIEW_AMOUNT_CENTS + (standOption === "personalized" ? PERSONALIZED_STAND_SURCHARGE_CENTS : 0);
+const CHECKOUT_PREVIEW_AMOUNT_CENTS = 11400; // $114, matches the real product's price -- same for standard and personalized stands
+function checkoutAmountCents() {
+  return CHECKOUT_PREVIEW_AMOUNT_CENTS;
 }
 // The real "Waveclock" Product behind the live Payment Link
 // (plink_1Uk3luRxLETQHOMNw3ADEv2q) -- reused here via price_data.product so
@@ -2066,7 +2065,7 @@ async function createTestCheckoutSessionHandler(req, res, createCheckoutSessionI
       line_items: [{
         price_data: {
           currency: "usd",
-          unit_amount: checkoutAmountCents(metadata.stand_option),
+          unit_amount: checkoutAmountCents(),
           product_data: { name: "WaveClock" }
         },
         quantity: 1
@@ -2154,7 +2153,7 @@ async function createCheckoutSessionHandler(req, res, createCheckoutSessionImpl)
       line_items: [{
         price_data: {
           currency: "usd",
-          unit_amount: checkoutAmountCents(metadata.stand_option),
+          unit_amount: checkoutAmountCents(),
           product: WAVECLOCK_LIVE_PRODUCT_ID
         },
         quantity: 1

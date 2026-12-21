@@ -101,7 +101,7 @@ async function test(name, fn) {
       return { client_secret: "cs_fake_secret", id: "cs_fake_id", payment_intent: "pi_fake_id" };
     });
     assert.strictEqual(seenParams.payment_intent_data.metadata.stand_option, "personalized");
-    assert.strictEqual(seenParams.line_items[0].price_data.unit_amount, 11900, "personalized stand must carry the $5 surcharge");
+    assert.strictEqual(seenParams.line_items[0].price_data.unit_amount, 11400, "personalized stand costs the same as standard, no surcharge");
     assert.strictEqual(seenParams.payment_intent_data.metadata.stand_text, "The Smith Family");
     assert.strictEqual(seenParams.payment_intent_data.metadata.stand_style, "script");
   });
