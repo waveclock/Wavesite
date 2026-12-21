@@ -763,6 +763,15 @@
   .beach-cam-frame.is-fullscreen .beach-cam-fs-btn { display: none; }
   .beach-cam-frame.is-fullscreen .beach-cam-fs-close { display: flex; }
   .town-marker svg { display: block; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+  /* Permanent label next to the Radar screen's own star (see
+     buildRadarMap's bindTooltip call) -- centering on the right town was
+     already correct, but with no text saying so, it read correctly only
+     by accident when a nearby bigger city's own OSM label happened to
+     sit close by. Leaflet's own tooltip already handles position/arrow;
+     this just restyles it to match the app's own small-pill badges
+     (e.g. .radar-rain-status) instead of Leaflet's plain white default. */
+  .radar-town-label { font: 700 12px/1 inherit; color: var(--ink); background: #fff; border: 1.5px solid var(--ink); border-radius: 999px; padding: 3px 10px; box-shadow: none; }
+  .radar-town-label::before { border-top-color: var(--ink); }
   .station-marker span { display: block; width: 13px; height: 13px; border-radius: 50%; background: var(--wave); border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--ink); cursor: pointer; }
   /* The one pin that's actually been picked -- a distinct color (not
      just a bigger/bolder blue dot) so it reads as "this one, confirmed"
@@ -3888,6 +3897,16 @@
   // rain), while staying on a tile source that's actually free with no
   // key required, same as every other map already on this page.
   let radarMap = null;
+  // Defers the actual Leaflet load + both tile layers (base map AND the
+  // radar overlay) until the Radar screen has actually been scrolled
+  // into view at least once -- see renderRadarPanel/buildRadarMap/
+  // maybeBuildRadarMap below. Before that, a fresh page load was
+  // requesting radar tiles (q2-hsr or otherwise) for a screen nobody
+  // had opened yet, which is also what was leaving the mobile load bar
+  // never finishing. Same "latches true forever, stash the latest
+  // pending render until then" pattern Song List already uses.
+  let radarPanelVisible = false;
+  let radarPendingSt = null;
   // One bar per hour: dark navy for rain (height = that hour's own
   // rainfall amount, on its own scale -- see rainHi below), or -- for a
   // DRY DAYTIME hour -- a STACKED bar, always the full chart height: a
@@ -4090,22 +4109,14 @@
   // real chance of not losing it this time, not because anything was
   // actually resolved.
   let radarRenderToken = 0;
-  async function renderRadarPanel(st) {
-    const myRenderToken = ++radarRenderToken;
-    // Started immediately, in parallel with the Leaflet map load below --
-    // Waves & Wind and Live Ocean call fetchWindWave with this exact same
-    // beach's lat/lon in this same render pass (see openTide's own
-    // Promise.allSettled), and fetchWindWave's own windWaveInFlightByKey
-    // shares one request across all three callers, but only if this one
-    // actually starts in the SAME tick as theirs -- started only after
-    // awaiting loadLeaflet() below (a real, if usually quick, script
-    // load/parse delay of its own) it would almost always miss that
-    // shared in-flight promise and fire its own separate request instead.
-    const windWavePromise = (Number.isFinite(st.lat) && Number.isFinite(st.lon)) ? fetchWindWave(st.lat, st.lon) : null;
-    $('radarTownName').textContent = st.name;
-    $('radarRainStatus').classList.add('hidden');
-    $('radarMapStatus').classList.add('hidden');
-    if (radarMap) { radarMap.remove(); radarMap = null; }
+  // The actual Leaflet load + both tile layers -- split out of
+  // renderRadarPanel so it can be deferred (see radarPanelVisible/
+  // radarPendingSt/maybeBuildRadarMap) until the Radar screen has
+  // actually been scrolled into view at least once, same reasoning as
+  // every other YouTube/map embed on this page that got the same
+  // treatment: a fresh page load was requesting these tiles (and
+  // blocking the load bar on them) for a screen nobody had opened yet.
+  async function buildRadarMap(st, myRenderToken) {
     if (Number.isFinite(st.lat) && Number.isFinite(st.lon)) await loadLeaflet();
     if (myRenderToken === radarRenderToken && typeof L !== 'undefined' && Number.isFinite(st.lat) && Number.isFinite(st.lon)) {
       try {
@@ -4166,11 +4177,56 @@
           statusEl.classList.remove('hidden');
         });
         const townIcon = L.divIcon({ className: 'town-marker', html: TOWN_MARKER_HTML, iconSize: [20, 20] });
-        L.marker([st.lat, st.lon], { icon: townIcon }).addTo(radarMap);
+        // A permanent tooltip, not a popup -- it should always read, not
+        // wait for a tap (and nothing else on this one-marker map needs
+        // tapping). Centering was already correct before this (confirmed
+        // against a live report); what was missing was any text saying
+        // WHICH town the star is centered on, which previously only read
+        // correctly by accident when a nearby bigger city's own OSM label
+        // happened to land nearby.
+        L.marker([st.lat, st.lon], { icon: townIcon })
+          .bindTooltip(st.name, { permanent: true, direction: 'top', offset: [0, -6], className: 'radar-town-label' })
+          .addTo(radarMap);
       } catch (e) {
         console.error('Radar map failed to load:', e);
         if (radarMap) { radarMap.remove(); radarMap = null; }
       }
+    }
+  }
+  // Runs the latest deferred build, if any -- called both by the
+  // panel's own IntersectionObserver (first time it's scrolled into
+  // view) and, defensively, right after radarPanelVisible is set, in
+  // case a render already queued one up before that observer fired.
+  function maybeBuildRadarMap() {
+    if (!radarPanelVisible || !radarPendingSt) return;
+    const { st, token } = radarPendingSt;
+    radarPendingSt = null;
+    buildRadarMap(st, token);
+  }
+  async function renderRadarPanel(st) {
+    const myRenderToken = ++radarRenderToken;
+    // Started immediately, in parallel with the Leaflet map load below --
+    // Waves & Wind and Live Ocean call fetchWindWave with this exact same
+    // beach's lat/lon in this same render pass (see openTide's own
+    // Promise.allSettled), and fetchWindWave's own windWaveInFlightByKey
+    // shares one request across all three callers, but only if this one
+    // actually starts in the SAME tick as theirs -- started only after
+    // awaiting loadLeaflet() below (a real, if usually quick, script
+    // load/parse delay of its own) it would almost always miss that
+    // shared in-flight promise and fire its own separate request instead.
+    const windWavePromise = (Number.isFinite(st.lat) && Number.isFinite(st.lon)) ? fetchWindWave(st.lat, st.lon) : null;
+    $('radarTownName').textContent = st.name;
+    $('radarRainStatus').classList.add('hidden');
+    $('radarMapStatus').classList.add('hidden');
+    if (radarMap) { radarMap.remove(); radarMap = null; }
+    if (radarPanelVisible) {
+      await buildRadarMap(st, myRenderToken);
+    } else {
+      // Not opened yet this visit -- stash the latest st/token for
+      // whenever the panel's own IntersectionObserver below first fires
+      // (see maybeBuildRadarMap), rather than loading Leaflet or
+      // requesting a single tile for a screen nobody's looked at.
+      radarPendingSt = { st, token: myRenderToken };
     }
     // The rain status/chart are a SEPARATE forecast fetch from the map
     // above -- its own failure (or a beach with no lat/lon) leaves the
@@ -4222,6 +4278,20 @@
       if (myRenderToken !== radarRenderToken) return;
       console.error('Radar forecast failed to load:', e);
     }
+  }
+  // Latches radarPanelVisible true the first time this screen is
+  // actually scrolled into view, same pattern Song List's own observer
+  // uses -- see radarPanelVisible's own comment for why this exists.
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        radarPanelVisible = true;
+        maybeBuildRadarMap();
+      });
+    }, { threshold: 0.3 }).observe($('radarPanel'));
+  } else {
+    radarPanelVisible = true; // no-IntersectionObserver fallback -- old eager behavior
   }
 
   // Resolving coastFacingDirection/srfZone/marineZone in the background
