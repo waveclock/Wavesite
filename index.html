@@ -97,16 +97,14 @@
   }
   .eyebrow-tape svg { width: 14px; height: 14px; flex-shrink: 0; }
 
-  .hero-grid {
-    display: grid;
-    grid-template-columns: 1.1fr 0.9fr;
-    gap: 48px;
-    align-items: center;
-    padding-bottom: 60px;
-  }
+  .hero-stack { padding-bottom: 60px; }
 
-  @media (max-width: 860px) {
-    .hero-grid { grid-template-columns: 1fr; }
+  .hero-photo-full { margin: 20px 0 28px; }
+  .hero-photo-full img {
+    width: 100%;
+    display: block;
+    border-radius: 10px;
+    box-shadow: 6px 6px 0 rgba(20,48,45,0.12);
   }
 
   .brand-row {
@@ -872,19 +870,17 @@
       </span>
     </div>
 
-    <div class="hero-grid">
+    <div class="hero-stack">
+      <div class="hero-photo-full">
+        <img src="lifestyle_window_tide.jpg" alt="Wave Clock on a windowsill table showing today's conditions and wave forecast, next to a surfboard and a WaveClock.net keychain, with the beach visible through the window">
+      </div>
+
       <div class="hero-copy">
         <p class="tagline">A beach home display that actually knows what the ocean's doing.</p>
         <div class="cta-row">
           <a class="btn btn-primary" href="#buy">Get one for your beach house &rarr;</a>
         </div>
         <p class="sub">One classic-style display, customized for your shore town &mdash; it tells you today's tide, this week's ocean and weather conditions, and the exact minute the sun sets over the bay.</p>
-      </div>
-
-      <div style="display:flex; justify-content:center;">
-        <div class="sketch-frame" style="max-width: 480px; width:100%;">
-          <img src="hero_device_photo.jpg" alt="Wave Clock on its wooden stand, branded WaveClock.net, showing today's water, air, and high temps, wind, and sky on the left, and the wave forecast for Ventnor, NJ on the right" style="width:100%; display:block; border-radius: 2px;">
-        </div>
       </div>
     </div>
   </div>
@@ -900,7 +896,7 @@
       <img src="beach_day_forecast_lifestyle.jpg" alt="Wave Clock on a porch railing showing the Beach Day Forecast screen, with rip risk, high tide, wave and water conditions, wind, UV, humidity, and fly risk for Ocean City" style="width:100%; display:block; border-radius: 2px;">
     </div>
     <div class="sketch-frame" style="max-width: 640px; margin: 0 auto;">
-      <img src="lifestyle_window_tide.jpg" alt="Wave Clock on a windowsill table showing today's conditions and wave forecast, next to a surfboard and a WaveClock.net keychain, with the beach visible through the window" style="width:100%; display:block; border-radius: 2px;">
+      <img src="hero_device_photo.jpg" alt="Wave Clock on its wooden stand, branded WaveClock.net, showing today's water, air, and high temps, wind, and sky on the left, and the wave forecast for Ventnor, NJ on the right" style="width:100%; display:block; border-radius: 2px;">
     </div>
   </div>
 </section>
