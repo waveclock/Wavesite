@@ -467,6 +467,14 @@
      simulate), and the map is the one piece of real estate here that
      can still afford to give some up. */
   .radar-map { display: block; height: min(28vh, 220px); border: 2px solid var(--line); border-radius: 14px; margin: 4px 0 3px; overflow: hidden; background: var(--wave-pale); }
+  /* Sits right under the map itself -- a plain timestamp normally ("Radar
+     as of 2:52 PM"), so a visitor has some signal the tiles are actually
+     current rather than silently stuck, or switches to the .is-error
+     look (see renderRadarPanel's tileerror/load handling) when every
+     radar tile requested for this view failed to load, so a dead overlay
+     reads as "couldn't load," never as "confirmed no rain." */
+  .radar-map-status { font-size: 12px; font-weight: 600; color: var(--soft); margin: 0 0 8px; }
+  .radar-map-status.is-error { color: var(--fall); }
   /* Tighter spacing than the shared .curve-cap/.chart-header rules give
      other panels -- the radar panel stacks a caption, a map, AND a
      whole second chart below all of that, so it needs to claw back
@@ -1090,6 +1098,7 @@
     <span class="radar-rain-status hidden" id="radarRainStatus"></span>
     <div class="curve-cap" id="radarCap">Live precipitation near <span id="radarTownName"></span></div>
     <div class="radar-map" id="radarMap"></div>
+    <div class="radar-map-status hidden" id="radarMapStatus"></div>
     <!-- Swipe left for tomorrow's own Rain & Sky chart -- a second,
          independent instance of the exact swipe mechanism the Waves &
          Wind panel's own #dayPager already uses (see "the radar panel's
@@ -4077,6 +4086,7 @@
     const windWavePromise = (Number.isFinite(st.lat) && Number.isFinite(st.lon)) ? fetchWindWave(st.lat, st.lon) : null;
     $('radarTownName').textContent = st.name;
     $('radarRainStatus').classList.add('hidden');
+    $('radarMapStatus').classList.add('hidden');
     if (radarMap) { radarMap.remove(); radarMap = null; }
     if (Number.isFinite(st.lat) && Number.isFinite(st.lon)) await loadLeaflet();
     if (myRenderToken === radarRenderToken && typeof L !== 'undefined' && Number.isFinite(st.lat) && Number.isFinite(st.lon)) {
@@ -4099,9 +4109,44 @@
           maxZoom: 19, className: 'radar-base-tile',
           attribution: '&copy; OpenStreetMap contributors'
         }).addTo(radarMap);
-        L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/q2-hsr/{z}/{x}/{y}.png', {
+        const radarLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/q2-hsr/{z}/{x}/{y}.png', {
           maxZoom: 12, opacity: 0.65, attribution: 'Radar &copy; Iowa Environmental Mesonet'
         }).addTo(radarMap);
+        // The radar overlay -- unlike the base map -- can fail silently
+        // in a way that's actively misleading: IEM's own tile cache
+        // appears to return a valid, blank/transparent PNG for a tile
+        // with no echo (verified directly against a real tile before
+        // this layer ever shipped), which is indistinguishable from "no
+        // rain" UNLESS this layer is also genuinely broken (wrong layer
+        // name, the service down, tiles timing out -- all three have
+        // been seen in the wild). So this doesn't just log tileerror and
+        // move on: it counts loads vs. errors for THIS render pass, and
+        // if every single tile this view asked for came back an error
+        // (not just missing/blank, an actual failure), that's surfaced
+        // as "Radar unavailable" rather than silently reading as
+        // "confirmed no rain" -- see .radar-map-status's own comment.
+        // Counts are scoped to myRenderToken, not the outer radarMap
+        // variable, since 'load' can fire after a newer render pass has
+        // already torn this layer down (same race radarRenderToken
+        // guards everywhere else in this function).
+        let radarTileLoads = 0, radarTileErrors = 0;
+        radarLayer.on('tileerror', (e) => {
+          radarTileErrors++;
+          console.error('Radar tile failed to load:', e.coords, e.error);
+        });
+        radarLayer.on('tileload', () => { radarTileLoads++; });
+        radarLayer.on('load', () => {
+          if (myRenderToken !== radarRenderToken || !radarMap) return;
+          const statusEl = $('radarMapStatus');
+          if (radarTileLoads === 0 && radarTileErrors > 0) {
+            statusEl.textContent = 'Radar unavailable right now -- showing the map without live precipitation';
+            statusEl.classList.add('is-error');
+          } else {
+            statusEl.textContent = 'Radar as of ' + fmtTime(new Date());
+            statusEl.classList.remove('is-error');
+          }
+          statusEl.classList.remove('hidden');
+        });
         const townIcon = L.divIcon({ className: 'town-marker', html: TOWN_MARKER_HTML, iconSize: [20, 20] });
         L.marker([st.lat, st.lon], { icon: townIcon }).addTo(radarMap);
       } catch (e) {
