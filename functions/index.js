@@ -1896,7 +1896,7 @@ const STAND_TEXT_MAX_LENGTH = 40; // max characters PER LINE, per Stand_live_pre
 // wants it offered -- checkout-preview.html's hex for it is sampled from
 // a real printed stand photo, same color names list either way.
 const STAND_COLOR_CHOICES = ["Navy", "Marine Blue", "White", "Shark Gray"];
-const STAND_STYLE_CHOICES = ["block", "script"];
+const STAND_STYLE_CHOICES = ["block", "script", "modern", "classic"];
 const DEFAULT_STAND_COLOR = "Navy";
 const DEFAULT_TEXT_COLOR = "White";
 const DEFAULT_STAND_STYLE = "block";

@@ -1044,6 +1044,8 @@
               <div class="toggle" id="styleToggle">
                 <button type="button" class="toggle-btn active" data-style="block">Block</button>
                 <button type="button" class="toggle-btn" data-style="script">Script</button>
+                <button type="button" class="toggle-btn" data-style="modern">Modern</button>
+                <button type="button" class="toggle-btn" data-style="classic">Classic</button>
               </div>
             </div>
 
@@ -1344,12 +1346,18 @@
     "Shark Gray": "#818285"
   };
   const COLOR_NAMES = Object.keys(COLOR_HEX);
-  const FONT_URLS = { block: "fonts/AlfaSlabOne-Regular.ttf", script: "fonts/Pacifico-Regular.ttf" };
+  const FONT_URLS = {
+    block: "fonts/AlfaSlabOne-Regular.ttf",
+    script: "fonts/Pacifico-Regular.ttf",
+    modern: "fonts/Montserrat-Bold.ttf",
+    classic: "fonts/Lora-Bold.ttf"
+  };
+  const FONT_KEYS = Object.keys(FONT_URLS);
 
   let selectedStandColor = "Navy";
   let selectedTextColor = "White";
   let selectedStyle = "block";
-  let fonts = { block: null, script: null };
+  let fonts = { block: null, script: null, modern: null, classic: null };
   let fontsLoaded = false;
 
   const standColorRow = document.getElementById("standColorRow");
@@ -1370,9 +1378,8 @@
     });
   }
 
-  Promise.all([loadFont(FONT_URLS.block), loadFont(FONT_URLS.script)]).then(function (loaded) {
-    fonts.block = loaded[0];
-    fonts.script = loaded[1];
+  Promise.all(FONT_KEYS.map(function (key) { return loadFont(FONT_URLS[key]); })).then(function (loaded) {
+    FONT_KEYS.forEach(function (key, i) { fonts[key] = loaded[i]; });
     fontsLoaded = true;
     standPreviewCaption.hidden = true;
     renderStandPreview();
