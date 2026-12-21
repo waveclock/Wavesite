@@ -538,6 +538,16 @@
      instead of a fixed height, since a video (unlike a map) has one
      correct shape to stay undistorted in. */
   .beach-cam-frame { position: relative; width: 100%; aspect-ratio: 16 / 9; margin-top: 14px; border: 2px solid var(--line); border-radius: 14px; overflow: hidden; background: var(--wave-pale); }
+  /* Poster shown while a lazy-loaded YouTube player is being built/warming
+     up (see createCamPlayer's own comment on why that's deferred) -- a
+     plain blank/black frame for a few seconds otherwise looks broken,
+     especially on slower connections. Hidden by hideCamPoster once the
+     underlying player actually reports PLAYING, not merely once it's
+     been constructed -- there's a real gap between the two. */
+  .cam-poster { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; background: rgba(15, 27, 61, 0.88); transition: opacity .3s ease; pointer-events: none; }
+  .cam-poster img { width: 40px; height: 40px; border-radius: 10px; }
+  .cam-poster span { font: 600 13px/1 inherit; color: #fff; letter-spacing: .02em; }
+  .cam-poster.is-hidden { opacity: 0; }
 
   /* Custom Screens panel -- each frame mirrors the exact 792x272
      aspect ratio of the Wave Clock's own physical display (see
@@ -682,7 +692,7 @@
      gallery (screens/index.html), not pushed to any physical WaveClock.
      16:9 (not .custom-screen-frame's 792x272) since these are real
      video players, not a mirror of the device's own display. */
-  .video-embed-frame { width: 100%; max-width: 480px; margin: 14px auto 0; aspect-ratio: 16 / 9; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
+  .video-embed-frame { position: relative; width: 100%; max-width: 480px; margin: 14px auto 0; aspect-ratio: 16 / 9; border: 2px solid var(--line); border-radius: 8px; overflow: hidden; background: #000; }
   .video-embed-frame iframe { width: 100%; height: 100%; display: block; border: 0; }
   /* Song List's own track list (see renderSongTracks) -- every song in
      the playlist, tap one to play it. Scrolls on its own (capped
@@ -1137,6 +1147,7 @@
     <div class="beach-cam-frame" id="beachCamFrame1">
       <div class="beach-cam-pan-layer" id="beachCamLayer"><div id="beachCamIframe"></div></div>
       <div class="beach-cam-pan-overlay" id="beachCamOverlay"></div>
+      <div class="cam-poster"><img src="/logo.png" alt="" width="40" height="40"><span>Loading&hellip;</span></div>
       <button type="button" class="beach-cam-fs-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button type="button" class="beach-cam-fs-close" aria-label="Exit full screen"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     </div>
@@ -1151,6 +1162,7 @@
     <div class="beach-cam-frame" id="beachCamFrame2">
       <div class="beach-cam-pan-layer" id="beachCamLayer2"><div id="beachCamIframe2"></div></div>
       <div class="beach-cam-pan-overlay" id="beachCamOverlay2"></div>
+      <div class="cam-poster"><img src="/logo.png" alt="" width="40" height="40"><span>Loading&hellip;</span></div>
       <button type="button" class="beach-cam-fs-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button type="button" class="beach-cam-fs-close" aria-label="Exit full screen"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     </div>
@@ -1278,7 +1290,7 @@
          meant to "take over" an iframe that doesn't already have a real
          embed URL loaded. Needed for setLoop, playVideoAt and getPlaylist, none of
          which a plain embed URL offers. -->
-    <div class="video-embed-frame"><div id="songListFrame"></div></div>
+    <div class="video-embed-frame"><div id="songListFrame"></div><div class="cam-poster"><img src="/logo.png" alt="" width="40" height="40"><span>Loading&hellip;</span></div></div>
     <p class="song-tracks-hint">Fullscreen, then <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" style="vertical-align:-5px"><path d="M4 7a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v3h-2V8H6v9h5v-2h2v3a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7z" fill="currentColor"/><path d="M12 13a1 1 0 0 1 1-1h7a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-7a1 1 0 0 1-1-1v-6zm2 1v4h5v-4h-5z" fill="currentColor"/></svg> keeps music playing.</p>
     <!-- Every song in the playlist (see renderSongTracks) -- hidden for a
          single video, or until the player has reported the list. -->
@@ -1320,6 +1332,7 @@
     <div class="beach-cam-frame live-video-box" id="liveVideoBox">
       <div class="beach-cam-pan-layer" id="liveVideoLayer"><div id="liveVideoFrame"></div></div>
       <div class="beach-cam-pan-overlay" id="liveVideoOverlay"></div>
+      <div class="cam-poster"><img src="/logo.png" alt="" width="40" height="40"><span>Loading&hellip;</span></div>
       <button type="button" class="beach-cam-fs-btn" aria-label="Full screen"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
       <button type="button" class="beach-cam-fs-close" aria-label="Exit full screen"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button>
     </div>
@@ -2195,6 +2208,15 @@
   // hasn't fired yet. ensureCamPlaying still runs unconditionally from the
   // render functions -- cheap/no-op until a player exists, and what swaps
   // an already-built player to a newly picked video.
+  // Hides this cam's "Loading..." poster (see .cam-poster's own comment)
+  // -- looked up by class rather than a stashed id, since the poster is
+  // always the one .cam-poster inside the slot's own .beach-cam-frame.
+  function hideCamPoster(cam) {
+    const box = $(cam.boxId);
+    const poster = box && box.querySelector('.cam-poster');
+    if (poster) poster.classList.add('is-hidden');
+  }
+
   async function createCamPlayer(cam) {
     if (cam.player || cam.playerFailed) return;
     try {
@@ -2205,7 +2227,10 @@
         playerVars: { autoplay: 1, mute: 1, playsinline: 1, rel: 0, modestbranding: 1 },
         events: {
           onReady: e => e.target.playVideo(),
-          onStateChange: e => { if (e.data === -1 || e.data === 0 || e.data === 2 || e.data === 5) e.target.playVideo(); }
+          onStateChange: e => {
+            if (e.data === -1 || e.data === 0 || e.data === 2 || e.data === 5) e.target.playVideo();
+            else if (e.data === 1) hideCamPoster(cam); // 1 = YT.PlayerState.PLAYING
+          }
         }
       });
       cam.loadedYtId = cam.ytId;
@@ -2224,6 +2249,9 @@
         iframe.style.border = '0';
         holder.replaceWith(iframe);
         cam.loadedYtId = cam.ytId;
+        // No playback-state API on a plain iframe to wait on -- hide the
+        // poster now rather than leave it covering the fallback forever.
+        hideCamPoster(cam);
       }
     }
   }
@@ -2708,7 +2736,7 @@
   function freshSongListHolder() {
     if (songListPlayer) { try { songListPlayer.destroy(); } catch (e) {} songListPlayer = null; }
     const wrap = $('songListPanel').querySelector('.video-embed-frame');
-    wrap.innerHTML = '<div id="songListFrame"></div>';
+    wrap.innerHTML = '<div id="songListFrame"></div><div class="cam-poster"><img src="/logo.png" alt="" width="40" height="40"><span>Loading&hellip;</span></div>';
     clearSongTracks();
     return wrap;
   }
@@ -2908,6 +2936,13 @@
         player.cuePlaylist({ listType: 'playlist', list: entry.id });
         loadSongTracks(player);
       }
+      // Cued (even though nothing plays yet -- no autoplay here, see
+      // this function's own events.onStateChange) means the player has
+      // a real thumbnail/UI to show, same signal the other two YouTube
+      // screens use PLAYING for -- just "ready" instead, since this one
+      // never autoplays.
+      const poster = $('songListPanel').querySelector('.cam-poster');
+      if (poster) poster.classList.add('is-hidden');
     } catch (err) {
       if (seq !== songListBuildSeq) return;
       // The Player API didn't load/init in time -- fall back to the
