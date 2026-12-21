@@ -117,6 +117,20 @@ async function test(name, fn) {
     assert.strictEqual(seenParams.metadata.text_color, "White");
   });
 
+  await test("accepts the two newer stand styles (modern/classic) alongside the original two", async () => {
+    for (const style of ["modern", "classic"]) {
+      process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
+      const req = fakeReq("POST", { stand_option: "personalized", stand_text: "Test", stand_style: style, stand_color: "Navy", text_color: "White" });
+      const res = fakeRes();
+      let seenParams = null;
+      await createTestCheckoutIntentHandler(req, res, async (params) => {
+        seenParams = params;
+        return { client_secret: "pi_fake_secret" };
+      });
+      assert.strictEqual(seenParams.metadata.stand_style, style);
+    }
+  });
+
   await test("defaults style to block when none or an unrecognized one is sent", async () => {
     process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
     const req = fakeReq("POST", { stand_option: "personalized", stand_text: "Test", stand_style: "comic sans", stand_color: "Navy", text_color: "White" });
