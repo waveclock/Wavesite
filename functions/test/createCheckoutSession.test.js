@@ -91,7 +91,7 @@ async function test(name, fn) {
     assert.ok(seenParams.return_url.includes("index.html"), "the real checkout's return_url must point back at index.html, not the test preview page");
   });
 
-  await test("creates a $119 session for a personalized stand -- the $5 surcharge", async () => {
+  await test("creates a $114 session for a personalized stand -- same price as standard, no surcharge", async () => {
     process.env.STRIPE_LIVE_SECRET_KEY = "sk_live_fake";
     const req = fakeReq("POST", { stand_option: "personalized", stand_text: "Test", stand_color: "Navy", text_color: "White" });
     const res = fakeRes();
@@ -100,7 +100,7 @@ async function test(name, fn) {
       seenParams = params;
       return { client_secret: "cs_fake_secret", id: "cs_fake_id", payment_intent: "pi_fake_id" };
     });
-    assert.strictEqual(seenParams.line_items[0].price_data.unit_amount, 11900);
+    assert.strictEqual(seenParams.line_items[0].price_data.unit_amount, 11400);
   });
 
   await test("createCheckoutSession returns 502 when Stripe's own call fails", async () => {
