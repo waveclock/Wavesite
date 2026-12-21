@@ -4109,6 +4109,70 @@
   // real chance of not losing it this time, not because anything was
   // actually resolved.
   let radarRenderToken = 0;
+  // NOAA/NWS's own MRMS base-reflectivity composite (the same data
+  // behind radar.weather.gov) as the PRIMARY radar overlay -- verified
+  // directly (GetCapabilities + a real GetMap tile over a rainy town,
+  // transparency confirmed) rather than assumed from documentation.
+  // IEM (below) is now fallback-only: it's been seen going fully
+  // unreachable (every host, every layer name, ERR_TIMED_OUT) with
+  // nothing wrong in this page's own code, which NOAA's totally
+  // separate infrastructure doesn't share. L.tileLayer.wms is native to
+  // Leaflet -- no extra plugin for the WMS request itself.
+  const NOAA_RADAR_WMS_URL = 'https://opengeo.ncep.noaa.gov/geoserver/wms';
+  const NOAA_RADAR_LAYER = 'conus:conus_bref_qcd'; // keep the "conus:" prefix -- part of the verified layer name, not a namespace Leaflet adds itself
+  // q2-hsr-900913, not bare q2-hsr -- "-900913" is IEM's own suffix for
+  // the Web Mercator tile variant (the projection Leaflet's {z}/{x}/{y}
+  // addressing always uses); the bare name may have been silently
+  // serving the wrong grid. Picked over nexrad-n0q-900913 for the same
+  // coastal-ground-clutter reason q2-hsr was originally chosen over
+  // nexrad-n0q (see this screen's own top-of-section comment) -- IEM
+  // was fully down (all hosts, both names) when this was last checked
+  // live, so this is the best-available choice on documented naming
+  // conventions, not a live-verified one; the fallback-of-a-fallback
+  // error state below is exactly what covers that uncertainty.
+  const IEM_RADAR_TILE_URL = 'https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/q2-hsr-900913/{z}/{x}/{y}.png';
+  // Neither NOAA nor IEM may hang indefinitely -- a tile that never
+  // fires tileload OR tileerror (a stalled/dropped connection, the
+  // ERR_TIMED_OUT failure mode actually seen in the wild) would
+  // otherwise never reach this layer's own 'load' event at all, leaving
+  // the fallback chain below stuck waiting forever. This timer forces a
+  // decision either way once it's been long enough that a real success
+  // should have shown something by now.
+  const RADAR_TILE_TIMEOUT_MS = 8000;
+  // Adds one radar overlay layer to the map and resolves ONCE this view's
+  // tiles have either genuinely loaded or it's safe to give up on them
+  // (whichever comes first) -- the shared machinery buildRadarMap's own
+  // NOAA-then-IEM cascade is built from. onSettled(ok) fires exactly
+  // once with ok = true if at least one tile actually loaded before
+  // settling, false if every tile errored or the timeout above won the
+  // race. Never calls onSettled synchronously, so a caller can always
+  // safely inspect/remove the layer it was just handed first.
+  function attemptRadarOverlay(buildLayer, onSettled) {
+    const layer = buildLayer().addTo(radarMap);
+    let settled = false, loads = 0;
+    const timer = setTimeout(() => settle(false), RADAR_TILE_TIMEOUT_MS);
+    function settle(ok) {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      onSettled(ok, layer);
+    }
+    layer.on('tileerror', (e) => { console.error('Radar tile failed to load:', e.coords, e.error); });
+    layer.on('tileload', () => { loads++; });
+    layer.on('load', () => settle(loads > 0));
+    return layer;
+  }
+  function showRadarStatus(isError) {
+    const statusEl = $('radarMapStatus');
+    if (isError) {
+      statusEl.textContent = 'Radar unavailable right now -- showing the map without live precipitation';
+      statusEl.classList.add('is-error');
+    } else {
+      statusEl.textContent = 'Radar as of ' + fmtTime(new Date());
+      statusEl.classList.remove('is-error');
+    }
+    statusEl.classList.remove('hidden');
+  }
   // The actual Leaflet load + both tile layers -- split out of
   // renderRadarPanel so it can be deferred (see radarPanelVisible/
   // radarPendingSt/maybeBuildRadarMap) until the Radar screen has
@@ -4138,43 +4202,34 @@
           maxZoom: 19, className: 'radar-base-tile',
           attribution: '&copy; OpenStreetMap contributors'
         }).addTo(radarMap);
-        const radarLayer = L.tileLayer('https://mesonet.agron.iastate.edu/cache/tile.py/1.0.0/q2-hsr/{z}/{x}/{y}.png', {
-          maxZoom: 12, opacity: 0.65, attribution: 'Radar &copy; Iowa Environmental Mesonet'
-        }).addTo(radarMap);
-        // The radar overlay -- unlike the base map -- can fail silently
-        // in a way that's actively misleading: IEM's own tile cache
-        // appears to return a valid, blank/transparent PNG for a tile
-        // with no echo (verified directly against a real tile before
-        // this layer ever shipped), which is indistinguishable from "no
-        // rain" UNLESS this layer is also genuinely broken (wrong layer
-        // name, the service down, tiles timing out -- all three have
-        // been seen in the wild). So this doesn't just log tileerror and
-        // move on: it counts loads vs. errors for THIS render pass, and
-        // if every single tile this view asked for came back an error
-        // (not just missing/blank, an actual failure), that's surfaced
-        // as "Radar unavailable" rather than silently reading as
-        // "confirmed no rain" -- see .radar-map-status's own comment.
-        // Counts are scoped to myRenderToken, not the outer radarMap
-        // variable, since 'load' can fire after a newer render pass has
-        // already torn this layer down (same race radarRenderToken
-        // guards everywhere else in this function).
-        let radarTileLoads = 0, radarTileErrors = 0;
-        radarLayer.on('tileerror', (e) => {
-          radarTileErrors++;
-          console.error('Radar tile failed to load:', e.coords, e.error);
-        });
-        radarLayer.on('tileload', () => { radarTileLoads++; });
-        radarLayer.on('load', () => {
+        // NOAA primary, IEM fallback-only -- see this cascade's own
+        // constants/attemptRadarOverlay/showRadarStatus above for why.
+        // Neither layer's own failure (silently blank-but-valid tiles,
+        // an outright error, or hanging past RADAR_TILE_TIMEOUT_MS) may
+        // read as "confirmed no rain" -- that only ever gets shown once
+        // at least one tile from SOME layer genuinely loaded.
+        attemptRadarOverlay(() => L.tileLayer.wms(NOAA_RADAR_WMS_URL, {
+          layers: NOAA_RADAR_LAYER, format: 'image/png', transparent: true, version: '1.3.0',
+          opacity: 0.65, attribution: 'NOAA/NWS radar'
+        }), (ok, noaaLayer) => {
           if (myRenderToken !== radarRenderToken || !radarMap) return;
-          const statusEl = $('radarMapStatus');
-          if (radarTileLoads === 0 && radarTileErrors > 0) {
-            statusEl.textContent = 'Radar unavailable right now -- showing the map without live precipitation';
-            statusEl.classList.add('is-error');
-          } else {
-            statusEl.textContent = 'Radar as of ' + fmtTime(new Date());
-            statusEl.classList.remove('is-error');
-          }
-          statusEl.classList.remove('hidden');
+          if (ok) { showRadarStatus(false); return; }
+          // Deferred to the next tick -- removeLayer() synchronously
+          // inside this same layer's own 'load'/'tileerror' dispatch
+          // throws inside Leaflet's own tile cleanup (a real bug this
+          // surfaced, confirmed via Playwright: "Cannot read properties
+          // of null (reading '_fadeAnimated')"). One tick later, that
+          // dispatch has finished and removal is safe.
+          setTimeout(() => {
+            if (myRenderToken !== radarRenderToken || !radarMap) return;
+            radarMap.removeLayer(noaaLayer); // give up on NOAA cleanly before IEM starts, rather than layering a second overlay on top of a half-failed first one
+            attemptRadarOverlay(() => L.tileLayer(IEM_RADAR_TILE_URL, {
+              maxZoom: 12, opacity: 0.65, attribution: 'Radar &copy; Iowa Environmental Mesonet'
+            }), (ok2) => {
+              if (myRenderToken !== radarRenderToken || !radarMap) return;
+              showRadarStatus(!ok2);
+            });
+          }, 0);
         });
         const townIcon = L.divIcon({ className: 'town-marker', html: TOWN_MARKER_HTML, iconSize: [20, 20] });
         // A permanent tooltip, not a popup -- it should always read, not
