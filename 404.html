@@ -486,14 +486,21 @@
     font-size: 12px; font-weight: 600; color: var(--soft); margin: 0 0 8px;
   }
   .radar-map-status.is-error { color: var(--fall); }
-  /* Play/pause for the radar motion loop (see buildRadarAnimation) --
-     only ever shown once at least one history frame actually loaded,
-     so there's never a control for a loop that doesn't exist. */
+  /* Now/History toggle for the radar motion loop (see buildRadarAnimation
+     and radarAnimMode) -- only ever shown once the history-frame preload
+     has actually settled, either to a usable loop ("History unavailable"
+     button text means it settled empty, not that it's still loading) so
+     there's never a control that silently does nothing when tapped.
+     min-height/min-width 44px is a real touch-target minimum, not a
+     visual size -- the pill-shaped padding below keeps it from looking
+     oversized next to the one-line timestamp it sits beside. */
   .radar-anim-toggle {
     flex: none; display: flex; align-items: center; justify-content: center;
-    width: 22px; height: 22px; padding: 0; border: none; background: none;
-    color: inherit; cursor: pointer;
+    min-height: 44px; min-width: 44px; padding: 0 14px;
+    border: 1.5px solid currentColor; border-radius: 999px; background: none;
+    color: inherit; cursor: pointer; font: 700 13px/1 inherit; white-space: nowrap;
   }
+  .radar-anim-toggle:disabled { opacity: 0.55; cursor: default; }
   /* Tighter spacing than the shared .curve-cap/.chart-header rules give
      other panels -- the radar panel stacks a caption, a map, AND a
      whole second chart below all of that, so it needs to claw back
@@ -1133,7 +1140,7 @@
     <div class="radar-map" id="radarMap"></div>
     <div class="radar-map-status hidden" id="radarMapStatus">
       <span id="radarMapStatusText"></span>
-      <button type="button" class="radar-anim-toggle hidden" id="radarAnimToggle" aria-label="Pause radar loop"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
+      <button type="button" class="radar-anim-toggle hidden" id="radarAnimToggle"></button>
     </div>
     <!-- Swipe left for tomorrow's own Rain & Sky chart -- a second,
          independent instance of the exact swipe mechanism the Waves &
@@ -4204,8 +4211,7 @@
   const RADAR_ANIM_FRAME_COUNT = 11;
   const RADAR_ANIM_STEP_MIN = 6;
   const RADAR_ANIM_FRAME_MS = 500; // how long each frame holds during playback
-  const RADAR_ANIM_LATEST_HOLD_MS = 1500; // extra pause on the latest frame before looping back to oldest
-  const radarReducedMotionMql = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const RADAR_ANIM_LATEST_HOLD_MS = 2000; // extra pause on the latest frame before looping back to oldest, so the end of the loop is actually readable
   // Adds one radar overlay layer to the map and resolves ONCE this view's
   // tiles have either genuinely loaded or it's safe to give up on them
   // (whichever comes first) -- the shared machinery buildRadarMap's own
@@ -4251,6 +4257,17 @@
     }
     statusEl.classList.remove('hidden');
   }
+  // Shown the instant buildRadarMap starts (before Leaflet's even
+  // loaded) so there's never a silent few-second gap of a blank base
+  // map with no stamp -- showRadarStatus/showRadarLoading's own later
+  // calls overwrite this same text node once a real frame (or a real
+  // failure) is known.
+  function showRadarLoading() {
+    const statusEl = $('radarMapStatus');
+    $('radarMapStatusText').textContent = 'Loading radar\u2026';
+    statusEl.classList.remove('is-error');
+    statusEl.classList.remove('hidden');
+  }
   // ---------- Radar motion loop (section 6: same free NOAA source, no
   // extra service/key) ----------
   // Enhancement only, layered on top of the already-showing latest NOAA
@@ -4260,8 +4277,14 @@
   let radarAnimFrames = null; // oldest-first; last entry is the already-built latest-frame layer
   let radarAnimIndex = -1;
   let radarAnimTimer = null;
-  let radarAnimAvailable = false; // true once >=1 history frame actually loaded
-  let radarAnimWantsPlaying = true; // user intent via the play/pause toggle -- reseeded each time a fresh loop is built
+  let radarAnimAvailable = false; // true once the history-frame preload settled with >=1 usable frame
+  let radarAnimFailed = false; // true once the preload settled with NOTHING usable -- distinct from "still loading," so the toggle can say so instead of just staying hidden forever
+  // 'now' (default: static latest frame, always paused -- Radar never
+  // auto-plays) or 'history' (looping the last hour). Explicit user
+  // intent, not inferred from whether a timer happens to exist right
+  // now -- reseeded to 'now' on every fresh render (see
+  // teardownRadarAnimation), never carried over from a previous beach.
+  let radarAnimMode = 'now';
   let radarPanelIntersecting = false;
   function radarFrameTimeParam(d) { return d.toISOString().replace(/\.\d+Z$/, 'Z'); }
   // Parses a WMS time Dimension's PnYnMnDTnHnMnS duration -- only the
@@ -4355,20 +4378,30 @@
   }
   function updateRadarAnimToggle() {
     const btn = $('radarAnimToggle');
-    if (!radarAnimAvailable) { btn.classList.add('hidden'); return; }
+    if (!radarAnimAvailable && !radarAnimFailed) { btn.classList.add('hidden'); return; }
     btn.classList.remove('hidden');
-    const playing = !!radarAnimTimer;
-    btn.setAttribute('aria-label', playing ? 'Pause radar loop' : 'Play radar loop');
-    btn.querySelector('svg').innerHTML = playing
-      ? '<path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/>'
-      : '<path d="M8 5v14l11-7z" fill="currentColor"/>';
+    if (radarAnimFailed) {
+      btn.disabled = true;
+      btn.textContent = 'History unavailable';
+      btn.setAttribute('aria-label', 'Radar history unavailable');
+      return;
+    }
+    btn.disabled = false;
+    const inHistory = radarAnimMode === 'history';
+    btn.textContent = inHistory ? '\u25a0 Now' : '\u25b6 History';
+    btn.setAttribute('aria-label', inHistory ? 'Stop radar history, return to the current frame' : 'Play the last hour of radar history');
   }
   // Single source of truth for whether the loop should be ticking right
   // now, re-run from every place any input to that decision can change
   // (built, panel scrolled in/out, tab hidden/shown, user toggle) --
   // same pattern renderLiveOceanPanel's own oceanSyncLoopState uses.
+  // Driven entirely by radarAnimMode, never by whether a timer happens
+  // to already exist -- the old version read `!radarAnimTimer` as the
+  // toggle's own intent, which made the running/stopped state depend on
+  // incidental timing instead of an explicit choice (the likely cause
+  // of the loop never visibly starting on desktop Chrome).
   function radarSyncAnimState() {
-    const shouldRun = radarAnimAvailable && radarAnimWantsPlaying && radarPanelIntersecting && !document.hidden;
+    const shouldRun = radarAnimMode === 'history' && radarAnimAvailable && radarPanelIntersecting && !document.hidden;
     if (shouldRun) {
       if (!radarAnimTimer) scheduleNextRadarFrame(radarAnimIndex === radarAnimFrames.length - 1 ? RADAR_ANIM_LATEST_HOLD_MS : RADAR_ANIM_FRAME_MS);
     } else if (radarAnimTimer) {
@@ -4390,34 +4423,55 @@
     showRadarStatus(false, frame.time);
     radarSyncAnimState();
   }
+  // Jumps straight to the latest frame, bypassing wherever mid-loop
+  // playback currently sits -- Tap Now always means current immediately,
+  // never "paused wherever it happened to be."
+  function jumpRadarAnimToLatest() {
+    if (!radarAnimFrames) return;
+    const latestIndex = radarAnimFrames.length - 1;
+    if (radarAnimIndex !== latestIndex) {
+      if (radarAnimIndex >= 0) radarAnimFrames[radarAnimIndex].layer.setOpacity(0);
+      radarAnimIndex = latestIndex;
+      radarAnimFrames[latestIndex].layer.setOpacity(RADAR_OVERLAY_OPACITY);
+    }
+    showRadarStatus(false, radarAnimFrames[latestIndex].time);
+  }
   function teardownRadarAnimation() {
     if (radarAnimTimer) { clearTimeout(radarAnimTimer); radarAnimTimer = null; }
     radarAnimFrames = null;
     radarAnimIndex = -1;
     radarAnimAvailable = false;
-    radarAnimWantsPlaying = !radarReducedMotionMql.matches;
+    radarAnimFailed = false;
+    radarAnimMode = 'now'; // a fresh render (new beach, periodic refresh) always reopens on Now, paused
     updateRadarAnimToggle();
   }
   $('radarAnimToggle').addEventListener('click', () => {
-    radarAnimWantsPlaying = !radarAnimTimer;
+    if (radarAnimFailed) return; // disabled; nothing to toggle
+    if (radarAnimMode === 'history') {
+      radarAnimMode = 'now';
+      jumpRadarAnimToLatest();
+    } else {
+      radarAnimMode = 'history';
+    }
     radarSyncAnimState();
   });
   document.addEventListener('visibilitychange', radarSyncAnimState);
   // Preloads the history frames (fire-and-forget from buildRadarMap, once
   // the latest frame is already showing) and, once at least one of them
-  // actually loaded, starts the loop. "nothing loads before Radar opens"
-  // is already satisfied -- this only ever runs from inside buildRadarMap,
-  // itself gated on the panel having been scrolled into view at least
-  // once. If every history frame fails, this just leaves the static
-  // latest frame exactly as it already was -- no banner, no partial loop.
+  // actually loaded, unhides the History toggle (never starts the loop
+  // itself -- Radar never auto-plays, see radarAnimMode). This only ever
+  // runs from inside buildRadarMap, itself gated on the panel having
+  // been scrolled into view at least once. If every history frame
+  // fails, radarAnimFailed flips true so the toggle says so explicitly
+  // instead of silently staying hidden forever.
   // capTimes: the real frame times from fetchRadarCapabilitiesTimes,
   // already resolved by the caller (buildRadarMap) before this runs.
   // Without them there's nothing real to label history frames with, so
-  // this stays off entirely rather than animating against guessed times
-  // -- same choice showRadarStatus makes for the single latest frame.
+  // this counts as a failure too rather than animating against guessed
+  // times -- same choice showRadarStatus makes for the single latest frame.
   async function buildRadarAnimation(st, myRenderToken, latestLayer, capTimes) {
     if (myRenderToken !== radarRenderToken || !radarMap) return;
-    if (!capTimes || !capTimes.length) return;
+    if (!capTimes || !capTimes.length) { radarAnimFailed = true; updateRadarAnimToggle(); return; }
     const latestRealTime = capTimes[capTimes.length - 1];
     // Step back from the REAL latest frame time, not the local clock
     // (which runs a few minutes ahead of it), then snap each target to
@@ -4444,11 +4498,13 @@
       return;
     }
     const historyFrames = results.filter(Boolean);
-    if (!historyFrames.length) return;
+    if (!historyFrames.length) { radarAnimFailed = true; updateRadarAnimToggle(); return; }
     radarAnimFrames = historyFrames.concat([{ layer: latestLayer, time: latestRealTime }]);
     radarAnimIndex = radarAnimFrames.length - 1; // the latest frame, already visible, is where playback starts
     radarAnimAvailable = true;
-    radarAnimWantsPlaying = !radarReducedMotionMql.matches; // respect prefers-reduced-motion: don't auto-play, but the toggle still works
+    // radarAnimMode is still 'now' here -- this only unhides the toggle
+    // (via radarSyncAnimState -> updateRadarAnimToggle), it never starts
+    // the loop on its own.
     radarSyncAnimState();
   }
   // The actual Leaflet load + both tile layers -- split out of
@@ -4459,7 +4515,10 @@
   // treatment: a fresh page load was requesting these tiles (and
   // blocking the load bar on them) for a screen nobody had opened yet.
   async function buildRadarMap(st, myRenderToken) {
-    if (Number.isFinite(st.lat) && Number.isFinite(st.lon)) await loadLeaflet();
+    // Shown before the (possibly slow) Leaflet script load even starts --
+    // the whole point is covering the gap between "panel opened" and
+    // "first real frame," not just the tile fetch at the end of it.
+    if (Number.isFinite(st.lat) && Number.isFinite(st.lon)) { showRadarLoading(); await loadLeaflet(); }
     if (myRenderToken === radarRenderToken && typeof L !== 'undefined' && Number.isFinite(st.lat) && Number.isFinite(st.lon)) {
       try {
         const el = $('radarMap');
