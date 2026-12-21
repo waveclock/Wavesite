@@ -2225,6 +2225,18 @@
     const poster = box && box.querySelector('.cam-poster');
     if (poster) poster.classList.add('is-hidden');
   }
+  // Re-shows it -- used by switchLiveVideoFeed when a tap on the Live
+  // Video map's own pins loads a different feed into the SAME already-
+  // built player (see its own comment): that's a real load, same brief
+  // blank/buffering gap as the first build, so it deserves the same
+  // cover. createCamPlayer's own onStateChange already fires again for
+  // this newly-loaded video and calls hideCamPoster once it's actually
+  // PLAYING, same as the first build -- no separate hide call needed here.
+  function showCamPoster(cam) {
+    const box = $(cam.boxId);
+    const poster = box && box.querySelector('.cam-poster');
+    if (poster) poster.classList.remove('is-hidden');
+  }
 
   async function createCamPlayer(cam) {
     if (cam.player || cam.playerFailed) return;
@@ -3143,6 +3155,12 @@
     LIVE_VIDEO_SLOT.ytId = ytId;
     const cap = $('liveVideoPanel').querySelector('.curve-cap');
     cap.textContent = liveVideoCamLabel(ytId) || town.title;
+    // Same brief buffering gap as the first build -- only worth covering
+    // when there's a real player to report back PLAYING and hide it
+    // again (see showCamPoster's own comment); the plain-iframe fallback
+    // (cam.playerFailed) has no such signal, so it's left alone, same as
+    // every other swap-in-place path on this page.
+    if (LIVE_VIDEO_SLOT.player && !LIVE_VIDEO_SLOT.playerFailed) showCamPoster(LIVE_VIDEO_SLOT);
     ensureCamPlaying(LIVE_VIDEO_SLOT);
     highlightLiveVideoMarker(ytId);
   }
