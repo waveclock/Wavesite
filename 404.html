@@ -763,7 +763,12 @@
      assumes the frame IS the video's shape. Pinch/pan need no changes:
      they measure the overlay's live size on every move. */
   .beach-cam-frame.is-fullscreen {
-    position: fixed; z-index: 1000; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    /* 2000, not 1000 -- same fix as .save-overlay above and for the same
+       reason: Leaflet's own zoom controls sit at z-index 1000 by default
+       (.leaflet-top/.leaflet-bottom), which tied with this frame's old
+       1000 and let the Live Video map's zoom buttons/attribution render
+       on TOP of the fullscreened video (a live report caught this). */
+    position: fixed; z-index: 2000; top: 50%; left: 50%; transform: translate(-50%, -50%);
     width: min(100vw, calc(100vh * 16 / 9)); width: min(100vw, calc(100dvh * 16 / 9));
     margin: 0; border: 0; border-radius: 0; background: #000;
     box-shadow: 0 0 0 100vmax #000;
@@ -2398,17 +2403,34 @@
     const path = encodeURIComponent(customScreenImagePath(deviceId, n));
     return 'https://firebasestorage.googleapis.com/v0/b/' + STORAGE_BUCKET + '/o/' + path + '?alt=media';
   }
+  // Same object, but the bare metadata endpoint (no ?alt=media) instead
+  // of the download one -- a small JSON blob (name/size/contentType/...)
+  // instead of the full image bytes.
+  function customScreenMetadataUrl(deviceId, n) {
+    const path = encodeURIComponent(customScreenImagePath(deviceId, n));
+    return 'https://firebasestorage.googleapis.com/v0/b/' + STORAGE_BUCKET + '/o/' + path;
+  }
   // A missing screen (never designed, or designed but never published)
   // is a normal, expected state -- same "404 just means nothing there
   // yet" treatment fetchDeviceLocation already uses -- so this resolves
   // to false rather than throwing, letting renderCustomScreens skip it
   // silently instead of surfacing a spurious error for every owner who
-  // simply hasn't filled in all 3 slots. HEAD rather than a real GET:
-  // this only decides whether the panel/nav-tile should show at all, so
-  // it shouldn't itself pay for downloading the (up to 3) full PNGs --
-  // the <img> tags built below fetch the actual bytes, lazily.
+  // simply hasn't filled in all 3 slots.
+  //
+  // This GETs the small metadata JSON above rather than a HEAD on the
+  // ?alt=media download URL (what this used to do) -- confirmed live
+  // against the real bucket that HEAD on the download endpoint omits
+  // Access-Control-Allow-Origin from its actual response even though its
+  // own CORS preflight claims HEAD is allowed, so the browser's fetch()
+  // rejected with a CORS error on every single slot check, which is
+  // exactly what made every visitor's custom screens vanish the moment
+  // this shipped. The metadata endpoint sends the right CORS header on
+  // both a real 200 and a real 404, verified the same way, and its
+  // response is a couple hundred bytes either way -- still far cheaper
+  // than downloading the (up to 3) full PNGs just to ask "does this
+  // exist." The <img> tags built below fetch the actual bytes, lazily.
   async function customScreenExists(deviceId, n) {
-    const r = await fetch(customScreenImageUrl(deviceId, n), { method: 'HEAD' });
+    const r = await fetch(customScreenMetadataUrl(deviceId, n));
     return r.ok;
   }
   // Takes `st` only to match every other SCREENS entry's render(st)
