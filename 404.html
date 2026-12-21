@@ -2183,7 +2183,18 @@
   // settled, is a no-op) -- same "never restart what's already there"
   // guard the old direct-iframe-src version used, just moved up a layer
   // now that there's a real player object to check instead of a src
-  // string.
+  // string. Deliberately NOT called from renderBeachCam/renderLiveVideoPanel
+  // themselves -- those run for every screen on every page load/refresh,
+  // so building (and autoplaying) a live YouTube player there would mean
+  // every visit downloads and plays 2 beach cams + a live video feed even
+  // for someone who never swipes to look at any of them. Instead this is
+  // only ever called from a trigger that means a visitor is actually
+  // looking at the screen: the panel's own IntersectionObserver (first
+  // scroll into view), or a direct touch on it (setupCamPan's touchstart,
+  // openCamFullscreen) as a safety net in case that observer's threshold
+  // hasn't fired yet. ensureCamPlaying still runs unconditionally from the
+  // render functions -- cheap/no-op until a player exists, and what swaps
+  // an already-built player to a newly picked video.
   async function createCamPlayer(cam) {
     if (cam.player || cam.playerFailed) return;
     try {
@@ -2241,8 +2252,11 @@
         const camForSlot = town && town.cams[i];
         if (camForSlot) {
           slot.ytId = camForSlot.ytId;
-          createCamPlayer(slot); // only ever builds it once -- see its own comment
-          ensureCamPlaying(slot); // covers returning here after stopVideo() below, and loading a new town's video into an already-built player
+          // No createCamPlayer() here -- see its own comment. Nothing to
+          // do yet if the panel's never been visible; ensureCamPlaying is
+          // a no-op until a player exists, and is what swaps an already-
+          // built player (panel already seen) to this town's video.
+          ensureCamPlaying(slot);
         } else if (slot.player && typeof slot.player.stopVideo === 'function') {
           // "Change beach" to somewhere with no cam, or to a single-cam
           // town leaving this slot unused -- stopVideo() cancels loading/
@@ -2270,19 +2284,23 @@
     BEACH_CAM_SLOTS.forEach((slot, i) => { if (activeBeachTown.cams[i]) ensureCamPlaying(slot); });
   }, 25000);
 
-  // Resumes whichever camera(s) just scrolled back into view -- the
-  // most likely real-world cause of a stopped video is a mobile browser
-  // throttling it while this screen was off-screen, so catching it
-  // right as the visitor actually looks at it again matters more than
-  // the periodic poll above ever could on its own. A fully hidden panel
-  // (anywhere with no live cam) has no box at all, so it's never
-  // reported as intersecting -- nothing to gate on beach here beyond the
-  // same activeBeachTown check the poll above uses.
+  // Builds each camera the FIRST time this screen actually scrolls into
+  // view (see createCamPlayer's own comment on why that's deferred this
+  // far), and also resumes whichever camera(s) just scrolled back into
+  // view on a later visit -- the most likely real-world cause of a
+  // stopped video is a mobile browser throttling it while this screen was
+  // off-screen, so catching it right as the visitor actually looks at it
+  // again matters more than the periodic poll above ever could on its
+  // own. A fully hidden panel (anywhere with no live cam) has no box at
+  // all, so it's never reported as intersecting -- nothing to gate on
+  // beach here beyond the same activeBeachTown check the poll above uses.
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(entries => {
       entries.forEach(entry => {
         if (!entry.isIntersecting || !activeBeachTown) return;
-        BEACH_CAM_SLOTS.forEach((slot, i) => { if (activeBeachTown.cams[i]) ensureCamPlaying(slot); });
+        BEACH_CAM_SLOTS.forEach((slot, i) => {
+          if (activeBeachTown.cams[i]) { createCamPlayer(slot); ensureCamPlaying(slot); }
+        });
       });
     }, { threshold: 0.5 }).observe($('beachCamPanel'));
   }
@@ -2665,6 +2683,28 @@
   // which is exactly the case that always worked.
   let songListPlayer = null;
   let songListRenderSeq = 0; // bumps on every render, so an older render still awaiting the player never overwrites a newer one
+  // Defers actually building the player (the YouTube IFrame API script +
+  // a real YT.Player, see buildSongListPlayer) until this screen has
+  // actually been scrolled into view at least once -- see
+  // renderSongListPanel's own comment on why. songListPendingBuild holds
+  // the latest entry/seq a key-change queued up while not yet visible;
+  // songListPanelVisible latches true forever the first time the panel's
+  // own IntersectionObserver sees it, so every later key change builds
+  // immediately, same as before this screen had a lazy-load at all.
+  // songListBuildSeq is its OWN counter, separate from songListRenderSeq
+  // -- it only bumps when a key change actually queues a new pending
+  // build, never on a harmless no-op re-render (the periodic refresh,
+  // pageshow/visibilitychange) with the same pick. Reusing
+  // songListRenderSeq here was a real bug: a pending build can now sit
+  // queued for an arbitrarily long time (however long until the visitor
+  // actually scrolls to this screen), and any unrelated re-render in that
+  // window bumps songListRenderSeq, which made buildSongListForEntry's
+  // own staleness check wrongly treat a perfectly good queued build as
+  // superseded -- the player got built, but cuePlaylist/setLoop never
+  // ran, leaving the screen open with nothing selected.
+  let songListPanelVisible = false;
+  let songListPendingBuild = null;
+  let songListBuildSeq = 0;
   function freshSongListHolder() {
     if (songListPlayer) { try { songListPlayer.destroy(); } catch (e) {} songListPlayer = null; }
     const wrap = $('songListPanel').querySelector('.video-embed-frame');
@@ -2847,13 +2887,65 @@
       songListPlayer = player;
     }));
   }
+  // Does the actual heavy lifting a key change queues up (see
+  // renderSongListPanel/songListPendingBuild) -- split out so it can run
+  // either immediately (panel already visible) or later, once the panel's
+  // own IntersectionObserver finally sees it.
+  async function buildSongListForEntry(entry, seq) {
+    try {
+      const player = await buildSongListPlayer();
+      if (seq !== songListBuildSeq) return; // a newer key change queued its own build while this one was still loading the player
+      if (entry.kind === 'video') {
+        // A single video treated as its own 1-item playlist (an
+        // array of one video ID, not a real playlist ID) is what
+        // makes setLoop actually apply -- it has no effect on a
+        // lone video loaded on its own.
+        player.setLoop(true);
+        player.cuePlaylist([entry.id]);
+      } else {
+        // No setShuffle -- YouTube mostly ignores it; the track
+        // list's own Shuffle button does it reliably instead.
+        player.cuePlaylist({ listType: 'playlist', list: entry.id });
+        loadSongTracks(player);
+      }
+    } catch (err) {
+      if (seq !== songListBuildSeq) return;
+      // The Player API didn't load/init in time -- fall back to the
+      // plain embed URL, replacing whatever the half-built player
+      // left behind in the frame.
+      const wrap = freshSongListHolder();
+      const fallback = document.createElement('iframe');
+      fallback.id = 'songListFrame';
+      fallback.title = 'Beach playlist';
+      fallback.allow = 'autoplay; encrypted-media';
+      fallback.allowFullscreen = true;
+      fallback.loading = 'lazy';
+      fallback.src = songListEmbedSrc(entry);
+      wrap.innerHTML = '';
+      wrap.appendChild(fallback);
+    }
+  }
+  function maybeBuildSongList() {
+    if (!songListPanelVisible || !songListPendingBuild) return;
+    const { entry, seq } = songListPendingBuild;
+    songListPendingBuild = null;
+    buildSongListForEntry(entry, seq);
+  }
   // No autoplay param at all -- YouTube's own native play button inside
   // the iframe is what makes this playable WITH sound in the first
   // place (autoplay is only ever allowed muted; see this feature's own
   // product discussion). The one-time dataset guard stops the periodic
   // re-render (openTide runs every few hours, see its own setInterval)
   // from resetting src -- and restarting whatever's mid-playback -- when
-  // nothing has actually changed since the last render.
+  // nothing has actually changed since the last render. Building the
+  // actual player is deferred (see songListPendingBuild/maybeBuildSongList)
+  // until this screen's own IntersectionObserver confirms it's actually
+  // been scrolled into view -- this render function runs for every tag on
+  // every page load/refresh, so eagerly building a player here would mean
+  // downloading YouTube's IFrame API and cueing a playlist even for a
+  // visitor who never opens Song List. The caption/title update below
+  // stays eager either way -- cheap (one oEmbed fetch, no iframe), and is
+  // what the home screen's nav tile preview shows (see renderNavGrid).
   async function renderSongListPanel(st) {
     const panel = $('songListPanel');
     if (!tagId && !previewDeviceId) { panel.classList.add('hidden'); return; } // neither identity available -- shouldn't really happen, boot() already 404s this case
@@ -2864,8 +2956,13 @@
       const entry = screens.find(s => s.type === 'songList');
       if (!entry || !entry.id || (entry.kind !== 'video' && entry.kind !== 'playlist')) {
         // Removed -- also stop whatever was playing, not just hide it
-        // (a hidden player keeps playing audio otherwise).
+        // (a hidden player keeps playing audio otherwise). Bumping
+        // songListBuildSeq here too invalidates a build that's still
+        // in flight (awaiting buildSongListPlayer) for whatever used to
+        // be picked, so it can't cue a now-removed pick after the fact.
         if (panel.dataset.songKey) { freshSongListHolder(); delete panel.dataset.songKey; }
+        songListPendingBuild = null;
+        songListBuildSeq++;
         panel.classList.add('hidden');
         return;
       }
@@ -2874,38 +2971,8 @@
         panel.dataset.songKey = key;
         const cap = panel.querySelector('.curve-cap');
         cap.textContent = 'Tap play for some beach music';
-        try {
-          const player = await buildSongListPlayer();
-          if (seq !== songListRenderSeq) return;
-          if (entry.kind === 'video') {
-            // A single video treated as its own 1-item playlist (an
-            // array of one video ID, not a real playlist ID) is what
-            // makes setLoop actually apply -- it has no effect on a
-            // lone video loaded on its own.
-            player.setLoop(true);
-            player.cuePlaylist([entry.id]);
-          } else {
-            // No setShuffle -- YouTube mostly ignores it; the track
-            // list's own Shuffle button does it reliably instead.
-            player.cuePlaylist({ listType: 'playlist', list: entry.id });
-            loadSongTracks(player);
-          }
-        } catch (err) {
-          if (seq !== songListRenderSeq) return;
-          // The Player API didn't load/init in time -- fall back to the
-          // plain embed URL, replacing whatever the half-built player
-          // left behind in the frame.
-          const wrap = freshSongListHolder();
-          const fallback = document.createElement('iframe');
-          fallback.id = 'songListFrame';
-          fallback.title = 'Beach playlist';
-          fallback.allow = 'autoplay; encrypted-media';
-          fallback.allowFullscreen = true;
-          fallback.loading = 'lazy';
-          fallback.src = songListEmbedSrc(entry);
-          wrap.innerHTML = '';
-          wrap.appendChild(fallback);
-        }
+        songListPendingBuild = { entry, seq: ++songListBuildSeq };
+        maybeBuildSongList();
         fetchYoutubeTitleClient(entry.kind, entry.id).then((title) => {
           if (title && panel.dataset.songKey === key) { cap.textContent = title; renderNavGrid(); }
         });
@@ -2914,6 +2981,24 @@
     } catch (err) {
       if (seq === songListRenderSeq) panel.classList.add('hidden');
     }
+  }
+
+  // Latches songListPanelVisible true the first time this screen is
+  // actually scrolled into view, and builds whatever key change is
+  // sitting in songListPendingBuild (see renderSongListPanel's own
+  // comment on why that build is deferred this far).
+  if ('IntersectionObserver' in window) {
+    new IntersectionObserver(entries => {
+      entries.forEach(entry => {
+        if (!entry.isIntersecting) return;
+        songListPanelVisible = true;
+        maybeBuildSongList();
+      });
+    }, { threshold: 0.1 }).observe($('songListPanel'));
+  } else {
+    // No IntersectionObserver support -- fall back to the old eager
+    // behavior rather than never building the player at all.
+    songListPanelVisible = true;
   }
 
   // Coming BACK to this page -- the phone's back gesture from More
@@ -2977,8 +3062,10 @@
         });
       }
       panel.classList.remove('hidden');
-      createCamPlayer(slot); // builds once; later calls are no-ops
-      ensureCamPlaying(slot); // loads a changed video into the existing player, or restarts a stopped one
+      // No createCamPlayer() here -- see its own comment; the panel's own
+      // IntersectionObserver below builds it the first time this screen
+      // is actually scrolled into view.
+      ensureCamPlaying(slot); // no-op until a player exists; otherwise loads a changed video into the existing player, or restarts a stopped one
       ensureLiveVideoMap(st); // fire-and-forget -- a missing/failed map never holds up the video itself
     } catch (err) {
       panel.classList.add('hidden');
@@ -3049,15 +3136,25 @@
   }
   // A tap on the video (it can't reach YouTube's own controls) is a clear
   // "I'm looking at this" -- nudge it, same as a touch on a beach cam.
-  $('liveVideoOverlay').addEventListener('touchstart', () => { if (liveVideoActive) ensureCamPlaying(LIVE_VIDEO_SLOT); }, { passive: true });
-  $('liveVideoOverlay').addEventListener('click', () => { if (liveVideoActive) ensureCamPlaying(LIVE_VIDEO_SLOT); });
+  // createCamPlayer is a safety net here (see its own comment): the
+  // IntersectionObserver below is the normal trigger, this just covers a
+  // touch landing before that observer's threshold has fired.
+  $('liveVideoOverlay').addEventListener('touchstart', () => { if (liveVideoActive) { createCamPlayer(LIVE_VIDEO_SLOT); ensureCamPlaying(LIVE_VIDEO_SLOT); } }, { passive: true });
+  $('liveVideoOverlay').addEventListener('click', () => { if (liveVideoActive) { createCamPlayer(LIVE_VIDEO_SLOT); ensureCamPlaying(LIVE_VIDEO_SLOT); } });
   // Same stall net as the beach cams' own 25s poll.
   setInterval(() => {
     if (liveVideoActive && !$('liveVideoPanel').classList.contains('hidden')) ensureCamPlaying(LIVE_VIDEO_SLOT);
   }, 25000);
+  // Builds the player the FIRST time this screen actually scrolls into
+  // view (see createCamPlayer's own comment), and resumes it on a later
+  // visit the same way the beach cams' own observer does.
   if ('IntersectionObserver' in window) {
     new IntersectionObserver(entries => {
-      entries.forEach(entry => { if (entry.isIntersecting && liveVideoActive) ensureCamPlaying(LIVE_VIDEO_SLOT); });
+      entries.forEach(entry => {
+        if (!entry.isIntersecting || !liveVideoActive) return;
+        createCamPlayer(LIVE_VIDEO_SLOT);
+        ensureCamPlaying(LIVE_VIDEO_SLOT);
+      });
     }, { threshold: 0.5 }).observe($('liveVideoPanel'));
   }
 
@@ -3117,7 +3214,11 @@
     }
 
     overlayEl.addEventListener('touchstart', e => {
-      ensureCamPlaying(cam); // a touch on this camera is a clear signal someone's looking at it right now
+      // createCamPlayer is a safety net (see its own comment) in case this
+      // fires before the panel's own IntersectionObserver has -- a touch
+      // on this camera is a clear signal someone's looking at it right now.
+      createCamPlayer(cam);
+      ensureCamPlaying(cam);
       if (e.touches.length === 2) beginPinch(e.touches);
       else if (e.touches.length === 1) beginPan(e.touches[0]);
     }, { passive: true });
@@ -3191,6 +3292,7 @@
     camFsBox = box;
     box.classList.add('is-fullscreen');
     document.body.classList.add('cam-fs-open');
+    createCamPlayer(cam); // safety net -- see its own comment
     ensureCamPlaying(cam);
     const root = document.documentElement;
     const req = root.requestFullscreen || root.webkitRequestFullscreen;
