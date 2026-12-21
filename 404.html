@@ -118,21 +118,29 @@
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     -webkit-text-size-adjust: 100%;
-    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
-    max-width: 560px; margin: 0 auto;
   }
   button, input { font: inherit; color: inherit; }
   .hidden { display: none !important; }
 
+  /* The readable-width padding used to live on body itself, toggled off
+     via body.tide-active once #tide needed to go edge-to-edge. That made
+     body's own box jump from a narrow centered column to the full
+     viewport the instant tide opened -- invisible on phones (where the
+     column was already ~viewport-width) but a huge desktop layout shift
+     (CLS), since body itself was the element resizing. body now stays
+     full-width/no-padding at all times -- #picker and #notfound carry
+     that same padding/max-width directly instead, exactly the way each
+     .snap-panel inside #tide already carries its own (see below), so
+     nothing about body's box ever changes when tide opens. */
+  #picker, #notfound {
+    padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+    max-width: 560px; margin: 0 auto;
+  }
   /* reel-style scroll-snap: #tide becomes the scrollable/snapping
      container (full viewport height, edge to edge) while each panel
      inside it carries the readable-width padding body used to provide
      on its own -- see the HTML comment above #tide for why it's
-     structured this way. body.tide-active (toggled in JS exactly where
-     #tide's own hidden class already is) hands that space over; the
-     picker/not-found screens are untouched, body keeps its normal
-     padding for them. */
-  body.tide-active { padding: 0; max-width: none; }
+     structured this way. */
   #tide.snap-scroll {
     height: 100dvh; overflow-y: auto; scroll-snap-type: y mandatory;
     -webkit-overflow-scrolling: touch; scrollbar-width: none;
@@ -2372,18 +2380,22 @@
   function customScreenImagePath(deviceId, n) {
     return n === 1 ? ('designs/' + deviceId + '.png') : ('designs/' + deviceId + '_' + n + '.png');
   }
+  function customScreenImageUrl(deviceId, n) {
+    const path = encodeURIComponent(customScreenImagePath(deviceId, n));
+    return 'https://firebasestorage.googleapis.com/v0/b/' + STORAGE_BUCKET + '/o/' + path + '?alt=media';
+  }
   // A missing screen (never designed, or designed but never published)
   // is a normal, expected state -- same "404 just means nothing there
   // yet" treatment fetchDeviceLocation already uses -- so this resolves
-  // to null rather than throwing, letting renderCustomScreens skip it
+  // to false rather than throwing, letting renderCustomScreens skip it
   // silently instead of surfacing a spurious error for every owner who
-  // simply hasn't filled in all 3 slots.
-  async function fetchCustomScreenBlob(deviceId, n) {
-    const path = encodeURIComponent(customScreenImagePath(deviceId, n));
-    const url = 'https://firebasestorage.googleapis.com/v0/b/' + STORAGE_BUCKET + '/o/' + path + '?alt=media';
-    const r = await fetch(url);
-    if (!r.ok) return null;
-    return await r.blob();
+  // simply hasn't filled in all 3 slots. HEAD rather than a real GET:
+  // this only decides whether the panel/nav-tile should show at all, so
+  // it shouldn't itself pay for downloading the (up to 3) full PNGs --
+  // the <img> tags built below fetch the actual bytes, lazily.
+  async function customScreenExists(deviceId, n) {
+    const r = await fetch(customScreenImageUrl(deviceId, n), { method: 'HEAD' });
+    return r.ok;
   }
   // Takes `st` only to match every other SCREENS entry's render(st)
   // signature -- the real key here is linkedDeviceId (module-level,
@@ -2394,17 +2406,24 @@
     const panel = $('customScreensPanel');
     if (!linkedDeviceId) { panel.classList.add('hidden'); return; }
     try {
-      const blobs = await Promise.all([1, 2, 3].map(n => fetchCustomScreenBlob(linkedDeviceId, n)));
-      const published = blobs.filter(Boolean);
-      if (!published.length) { panel.classList.add('hidden'); return; }
+      const exists = await Promise.all([1, 2, 3].map(n => customScreenExists(linkedDeviceId, n)));
+      const slots = [1, 2, 3].filter((n, i) => exists[i]);
+      if (!slots.length) { panel.classList.add('hidden'); return; }
       const list = $('customScreensList');
       list.innerHTML = '';
-      published.forEach(blob => {
+      slots.forEach(n => {
         const frame = document.createElement('div');
         frame.className = 'custom-screen-frame';
         const img = document.createElement('img');
-        img.src = URL.createObjectURL(blob);
+        img.src = customScreenImageUrl(linkedDeviceId, n);
+        img.loading = 'lazy';
+        img.decoding = 'async';
         img.alt = 'Custom screen on your Wave Clock';
+        // Defensive only -- covers the rare race where the HEAD above
+        // succeeded but this slot's real GET later 404s (e.g. it was
+        // deleted in between): hide just this frame rather than the
+        // whole panel, since the other slots are still good.
+        img.onerror = () => frame.remove();
         frame.appendChild(img);
         list.appendChild(frame);
       });
@@ -3519,7 +3538,6 @@
   async function openTide(st) {
     current = st;
     $('picker').classList.add('hidden'); $('tide').classList.remove('hidden');
-    document.body.classList.add('tide-active');
     $('tide').scrollTo(0, 0); // always land back on the home panel (first in the reel), not wherever the scroll-snap was left
     // All started together rather than one after another -- nothing here
     // actually depends on another screen's own fetch (each calls its own
@@ -4623,7 +4641,6 @@
 
   function openPicker() {
     $('tide').classList.add('hidden'); $('picker').classList.remove('hidden');
-    document.body.classList.remove('tide-active');
     $('pickerIntro').classList.remove('hidden');
     // The banner + "keep current beach" option only make sense when
     // there's an existing registration to show/keep -- i.e. reached via
@@ -4709,7 +4726,6 @@
   // when hasExisting showed this button in the first place.
   $('keepBtn').addEventListener('click', () => {
     $('picker').classList.add('hidden'); $('tide').classList.remove('hidden');
-    document.body.classList.add('tide-active');
   });
   // Commits to replacing the current beach -- moves from the step-1
   // choice into the search step, same UI a brand-new tag already starts
