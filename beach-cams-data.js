@@ -167,7 +167,7 @@ const BEACH_CAMS = [
   {
     lat: 29.1190, lon: -81.0029,
     title: 'Port Orange', caption: 'Dunlawton Beach, Daytona Beach Shores',
-    cams: [{ ytId: '3hwTkO_5KXo' }, { ytId: 'p1s7EdZgGvU', caption: 'Ormond Beach' }]
+    cams: [{ ytId: '3hwTkO_5KXo' }, { ytId: 'P3UsFFhbko0', caption: 'Ormond-by-the-Sea Beach' }]
   },
   {
     lat: 38.7210, lon: -75.0760,
@@ -228,13 +228,13 @@ const BEACH_CAMS = [
   },
   {
     lat: 36.38018, lon: -75.83065,
-    title: 'Corolla', caption: 'Corolla Light Resort Beach',
-    cams: [{ ytId: 'MOSuU34v1Go' }, { ytId: 'WEhuDqlxHmM', caption: 'Kitty Hawk Beach' }]
+    title: 'Corolla', caption: 'Nags Head Beach',
+    cams: [{ ytId: 'nqzBqUyaWiM' }, { ytId: 'WEhuDqlxHmM', caption: 'Kitty Hawk Beach' }]
   },
   {
     lat: 41.66077, lon: -71.44998,
     title: 'East Greenwich', caption: "Bowen's Wharf, Newport Harbor",
-    cams: [{ ytId: 'yvJlIBJ5m1o' }, { ytId: 'iRA8zFpjoPc', caption: 'Bonnet Shores Beach, Narragansett' }]
+    cams: [{ ytId: 'yvJlIBJ5m1o' }, { ytId: 'Q6eZVkUKFxo', caption: 'Narragansett Town Beach' }]
   },
   {
     lat: 41.70309, lon: -70.76263,
@@ -263,8 +263,8 @@ const BEACH_CAMS = [
   },
   {
     lat: 29.81263, lon: -85.30368,
-    title: 'Port Saint Joe', caption: 'St. Joseph Bay, Port St. Joe',
-    cams: [{ ytId: 'OdspeiI5UNE' }, { ytId: 'eMsSgbySAds', caption: 'Veterans Memorial Park, Beacon Hill' }]
+    title: 'Port Saint Joe', caption: 'St. Joseph Bay from Gulf County TDC, Port St. Joe',
+    cams: [{ ytId: 'iR8ApmasWoU' }, { ytId: 'YPPzwDP5Mk8', caption: "Toucan's Beachfront, Mexico Beach" }]
   },
   {
     lat: 27.27481, lon: -80.36367,
@@ -308,17 +308,88 @@ const BEACH_CAMS = [
   },
   {
     lat: 34.55555, lon: -77.39913,
-    title: 'Sneads Ferry', caption: 'Bogue Inlet Pier, Emerald Isle',
-    cams: [{ ytId: 'sk8yAd0c1ws' }, { ytId: 'cVRG4zYdUP0', caption: 'Hamlet Avenue Surf Cam, Carolina Beach' }]
+    title: 'Sneads Ferry', caption: 'Rhumbar Waterfront, Beaufort, NC',
+    cams: [{ ytId: 'ATYJsuZqEUU' }, { ytId: 'cVRG4zYdUP0', caption: 'Hamlet Avenue Surf Cam, Carolina Beach' }]
   },
   {
     lat: 41.19875, lon: -73.13308,
     title: 'Stratford', caption: "Water's Edge Resort, Westbrook",
-    cams: [{ ytId: 'qePP4dkyIRA' }, { ytId: '27sq3XQlF8s', caption: 'Boats Inc. Marina, Niantic' }]
+    cams: [{ ytId: 'qePP4dkyIRA' }, { ytId: 'dd0VV9aMcp4', caption: 'Watch Hill Lighthouse, Westerly, RI' }]
   },
   {
     lat: 34.23525, lon: -77.94603,
     title: 'Wilmington', caption: "Johnnie Mercer's Pier South, Wrightsville Beach",
     cams: [{ ytId: 'itXoEFJZtD0' }, { ytId: 'yQG1M1GU_pI', caption: "Johnnie Mercer's Pier North, Wrightsville Beach" }]
+  },
+  // Batch added 2026-12-22 -- 13 popular destination towns, oEmbed- and
+  // is_live-verified that day. Each coordinate is the area the cam(s)
+  // actually show (e.g. Waikiki for Honolulu, La Jolla for San Diego),
+  // same "feature center, not official town hall" convention as e.g.
+  // Edgewater/Captiva above, since these towns are too spread out for
+  // one point to mean "the beach" otherwise.
+  {
+    lat: 39.3643, lon: -74.4229,
+    title: 'Atlantic City', caption: 'Atlantic City Boardwalk',
+    cams: [{ ytId: 'xtd0FFERLUo' }, { ytId: '9-Con09r5jI', caption: 'Margate Fishing Pier Pano East' }]
+  },
+  {
+    lat: 27.9775, lon: -82.8273,
+    title: 'Clearwater Beach', caption: "Frenchy's Clearwater Beach",
+    cams: [{ ytId: 'rxBBRLWF0mM' }, { ytId: '-73LpcdSuSw', caption: "Pier 60 from Jimmy's Crow's Nest" }]
+  },
+  {
+    lat: 28.3200, lon: -80.6076,
+    title: 'Cocoa Beach', caption: 'Port Canaveral / Cape Canaveral Space Coast Live',
+    cams: [{ ytId: 'Jm8wRjD3xVA' }, { ytId: '550p9smwjPM', caption: 'New Smyrna Beach' }]
+  },
+  {
+    lat: 29.2108, lon: -81.0228,
+    title: 'Daytona Beach', caption: 'Dunlawton Beach, Daytona Beach Shores',
+    cams: [{ ytId: '3hwTkO_5KXo' }, { ytId: 'ZCozdEGwkDI', caption: 'Ponce Inlet Beach' }]
+  },
+  {
+    lat: 30.3935, lon: -86.4958,
+    title: 'Destin', caption: 'Destin Harbor, HarborWalk Village',
+    cams: [{ ytId: 'w_ol0TmMWKY' }, { ytId: 'f4HUbpVqnjY', caption: 'Silver Dunes Beach, Destin' }]
+  },
+  {
+    lat: 26.1224, lon: -80.1059,
+    title: 'Fort Lauderdale', caption: 'Elbo Room, Fort Lauderdale Beach',
+    cams: [{ ytId: 'UV94XxNvBdw' }, { ytId: 'cmkAbDUEoyA', caption: 'Hollywood Beach Broadwalk' }]
+  },
+  {
+    lat: 21.2793, lon: -157.8292,
+    title: 'Honolulu', caption: 'Waikiki Beach, Marriott Resort',
+    cams: [{ ytId: 'YN_hKunSIg0' }, { ytId: 'kCPppYpcY_s', caption: 'Park Shore Waikiki, Waikiki Beach' }]
+  },
+  {
+    lat: 33.6553, lon: -118.0004,
+    title: 'Huntington Beach', caption: 'Huntington Beach Pier',
+    cams: [{ ytId: 'mhQjsLBfOoY' }, { ytId: 'YTHMolT2PTM', caption: 'The Wedge, Newport Beach' }]
+  },
+  {
+    lat: 24.5600, lon: -81.8077,
+    title: 'Key West', caption: 'Key West Harbor, Mallory Square',
+    cams: [{ ytId: 'iHJbTrQSZys' }, { ytId: 'GYEdeLtxz6c', caption: 'Duval Street, Key West' }]
+  },
+  {
+    lat: 25.7826, lon: -80.1341,
+    title: 'Miami Beach', caption: 'South Beach, Collins Ave',
+    cams: [{ ytId: 'iRiUgpPb1p0' }, { ytId: 'sI7oCUe1dmo', caption: 'Sunny Isles Beach, Acqualina Resort' }]
+  },
+  {
+    lat: 33.6896, lon: -78.8867,
+    title: 'Myrtle Beach', caption: 'Myrtle Beach Boardwalk',
+    cams: [{ ytId: 'UKtfCDXhCq0' }, { ytId: 'GKOyGoRE0Tg', caption: "Captain's Quarters Resort, Myrtle Beach" }]
+  },
+  {
+    lat: 30.1766, lon: -85.8055,
+    title: 'Panama City Beach', caption: "Sharky's Beachfront, Panama City Beach",
+    cams: [{ ytId: 'EYs8y8gOwf0' }, { ytId: '0pLm61T8qCU', caption: "Pineapple Willy's Pier, Panama City Beach" }]
+  },
+  {
+    lat: 32.8328, lon: -117.2713,
+    title: 'San Diego', caption: 'La Jolla Beach, San Diego',
+    cams: [{ ytId: 'Hs1bzxJe-oc' }, { ytId: '1SbYsth6VQY', caption: 'Ocean Beach, San Diego' }]
   }
 ];
