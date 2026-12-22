@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Privacy — Wave Clock</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="description" content="What WaveClock collects when you order or set up your clock, why, and who sees it. We don't sell your data.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://waveclock.net/privacy.html">
+<meta property="og:title" content="Privacy — Wave Clock">
+<meta property="og:description" content="What WaveClock collects when you order or set up your clock, why, and who sees it. We don't sell your data.">
+<meta property="og:image" content="https://waveclock.net/social_preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Privacy — Wave Clock">
+<meta name="twitter:description" content="What WaveClock collects when you order or set up your clock, why, and who sees it. We don't sell your data.">
+<meta name="twitter:image" content="https://waveclock.net/social_preview.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@400;500;600;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sand: #F1E6CF;
+    --foam: #F8F2E4;
+    --ink: #1F3347;
+    --ink-soft: #4C6478;
+    --coral: #C97456;
+    --coral-dark: #A85C42;
+    --wax: #D9A441;
+    --navy: #2C4A63;
+    --navy-dark: #1B2E3F;
+    --driftwood: #A68A6D;
+    --line: rgba(31, 51, 71, 0.14);
+
+    --display: 'Bungee', system-ui, sans-serif;
+    --heading: 'Fraunces', Georgia, serif;
+    --body: 'Work Sans', -apple-system, sans-serif;
+    --script: 'Caveat', cursive;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--sand);
+    color: var(--ink);
+    font-family: var(--body);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: inherit; }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 28px;
+  }
+
+  section { padding: 64px 0; }
+
+  .kicker {
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--navy);
+    margin: 0 0 10px;
+  }
+
+  h2 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: clamp(26px, 3.4vw, 38px);
+    margin: 0 0 14px;
+    color: var(--ink);
+  }
+
+  .lede {
+    max-width: 62ch;
+    color: var(--ink-soft);
+    font-size: 17px;
+    margin-bottom: 8px;
+  }
+
+  .cta-row { display: flex; gap: 14px; margin-top: 30px; flex-wrap: wrap; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 15px;
+    padding: 14px 26px;
+    border-radius: 999px;
+    text-decoration: none;
+    border: 2px solid var(--ink);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn:focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink);
+  }
+  .btn-ghost:hover { background: rgba(20,48,45,0.06); }
+
+  .policy-list {
+    margin-top: 32px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .policy-item {
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    padding: 22px 26px;
+    box-shadow: 4px 4px 0 rgba(20,48,45,0.10);
+  }
+  .policy-item h3 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 19px;
+    margin: 0 0 8px;
+    color: var(--ink);
+  }
+  .policy-item p {
+    color: var(--ink-soft);
+    font-size: 15px;
+    margin: 0;
+  }
+  .policy-contact {
+    margin-top: 28px;
+    color: var(--ink-soft);
+    font-size: 15px;
+  }
+
+  /* ---------- Footer ---------- */
+  footer {
+    padding: 40px 0 50px;
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+  .footer-name {
+    font-family: var(--script);
+    font-size: 28px;
+    color: var(--ink);
+    display: block;
+    margin-top: 6px;
+  }
+  .footer-name a { text-decoration: none; }
+  .footer-name a:hover { text-decoration: underline; }
+
+  ::selection { background: var(--wax); color: var(--ink); }
+</style>
+</head>
+<body>
+
+<section>
+  <div class="wrap">
+    <div class="cta-row" style="margin-top:48px;">
+      <a class="btn btn-ghost" href="index.html">&larr; Back to Wave Clock</a>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0;">
+  <div class="wrap">
+    <p class="kicker">Before you order</p>
+    <h2>Privacy</h2>
+    <p class="lede">WaveClock is a small business in Harleysville, PA. Here's what we collect and why. We don't sell your data. Ever.</p>
+
+    <div class="policy-list">
+      <div class="policy-item">
+        <h3>When you order</h3>
+        <p>Your name, shipping address, email, and phone number, so we can ship your order and send tracking. Payment is handled by Stripe &mdash; we never see or store your card number.</p>
+      </div>
+      <div class="policy-item">
+        <h3>When you set up your clock</h3>
+        <p>Your email and the beach town you pick, so the clock shows the right tides and your free smart keychain page works. Your Wi-Fi password is entered on the clock and stays on the clock &mdash; it is not sent to us.</p>
+      </div>
+      <div class="policy-item">
+        <h3>Keychain page</h3>
+        <p>Tapping your keychain opens your beach page (tides, cams, your custom screens). We store the settings you choose there, like your town and screens.</p>
+      </div>
+      <div class="policy-item">
+        <h3>Email</h3>
+        <p>If you email us or use the contact form, we keep that email so we can reply and keep order records.</p>
+      </div>
+      <div class="policy-item">
+        <h3>Cookies</h3>
+        <p>This site doesn't use tracking cookies or advertising pixels.</p>
+      </div>
+      <div class="policy-item">
+        <h3>Who sees your info</h3>
+        <p>Stripe (payments), USPS (shipping labels), our print partner for clothing orders (name/address for that order only), and our email provider. Nobody else, and never for marketing lists.</p>
+      </div>
+      <div class="policy-item">
+        <h3>Your choices</h3>
+        <p>Email hello@waveclock.net anytime to see, correct, or delete the info we hold about you.</p>
+      </div>
+    </div>
+
+    <p class="policy-contact">WaveClock &middot; Harleysville, PA &middot; <a href="mailto:hello@waveclock.net" style="text-decoration:underline;">hello@waveclock.net</a> &middot; <a href="tel:+16105473909" style="text-decoration:underline;">610-547-3909</a></p>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>WAVE CLOCK</p>
+    <p>Designed in OCNJ<span class="footer-name"><a href="index.html">waveclock.net</a></span></p>
+    <p><a href="index.html">&larr; Back to Wave Clock</a></p>
+    <p>WaveClock &middot; Harleysville, PA</p>
+    <p><a href="mailto:hello@waveclock.net">hello@waveclock.net</a> &middot; <a href="tel:+16105473909">610-547-3909</a></p>
+    <p><a href="shipping.html">Shipping</a> &middot; <a href="returns.html">Returns</a> &middot; <a href="privacy.html">Privacy</a> &middot; <a href="faq.html">FAQ</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
