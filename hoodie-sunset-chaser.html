@@ -274,6 +274,32 @@
   .footer-name a { text-decoration: none; }
   .footer-name a:hover { text-decoration: underline; }
 
+  .footer-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    max-width: 420px;
+    margin: 18px auto 0;
+  }
+  .footer-tile {
+    background: rgba(255,255,255,0.55);
+    border: 1px solid rgba(51,86,110,0.25);
+    border-radius: 14px;
+    padding: 12px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 86px;
+    text-decoration: none;
+    color: inherit;
+  }
+  .footer-tile img { width: 52px; height: 52px; object-fit: contain; }
+  .footer-tile svg { display: block; }
+  .footer-tile span { font-size: 12px; margin-top: 6px; }
+  .footer-contact { font-size: 13px; margin-top: 16px; }
+  .footer-contact a { text-decoration: underline; }
+
   ::selection { background: var(--wax); color: var(--ink); }
 </style>
 </head>
@@ -388,12 +414,47 @@
   <div class="wrap">
     <p>WAVE CLOCK</p>
     <p>Designed in OCNJ<span class="footer-name"><a href="index.html">waveclock.net</a></span></p>
-    <p><a href="index.html">&larr; Back to Wave Clock</a></p>
-    <p><a href="faq.html">Shipping, returns &amp; FAQs &rarr;</a></p>
-    <p><a href="index.html#contact">Questions? Get in touch &rarr;</a></p>
-    <p>WaveClock &middot; Harleysville, PA</p>
-    <p><a href="mailto:hello@waveclock.net">hello@waveclock.net</a> &middot; <a href="tel:+16095254440">609-525-4440</a></p>
-    <p><a href="shipping.html">Shipping</a> &middot; <a href="returns.html">Returns</a> &middot; <a href="privacy.html">Privacy</a> &middot; <a href="faq.html">FAQ</a></p>
+    <div class="footer-grid">
+      <a class="footer-tile" href="about.html">
+        <img src="our-story.png" alt="">
+        <span>Our Story</span>
+      </a>
+      <a class="footer-tile" href="info.html">
+        <img src="the-numbers-noaa.png" alt="">
+        <span>The Numbers</span>
+      </a>
+      <a class="footer-tile" href="shipping.html">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1e62aa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>
+        <span>Shipping</span>
+      </a>
+      <a class="footer-tile" href="guide.html">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1e62aa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19a2 2 0 002 2h13"/></svg>
+        <span>User Guide</span>
+      </a>
+      <a class="footer-tile" href="keychain.html">
+        <img src="footer-keychain-icon.png" alt="">
+        <span>Keychain</span>
+      </a>
+      <a class="footer-tile" href="clothing.html">
+        <img src="hoodies.png" alt="">
+        <span>Hoodies</span>
+      </a>
+      <a class="footer-tile" href="mailto:hello@waveclock.net">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1e62aa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+        <span>Contact</span>
+      </a>
+      <a class="footer-tile" href="https://www.facebook.com/share/1DAkabBYXD/?mibextid=wwXIfr" target="_blank" rel="noopener">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1e62aa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h-2a4 4 0 00-4 4v3H6v4h3v6h4v-6h3l1-4h-4V8a1 1 0 011-1h2z"/></svg>
+        <span>Facebook</span>
+      </a>
+      <a class="footer-tile" href="reviews/">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="#e8a33d" stroke="#c47f1a" stroke-width="1.2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/></svg>
+        <span>Reviews</span>
+      </a>
+    </div>
+    <p class="footer-contact">WaveClock &middot; Harleysville, PA<br>
+    <a href="mailto:hello@waveclock.net">hello@waveclock.net</a> &middot; <a href="tel:+16095254440">609-525-4440</a><br>
+    <a href="shipping.html">Shipping</a> &middot; <a href="returns.html">Returns</a> &middot; <a href="privacy.html">Privacy</a></p>
   </div>
 </footer>
 
