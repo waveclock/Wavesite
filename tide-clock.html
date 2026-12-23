@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Digital Tide Clock vs Analog — Why Analog Tide Clocks Drift | WaveClock</title>
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="description" content="Analog tide clocks drift because tides don't keep perfect time. A digital tide clock uses real NOAA predictions for your exact beach town — tide, waves, wind and sunset, always right.">
+<link rel="canonical" href="https://waveclock.net/tide-clock.html">
+<meta property="og:type" content="article">
+<meta property="og:url" content="https://waveclock.net/tide-clock.html">
+<meta property="og:title" content="Digital Tide Clock vs Analog — Why Analog Tide Clocks Drift | WaveClock">
+<meta property="og:description" content="Analog tide clocks drift because tides don't keep perfect time. A digital tide clock uses real NOAA predictions for your exact beach town — tide, waves, wind and sunset, always right.">
+<meta property="og:image" content="https://waveclock.net/screen_tide.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="Digital Tide Clock vs Analog — Why Analog Tide Clocks Drift | WaveClock">
+<meta name="twitter:description" content="Analog tide clocks drift because tides don't keep perfect time. A digital tide clock uses real NOAA predictions for your exact beach town — tide, waves, wind and sunset, always right.">
+<meta name="twitter:image" content="https://waveclock.net/screen_tide.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;0,9..144,700;1,9..144,500&family=Work+Sans:wght@400;500;600;700&family=Caveat:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --sand: #F1E6CF;
+    --foam: #F8F2E4;
+    --ink: #1F3347;
+    --ink-soft: #4C6478;
+    --coral: #C97456;
+    --coral-dark: #A85C42;
+    --wax: #D9A441;
+    --navy: #2C4A63;
+    --navy-dark: #1B2E3F;
+    --driftwood: #A68A6D;
+    --line: rgba(31, 51, 71, 0.14);
+
+    --display: 'Bungee', system-ui, sans-serif;
+    --heading: 'Fraunces', Georgia, serif;
+    --body: 'Work Sans', -apple-system, sans-serif;
+    --script: 'Caveat', cursive;
+  }
+
+  * { box-sizing: border-box; }
+
+  html { scroll-behavior: smooth; }
+
+  body {
+    margin: 0;
+    background: var(--sand);
+    color: var(--ink);
+    font-family: var(--body);
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  a { color: var(--navy); }
+
+  .wrap {
+    max-width: 1080px;
+    margin: 0 auto;
+    padding: 0 28px;
+  }
+
+  section { padding: 64px 0; }
+
+  .kicker {
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: var(--navy);
+    margin: 0 0 10px;
+  }
+
+  h1 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: clamp(28px, 4.2vw, 44px);
+    margin: 0 0 14px;
+    color: var(--ink);
+    max-width: 18ch;
+  }
+
+  h2 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: clamp(22px, 2.8vw, 30px);
+    margin: 36px 0 12px;
+    color: var(--ink);
+  }
+
+  .lede {
+    max-width: 68ch;
+    color: var(--ink-soft);
+    font-size: 17px;
+    margin-bottom: 8px;
+  }
+
+  .article {
+    max-width: 68ch;
+  }
+  .article p { font-size: 16px; color: var(--ink); }
+
+  .hero-photo {
+    width: 100%;
+    max-width: 680px;
+    border-radius: 8px;
+    border: 2px solid var(--ink);
+    box-shadow: 4px 4px 0 rgba(20,48,45,0.10);
+    margin: 26px 0 8px;
+    display: block;
+  }
+
+  .cta-row { display: flex; gap: 14px; margin-top: 30px; flex-wrap: wrap; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--body);
+    font-weight: 700;
+    font-size: 15px;
+    padding: 14px 26px;
+    border-radius: 999px;
+    text-decoration: none;
+    border: 2px solid var(--ink);
+    transition: transform 0.15s ease, box-shadow 0.15s ease;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn:focus-visible { outline: 3px solid var(--coral); outline-offset: 3px; }
+
+  .btn-ghost {
+    background: transparent;
+    color: var(--ink);
+  }
+  .btn-ghost:hover { background: rgba(20,48,45,0.06); }
+
+  .btn-solid {
+    background: var(--coral);
+    color: #fff;
+    border-color: var(--coral-dark);
+  }
+  .btn-solid:hover { background: var(--coral-dark); }
+
+  /* ---------- Q&A list -- same card treatment as the other policy/FAQ
+     pages, so this article reads as part of the same site family. ---------- */
+  .qa-list {
+    margin-top: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+  .qa-item {
+    background: #fff;
+    border: 2px solid var(--ink);
+    border-radius: 4px;
+    padding: 22px 26px;
+    box-shadow: 4px 4px 0 rgba(20,48,45,0.10);
+  }
+  .qa-item h3 {
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 18px;
+    margin: 0 0 8px;
+    color: var(--ink);
+  }
+  .qa-item p { color: var(--ink-soft); font-size: 15px; margin: 0; }
+
+  /* ---------- Footer ---------- */
+  footer {
+    padding: 40px 0 50px;
+    text-align: center;
+    color: var(--ink-soft);
+    font-size: 14px;
+  }
+  .footer-name {
+    font-family: var(--script);
+    font-size: 28px;
+    color: var(--ink);
+    display: block;
+    margin-top: 6px;
+  }
+  .footer-name a { text-decoration: none; }
+  .footer-name a:hover { text-decoration: underline; }
+
+  .footer-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    max-width: 420px;
+    margin: 18px auto 0;
+  }
+  .footer-tile {
+    background: rgba(255,255,255,0.55);
+    border: 1px solid rgba(51,86,110,0.25);
+    border-radius: 14px;
+    padding: 12px 4px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 86px;
+    text-decoration: none;
+    color: inherit;
+  }
+  .footer-tile img { width: 52px; height: 52px; object-fit: contain; }
+  .footer-tile svg { display: block; }
+  .footer-tile span { font-size: 12px; margin-top: 6px; }
+  .footer-contact { font-size: 13px; margin-top: 16px; }
+  .footer-contact a { text-decoration: underline; }
+
+  ::selection { background: var(--wax); color: var(--ink); }
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Article",
+  "headline": "Digital Tide Clock vs. Analog: Why Analog Tide Clocks Drift",
+  "description": "Analog tide clocks drift because tides don't keep perfect time. A digital tide clock uses real NOAA predictions for your exact beach town — tide, waves, wind and sunset, always right.",
+  "image": "https://waveclock.net/screen_tide.jpg",
+  "author": {
+    "@type": "Organization",
+    "name": "Wave Clock",
+    "url": "https://waveclock.net/"
+  },
+  "publisher": {
+    "@type": "Organization",
+    "name": "Wave Clock",
+    "logo": {
+      "@type": "ImageObject",
+      "url": "https://waveclock.net/favicon.png",
+      "width": 256,
+      "height": 256
+    }
+  },
+  "datePublished": "2026-12-23",
+  "mainEntityOfPage": {
+    "@type": "WebPage",
+    "@id": "https://waveclock.net/tide-clock.html"
+  }
+}
+</script>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  "mainEntity": [
+    {
+      "@type": "Question",
+      "name": "How accurate is an analog tide clock?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Right after you set it, within minutes. It then drifts as real tides vary from the 12-hour-25-minute average \u2014 commonly 30 minutes or more within a week or two, which is why makers recommend resetting it regularly."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Does a digital tide clock work on the Gulf and West Coasts?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "Yes. Because it uses actual predictions for your town instead of an average cycle, it handles one-tide-a-day Gulf towns and unequal West Coast tides correctly."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Do I need to set it for my town?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "You pick your town once during setup. After that it updates itself over Wi-Fi \u2014 tide, surf, weather, and sunset, with nothing to adjust."
+      }
+    },
+    {
+      "@type": "Question",
+      "name": "Is a tide clock a good beach house gift?",
+      "acceptedAnswer": {
+        "@type": "Answer",
+        "text": "It's one of the best: it's useful every single day, it looks at home in a beach house, and a personalized stand with the town or family name makes it personal."
+      }
+    }
+  ]
+}
+</script>
+</head>
+<body>
+
+<section>
+  <div class="wrap">
+    <div class="cta-row" style="margin-top:48px;">
+      <a class="btn btn-ghost" href="index.html">&larr; Back to Wave Clock</a>
+    </div>
+  </div>
+</section>
+
+<section style="padding-top:0;">
+  <div class="wrap">
+    <p class="kicker">Tide clocks, explained</p>
+    <h1>Digital Tide Clock vs. Analog: Why Analog Tide Clocks Drift</h1>
+
+    <div class="article">
+      <p class="lede">A traditional tide clock is a beautiful thing &mdash; one hand, turning once every 12 hours and 25 minutes, pointing at high tide at the top and low tide at the bottom. There's just one problem: real tides don't keep that schedule.</p>
+
+      <img class="hero-photo" src="screen_tide.jpg" alt="WaveClock digital tide clock showing today's tide curve">
+
+      <h2>How an analog tide clock works</h2>
+      <p>The Moon drives the tides, and a lunar day is about 24 hours 50 minutes &mdash; so high tides arrive roughly 12 hours 25 minutes apart. An analog tide clock is simply a quartz movement geared to that average. You set the hand to high tide using a tide table, and it estimates from there.</p>
+
+      <h2>Why it drifts</h2>
+      <p>12 hours 25 minutes is an average. The actual gap between high tides changes every day with the Moon's phase and distance, the Sun's pull, wind, and air pressure. On many coasts the morning high tide arrives 50&ndash;60 minutes later each day instead of exactly 50 &mdash; so within a week, an analog tide clock can be half an hour off, and within two weeks, over an hour. Makers quietly recommend resetting them against a tide table every month or two.</p>
+      <p>Analog tide clocks also assume two roughly equal tides a day. That fits much of the East Coast. It fails on the Gulf Coast, where many places get one tide a day, and it struggles on the West Coast, where the two daily highs are unequal. And no analog clock can tell you how <em>high</em> the tide will be &mdash; only roughly where you are in the cycle.</p>
+
+      <h2>What a digital tide clock does differently</h2>
+      <p>A digital tide clock doesn't average. The <a href="index.html">WaveClock</a> pulls real tide predictions for your exact beach town &mdash; the same NOAA-based data behind official tide tables &mdash; and shows today's actual tide curve: when high and low tide happen, how high they'll be, and where the water is right now. It updates over Wi-Fi, so it's right in Ocean City, NJ, on the Gulf, and on the West Coast, with nothing to reset.</p>
+      <p>It also shows what an analog dial never could: the 5-day wave forecast, wind and weather, water temperature, beach-day conditions like rip risk and UV, and the exact minute the sun sets over your town. Every clock includes a free <a href="keychain.html">smart keychain</a> &mdash; tap it to your phone for live beach conditions, radar, and your town's beach cam.</p>
+
+      <h2>Which one should you get?</h2>
+      <p>If you love the look of a classic dial and only need a rough sense of the tide on an East Coast beach, an analog tide clock is charming. If you want to know &mdash; for fishing, surfing, boating, or just timing a beach walk &mdash; get the digital one that's right every day, for any beach town in the US.</p>
+
+      <div class="cta-row">
+        <a class="btn btn-solid" href="index.html#buy">See the WaveClock &mdash; $114, free shipping</a>
+        <a class="btn btn-ghost" href="reviews/">Read owner reviews</a>
+      </div>
+
+      <h2>Tide clock questions</h2>
+      <div class="qa-list">
+        <div class="qa-item">
+          <h3>How accurate is an analog tide clock?</h3>
+          <p>Right after you set it, within minutes. It then drifts as real tides vary from the 12-hour-25-minute average &mdash; commonly 30 minutes or more within a week or two, which is why makers recommend resetting it regularly.</p>
+        </div>
+        <div class="qa-item">
+          <h3>Does a digital tide clock work on the Gulf and West Coasts?</h3>
+          <p>Yes. Because it uses actual predictions for your town instead of an average cycle, it handles one-tide-a-day Gulf towns and unequal West Coast tides correctly.</p>
+        </div>
+        <div class="qa-item">
+          <h3>Do I need to set it for my town?</h3>
+          <p>You pick your town once during setup. After that it updates itself over Wi-Fi &mdash; tide, surf, weather, and sunset, with nothing to adjust.</p>
+        </div>
+        <div class="qa-item">
+          <h3>Is a tide clock a good beach house gift?</h3>
+          <p>It's one of the best: it's useful every single day, it looks at home in a beach house, and a personalized stand with the town or family name makes it personal. See the <a href="index.html">WaveClock</a> and the <a href="guide.html">user guide</a>.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">
+    <p>WAVE CLOCK</p>
+    <p>Designed in OCNJ<span class="footer-name"><a href="index.html">waveclock.net</a></span></p>
+    <div class="footer-grid">
+      <a class="footer-tile" href="guide.html">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1e62aa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19V5a2 2 0 012-2h13v16H6a2 2 0 00-2 2z"/><path d="M4 19a2 2 0 002 2h13"/></svg>
+        <span>User Guide</span>
+      </a>
+      <a class="footer-tile" href="keychain.html">
+        <img src="footer-keychain-icon.png" alt="">
+        <span>Keychain</span>
+      </a>
+      <a class="footer-tile" href="clothing.html">
+        <img src="hoodies.png" alt="">
+        <span>Hoodies</span>
+      </a>
+      <a class="footer-tile" href="about.html">
+        <img src="our-story.png" alt="">
+        <span>Our Story</span>
+      </a>
+      <a class="footer-tile" href="info.html">
+        <img src="the-numbers-noaa.png" alt="">
+        <span>The Numbers</span>
+      </a>
+      <a class="footer-tile" href="shipping.html">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1e62aa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8l9-5 9 5v8l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>
+        <span>Shipping</span>
+      </a>
+      <a class="footer-tile" href="mailto:hello@waveclock.net">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1e62aa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+        <span>Contact</span>
+      </a>
+      <a class="footer-tile" href="https://www.facebook.com/share/1DAkabBYXD/?mibextid=wwXIfr" target="_blank" rel="noopener">
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="#1e62aa" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h-2a4 4 0 00-4 4v3H6v4h3v6h4v-6h3l1-4h-4V8a1 1 0 011-1h2z"/></svg>
+        <span>Facebook</span>
+      </a>
+      <a class="footer-tile" href="reviews/">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="#e8a33d" stroke="#c47f1a" stroke-width="1.2" stroke-linejoin="round"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/></svg>
+        <span>Reviews</span>
+      </a>
+    </div>
+    <p class="footer-contact">WaveClock &middot; Harleysville, PA<br>
+    <a href="mailto:hello@waveclock.net">hello@waveclock.net</a> &middot; <a href="tel:+16095254440">609-525-4440</a><br>
+    <a href="shipping.html">Shipping</a> &middot; <a href="returns.html">Returns</a> &middot; <a href="privacy.html">Privacy</a> &middot; <a href="tide-clock.html">Tide Clocks</a></p>
+  </div>
+</footer>
+
+</body>
+</html>
