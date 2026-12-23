@@ -1,0 +1,16 @@
+# WaveClock
+
+> WaveClock is a handmade digital tide clock for any US beach town. It shows today's tide, 5-day wave and weather forecast, beach-day conditions, and the exact sunset time for the owner's town, updating over Wi-Fi. Price $114 with free US shipping. Every clock includes a free smart keychain that opens live beach conditions on the owner's phone.
+
+## Product
+- [Wave Clock](https://waveclock.net/): 5.8" e-paper tide/surf/weather display, wooden or personalized stand, $114, free shipping, ships within 4 business days via USPS Ground Advantage.
+- [Digital Tide Clock vs Analog](https://waveclock.net/tide-clock.html): why analog tide clocks drift and how a digital tide clock using real NOAA-based predictions stays accurate on East, Gulf, and West Coasts.
+- [Reviews](https://waveclock.net/reviews/): owner reviews, 5.0 stars.
+- [User Guide](https://waveclock.net/guide.html): setup, custom screens, keychain.
+- [Shipping](https://waveclock.net/shipping.html) · [Returns](https://waveclock.net/returns.html)
+
+## Facts
+- Works for any US beach town; owner picks town during setup.
+- No batteries; USB-C powered. Updates over Wi-Fi.
+- Personalized stand with town or family name, same $114 price.
+- Contact: hello@waveclock.net, 609-525-4440, Harleysville, PA.
