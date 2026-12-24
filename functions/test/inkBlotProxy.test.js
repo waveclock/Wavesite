@@ -10,8 +10,14 @@
 const assert = require("assert");
 const { inkBlotProxyHandler } = require("../index.js")._internal;
 
-function fakeReq({ method = "POST", body = {} } = {}) {
-  return { method, body };
+function fakeReq({ method = "POST", body = {}, ip = "1.2.3.4" } = {}) {
+  return { method, body, ip };
+}
+
+// Always-allow stand-in for the real Storage-backed rate limiter, for tests
+// that are about something else (validation, art-generator wiring).
+async function allowAll() {
+  return { allowed: true };
 }
 
 function fakeRes() {
@@ -89,7 +95,7 @@ async function test(name, fn) {
     await inkBlotProxyHandler(req, res, async (imageBuffer, mimeType) => {
       capturedArgs = { imageBuffer, mimeType };
       return fakeResultBytes;
-    });
+    }, allowAll);
     assert.ok(capturedArgs.imageBuffer.equals(sourcePng));
     assert.strictEqual(capturedArgs.mimeType, "image/png");
     assert.strictEqual(res.statusCode, 200);
@@ -100,8 +106,19 @@ async function test(name, fn) {
   await test("a real generation failure (safety filter, Vertex AI outage) returns 502, not a crash", async () => {
     const req = fakeReq({ body: { image: Buffer.from("x").toString("base64"), mimeType: "image/jpeg" } });
     const res = fakeRes();
-    await inkBlotProxyHandler(req, res, async () => { throw new Error("Gemini unreachable"); });
+    await inkBlotProxyHandler(req, res, async () => { throw new Error("Gemini unreachable"); }, allowAll);
     assert.strictEqual(res.statusCode, 502);
+  });
+
+  await test("returns 429 with a Retry-After header once the rate limit is hit, without calling the art generator", async () => {
+    const req = fakeReq({ body: { image: Buffer.from("x").toString("base64"), mimeType: "image/png" } });
+    const res = fakeRes();
+    let called = false;
+    await inkBlotProxyHandler(req, res, async () => { called = true; return Buffer.from(""); },
+      async () => ({ allowed: false, retryAfterMs: 42000 }));
+    assert.strictEqual(res.statusCode, 429);
+    assert.strictEqual(res.headers["Retry-After"], "42");
+    assert.strictEqual(called, false, "must never call the art generator once rate-limited");
   });
 
   console.log("\n" + passed + " passed, " + failed + " failed");

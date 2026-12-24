@@ -35,6 +35,8 @@ const { sanitizeKeychainScreens, fetchKeychainScreens, saveKeychainScreens, with
 const tzlookup = require("tz-lookup");
 const { fetchCoastlineNear } = require("./lib/coastline");
 const { fetchCachedCoastline, saveCachedCoastline } = require("./lib/coastlineCache");
+const { checkRateLimit } = require("./lib/rateLimit");
+const crypto = require("crypto");
 
 admin.initializeApp({ storageBucket: "waveclock.firebasestorage.app" });
 
@@ -1035,10 +1037,26 @@ exports.imagenProxy = onRequest({ cors: true, region: "us-central1" }, imagenPro
 const INKBLOT_ALLOWED_MIME_TYPES = ["image/png", "image/jpeg", "image/webp"];
 const INKBLOT_IMAGE_BYTES_LIMIT = 4 * 1024 * 1024; // 4MB decoded -- generous for a <=500px photo
 
-// `getArtImpl`, when given, replaces the real generateInkBlotArt call --
+// Unlike imagenProxy (closed pose list + shared cache -- effectively free
+// after the first call ever), every inkBlotProxy call is a fresh, uncached
+// Vertex AI charge, since the input is always a different customer photo.
+// Nothing above this point limits how many times one caller can hit it, so
+// this caps it per source IP -- generous enough for a customer trying the
+// style a few times while designing a screen, low enough to put a hard
+// ceiling on cost from a script or bot hammering the public URL.
+const INKBLOT_RATE_LIMIT_MAX = 10;
+const INKBLOT_RATE_LIMIT_WINDOW_MS = 60 * 60 * 1000; // 1 hour
+
+function inkBlotRateLimitKeyFor(req) {
+  const ip = req.ip || (req.headers && req.headers["x-forwarded-for"]) || "unknown";
+  return crypto.createHash("sha256").update(String(ip)).digest("hex");
+}
+
+// `getArtImpl`/`rateLimitImpl`, when given, replace the real
+// generateInkBlotArt call and the real Storage-backed rate-limit check --
 // same injectable-dependency convention as imagenProxyHandler's
 // `getArtImpl` above, used only by tests.
-async function inkBlotProxyHandler(req, res, getArtImpl) {
+async function inkBlotProxyHandler(req, res, getArtImpl, rateLimitImpl) {
   if (req.method !== "POST") {
     res.status(405).json({ error: "POST only" });
     return;
@@ -1055,6 +1073,18 @@ async function inkBlotProxyHandler(req, res, getArtImpl) {
   const imageBuffer = Buffer.from(image, "base64");
   if (imageBuffer.length === 0 || imageBuffer.length > INKBLOT_IMAGE_BYTES_LIMIT) {
     res.status(400).json({ error: "image must be a non-empty photo under " + Math.round(INKBLOT_IMAGE_BYTES_LIMIT / 1024 / 1024) + "MB" });
+    return;
+  }
+
+  const rateLimit = rateLimitImpl || ((key) => checkRateLimit(admin.storage().bucket(), key, {
+    max: INKBLOT_RATE_LIMIT_MAX,
+    windowMs: INKBLOT_RATE_LIMIT_WINDOW_MS,
+    now: Date.now()
+  }));
+  const { allowed, retryAfterMs } = await rateLimit("inkblot-" + inkBlotRateLimitKeyFor(req));
+  if (!allowed) {
+    res.set("Retry-After", String(Math.ceil(retryAfterMs / 1000)));
+    res.status(429).json({ error: "Too many requests -- please try again later" });
     return;
   }
 
