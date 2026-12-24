@@ -16,16 +16,22 @@
   the same posture the hidden Beach Buddy toolbar button used before its
   own live smoke test (see functions/README.md's Beach Buddy section).
 
-  Two things this page is for:
+  Three things this page is for:
   1. A plain-English reference table of EVERY mood branch, in the exact
      priority order moodForBeachData checks them, so it's easy to answer
      "why did the board show X" without reading the source.
-  2. An on-demand preview of the actual cached Imagen illustration for
-     each (pose, sunny) scenario, through the SAME imagenProxy the design
+  2. An on-demand preview of the actual cached illustration for each
+     (pose, sunny) scenario, through the SAME imagenProxy the design
      tool's live preview and the hourly regeneration job both use (see
      getOrGenerateBeachBuddyArt in index.js) -- so a preview here is
-     exactly what a real device would show for that scenario, at whatever
-     PROMPT_VERSION is currently live.
+     exactly what a real device would show for that scenario. A pose
+     backed by a hand-supplied image (functions/beachBuddyArt/*.png,
+     see getOrGenerateBeachBuddyArt's own comment) shows that image --
+     imagenProxy can't tell the difference and neither can this page.
+  3. A reference table of every real data field moodForBeachData has to
+     work with (what fetchTideCardData/fetchWeatherSignals in astro.js
+     actually hand it), including fields NOTHING currently reads -- for
+     scoping a new condition before writing it.
 
   Deliberately does NOT auto-fetch every preview on page load: most
   scenarios will already be cached from real usage by the time anyone
@@ -34,7 +40,8 @@
   Imagen call the first time ANYONE requests it (this page included), so
   loading previews stays a deliberate per-row click, same "don't
   accidentally re-bill" carefulness fetchBeachBuddyArtClient already uses
-  in design/index.html.
+  in design/index.html. (A pose with a hand-supplied static image never
+  bills Imagen at all, cached or not -- see its badge below.)
 -->
 <style>
   :root {
@@ -110,6 +117,71 @@
     color: var(--ink-soft);
     max-width: 320px;
   }
+  details.vars-box {
+    background: var(--foam);
+    border: 1.5px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 18px;
+    margin-bottom: 22px;
+  }
+  details.vars-box summary {
+    cursor: pointer;
+    font-family: var(--heading);
+    font-weight: 700;
+    font-size: 16px;
+    color: var(--ink);
+  }
+  details.vars-box summary:hover { color: var(--navy); }
+  .vars-intro {
+    font-size: 13px;
+    color: var(--ink-soft);
+    margin: 10px 0 14px;
+    max-width: 680px;
+  }
+  table.vars-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12.5px;
+  }
+  table.vars-table th {
+    text-align: left;
+    font-family: var(--heading);
+    font-weight: 700;
+    color: var(--ink);
+    border-bottom: 1.5px solid var(--ink);
+    padding: 6px 8px;
+  }
+  table.vars-table td {
+    vertical-align: top;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  table.vars-table tr.group-row td {
+    padding-top: 14px;
+    font-weight: 700;
+    color: var(--navy);
+    border-bottom: none;
+    font-size: 11.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+  code.field {
+    font-family: 'Courier New', monospace;
+    background: rgba(31,51,71,0.08);
+    padding: 1px 5px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .unused-badge {
+    display: inline-block;
+    background: var(--wax);
+    color: var(--navy-dark);
+    font-size: 10.5px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 4px;
+    margin-left: 6px;
+  }
   .card {
     background: var(--foam);
     border: 1.5px solid var(--line);
@@ -145,6 +217,17 @@
     border-radius: 4px;
     color: var(--ink-soft);
   }
+  .custom-art-badge {
+    display: inline-block;
+    background: var(--good);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 2px 8px;
+    border-radius: 10px;
+    margin-left: 6px;
+    vertical-align: middle;
+  }
   .example-headline {
     display: inline-block;
     background: var(--ink);
@@ -161,6 +244,12 @@
     margin: 6px 0;
   }
   .condition b { color: var(--navy); }
+  .vars-used {
+    font-size: 11.5px;
+    color: var(--ink-soft);
+    margin: 4px 0 0;
+  }
+  .vars-used code.field { font-size: 10.5px; }
   .sunny-note {
     font-size: 12.5px;
     color: var(--ink-soft);
@@ -222,20 +311,59 @@
   <header>
     <p class="admin-nav"><a href="../admin/">&larr; All Admin Pages</a></p>
     <h1>Beach Buddy &mdash; Scenario Catalog</h1>
-    <p class="sub">Every mood branch <code>moodForBeachData</code> can pick, in the exact order it checks them (first match wins), and the real cached illustration for each one.</p>
+    <p class="sub">Every mood <code>moodForBeachData</code> can pick, in the exact order it checks them (first match wins), the real cached illustration for each one, and every data field it has to work with.</p>
   </header>
+
+  <details class="vars-box" id="varsBox" open>
+    <summary>Available variables (for scoping a new condition)</summary>
+    <p class="vars-intro">
+      Every field below is already fetched and sitting in <code>data</code> (and <code>data.weather</code>) by the time <code>moodForBeachData(data, now)</code> runs &mdash; both come from <code>fetchTideCardData</code>/<code>fetchWeatherSignals</code> in <code>functions/lib/astro.js</code>, the same data the plain Tide card uses. A field marked <span class="unused-badge">UNUSED</span> is already being fetched for free but no pose rule reads it yet &mdash; a new condition built on one of those needs no new data fetch, just a new branch in <code>moodForBeachData</code>. Anything NOT listed here (fog/visibility, precipitation type, UV index, etc.) isn't fetched at all today and would need a new upstream call first.
+    </p>
+    <table class="vars-table">
+      <tr><th>Field</th><th>Example</th><th>What it is</th><th>Used by</th></tr>
+      <tr class="group-row"><td colspan="4">Render time (not part of data -- the 2nd argument)</td></tr>
+      <tr><td><code class="field">now</code></td><td>a Date</td><td>The instant this render is happening (hourly job runs on the hour; design tool preview runs whenever you're looking at it).</td><td>Every holiday/calendar check, sunrise/sunset window, businessHoursOver</td></tr>
+      <tr class="group-row"><td colspan="4">Location &amp; calendar</td></tr>
+      <tr><td><code class="field">data.timeZone</code></td><td>"America/New_York"</td><td>IANA timezone, looked up from the device's saved lat/lon.</td><td>Every holiday/business-hours check (always the device's LOCAL date/time, never raw UTC)</td></tr>
+      <tr class="group-row"><td colspan="4">Sun &amp; moon</td></tr>
+      <tr><td><code class="field">data.sunrise</code> / <code class="field">data.sunset</code></td><td>{t, label: "6:12 AM"}</td><td>Today's real sunrise/sunset instant for this location.</td><td>Sunrise/sunset poses; daytime-vs-nighttime split</td></tr>
+      <tr><td><code class="field">data.dawn</code> / <code class="field">data.dusk</code></td><td>{t, label}</td><td>Civil dawn/dusk (sun ~6&deg; below horizon).</td><td><span class="unused-badge">UNUSED</span> directly -- only sets the weather-fetch/rain-window search window</td></tr>
+      <tr><td><code class="field">data.moon.phaseName</code></td><td>"FIRST QUARTER"</td><td>Tonight's moon phase name.</td><td>Nighttime headline</td></tr>
+      <tr><td><code class="field">data.moon.rise</code> / <code class="field">data.moon.set</code></td><td>{t, label}|null</td><td>Tonight's moonrise/moonset, if either falls in the current calendar day.</td><td>Nighttime sub-line (soonest upcoming event)</td></tr>
+      <tr><td><code class="field">data.moon.illumination</code></td><td>0.0-1.0</td><td>Current moon illumination fraction.</td><td><span class="unused-badge">UNUSED</span> directly -- feeds fishingScore only</td></tr>
+      <tr><td><code class="field">data.moon.waxing</code></td><td>true/false</td><td>Whether the moon is waxing.</td><td><span class="unused-badge">UNUSED</span> directly -- feeds fishingScore only</td></tr>
+      <tr class="group-row"><td colspan="4">Tide</td></tr>
+      <tr><td><code class="field">data.tideExtrema</code></td><td>[{t, label, heightFt, isHigh}, &hellip;]</td><td>Today's high/low tide events.</td><td>High/low tide poses (the LATEST one inside business hours wins if several qualify)</td></tr>
+      <tr><td><code class="field">data.tideCurve</code></td><td>[{t, heightFt}, &hellip;]</td><td>The full day's continuous tide curve (or an interpolated one -- see astro.js's own comment -- for stations that only publish hi/lo).</td><td><span class="unused-badge">UNUSED</span> directly -- feeds fishingScore only</td></tr>
+      <tr><td><code class="field">data.solunarPeriods</code></td><td>major/minor feeding windows</td><td>Solunar theory feeding-period windows for the day.</td><td><span class="unused-badge">UNUSED</span> directly -- feeds fishingScore only</td></tr>
+      <tr><td><code class="field">data.fishingScore</code></td><td>"Poor"/"Fair"/"Good"/"Excellent"</td><td>Combined moon+solunar+tide+weather fishing-conditions score (same signal the Tide &amp; Fishing card shows).</td><td>Good/Excellent fishing pose</td></tr>
+      <tr class="group-row"><td colspan="4">Weather &mdash; right now (data.weather can be null if Open-Meteo was unreachable this render)</td></tr>
+      <tr><td><code class="field">weather.wind</code></td><td>{mph, dir}</td><td>Current wind speed/direction, right now.</td><td><span class="unused-badge">UNUSED</span> -- only the business-hours PEAK wind below is checked</td></tr>
+      <tr><td><code class="field">weather.swell</code></td><td>{heightFt, periodS}</td><td>Current wave height/period, right now.</td><td><span class="unused-badge">UNUSED</span> -- only the business-hours PEAK swell below is checked</td></tr>
+      <tr><td><code class="field">weather.ripRisk</code></td><td>"LOW"/"MODERATE"/"HIGH"/null</td><td>Rip-current risk, derived from current swell height+period (not official NWS).</td><td><span class="unused-badge">UNUSED</span> -- nothing warns on this yet; a natural fit for a new "rip current" pose</td></tr>
+      <tr><td><code class="field">weather.pressure</code></td><td>{hpa, deltaHpa, trend: "falling"/"rising"/"steady"}</td><td>Current barometric pressure + 6-hour trend.</td><td><span class="unused-badge">UNUSED</span> -- a natural fit for a "storm coming" pose</td></tr>
+      <tr><td><code class="field">weather.waterTempF</code></td><td>74</td><td>Current sea-surface temperature.</td><td>Shown as the "WATER ##&deg;F" sub-line on every calm-day rotation variant</td></tr>
+      <tr class="group-row"><td colspan="4">Weather &mdash; business-hours forecast (10:00am-4:30pm local)</td></tr>
+      <tr><td><code class="field">weather.rainWindows</code></td><td>[{start, end, label}, &hellip;]</td><td>Forecast windows where rain probability clears the threshold, within dawn-dusk.</td><td>Rain pose (checked first of all the weather branches)</td></tr>
+      <tr><td><code class="field">weather.windRamp</code></td><td>{gustMph, &hellip;}|null</td><td>A detected "wind picks up later today" pattern.</td><td>Windy pose (either this OR the peak-wind threshold below triggers it)</td></tr>
+      <tr><td><code class="field">weather.businessHoursWind</code></td><td>{mph, dir}</td><td>PEAK wind during business hours (not average).</td><td>Windy pose (&ge;20mph)</td></tr>
+      <tr><td><code class="field">weather.businessHoursSwell</code></td><td>{heightFt, periodS}</td><td>PEAK swell during business hours.</td><td>Surfing pose (&ge;3ft); paddleboard pose (&le;2ft, paired with low wind)</td></tr>
+      <tr><td><code class="field">weather.businessHoursCloudCoverPct</code></td><td>0-100</td><td>AVERAGE cloud cover over business hours (not peak/current).</td><td>The "sunny" flag every daytime pose checks (&le;20% &rarr; adds a big sun to the scene)</td></tr>
+      <tr><td><code class="field">weather.businessHoursAirTempF</code></td><td>52</td><td>AVERAGE air temp over business hours.</td><td>Cold/"bundled up" pose (&le;45&deg;F)</td></tr>
+    </table>
+  </details>
 
   <div class="toolbar">
     <button class="primary" id="loadAllBtn">Load all previews</button>
     <button id="collapseAllBtn">Hide all prompts</button>
-    <span class="cost-note">"Load all" fetches through the same shared cache production uses -- only a scenario that has NEVER been shown on a real device before bills a real Imagen call; everything else is a free cache hit.</span>
+    <span class="cost-note">"Load all" fetches through the same shared cache production uses -- only a scenario that has NEVER been shown on a real device before (and has no hand-supplied image) bills a real Imagen call; everything else is a free cache hit.</span>
   </div>
 
   <div id="cards"></div>
 </div>
 
 <footer>
-  Reads through <code>imagenProxy</code> (the same one <code>design/index.html</code>'s live preview and the hourly <code>regenerateBeachBuddyDesigns</code> job use) &mdash; nothing on this page ever calls Imagen directly. Conditions and prompt text below are transcribed from <code>functions/lib/dynamic.js</code>'s <code>moodForBeachData</code> and <code>functions/lib/imagen.js</code>'s <code>IMAGEN_SCENE_HINTS</code>; if this page and the code ever disagree, the code is right &mdash; this is a reference, not the source of truth.
+  Reads through <code>imagenProxy</code> (the same one <code>design/index.html</code>'s live preview and the hourly <code>regenerateBeachBuddyDesigns</code> job use) &mdash; nothing on this page ever calls Imagen directly, and a pose with a hand-supplied image (<code>functions/beachBuddyArt/*.png</code>) never reaches Imagen at all. Conditions, variables, and prompt text below are transcribed from <code>functions/lib/dynamic.js</code>'s <code>moodForBeachData</code>, <code>functions/lib/astro.js</code>'s <code>fetchTideCardData</code>/<code>fetchWeatherSignals</code>, and <code>functions/lib/imagen.js</code>'s <code>IMAGEN_SCENE_HINTS</code>; if this page and the code ever disagree, the code is right &mdash; this is a reference, not the source of truth.
 </footer>
 
 <script type="module">
@@ -332,140 +460,144 @@
     }
   }
 
-  // The full catalog, in moodForBeachData's real priority order. Each
-  // entry's `pose`/`sunny` is exactly what's sent to imagenProxy (and so
-  // exactly which cache entry -- see cacheKeyForMood in lib/imagen.js --
-  // gets read or, on a first-ever request, generated and saved).
+  // The full catalog, in moodForBeachData's REAL priority order (fixed
+  // holidays and all of December are checked FIRST, overriding every
+  // weather/tide/calm-day branch below them -- see isThanksgiving/
+  // isFixedHoliday/isDecember's own "checked first, overrides everything"
+  // comments in lib/dynamic.js). Each entry's `pose`/`sunny` is exactly
+  // what's sent to imagenProxy (and so exactly which cache entry -- see
+  // cacheKeyForMood in lib/imagen.js -- gets read or, on a first-ever
+  // request, generated/looked-up and saved).
   const CATALOG = [
     {
+      pose: "turkey", label: "Thanksgiving", headline: "HAPPY THANKSGIVING", sub: null,
+      condition: "The 4th Thursday of November, device's own local date. Overrides EVERY branch below, including active rain -- always this exact scene, rain or shine, no umbrella.",
+      vars: ["now", "data.timeZone"], sunny: false
+    },
+    {
+      pose: "newyear", label: "New Year's Day", headline: "HAPPY NEW YEAR", sub: null,
+      condition: "January 1st, device's own local date. Same \"overrides everything below\" treatment as Thanksgiving.",
+      vars: ["now", "data.timeZone"], sunny: false
+    },
+    {
+      pose: "valentines", label: "Valentine's Day", headline: "HAPPY VALENTINE'S DAY", sub: null,
+      condition: "February 14th, device's own local date. Same \"overrides everything below\" treatment.",
+      vars: ["now", "data.timeZone"], sunny: false
+    },
+    {
+      pose: "july4th", label: "July 4th", headline: "HAPPY 4TH OF JULY", sub: null,
+      condition: "July 4th, device's own local date. Same \"overrides everything below\" treatment.",
+      vars: ["now", "data.timeZone"], sunny: false
+    },
+    {
+      pose: "halloween", label: "Halloween", headline: "HAPPY HALLOWEEN", sub: null,
+      condition: "October 31st, device's own local date. Same \"overrides everything below\" treatment.",
+      vars: ["now", "data.timeZone"], sunny: false
+    },
+    {
+      pose: "christmasTree", label: "December (all month)", headline: "HAPPY HOLIDAYS", sub: null,
+      condition: "ALL of December, device's own local calendar month -- not a once-a-year single day like the holidays above, and not a once-in-10-days rotation slot either: every device shows this scene on every render, all month, same \"overrides everything below\" treatment. Checked right after the fixed single-day holidays, ahead of every weather/tide/calm-day branch.",
+      vars: ["now", "data.timeZone"], sunny: false, customArt: true
+    },
+    {
       pose: "umbrella", label: "Rain", headline: "RAINY DAY", sub: "11:00 AM-2:00 PM",
-      condition: "A forecast rain window (Open-Meteo, ≥50% probability) overlaps business hours (10am-4:30pm local) <b>and business hours haven't already ended</b> for the day. Headline reads RAINY DAY if the rain is happening right now, RAIN LATER if it's still ahead.",
-      sunny: false
+      condition: "A forecast rain window overlaps business hours (10am-4:30pm local) <b>and business hours haven't already ended</b> for the day. Headline reads RAINY DAY if the rain is happening right now, RAIN LATER if it's still ahead. Checked first of all the weather branches.",
+      vars: ["weather.rainWindows", "data.businessHoursStart", "data.businessHoursEnd"], sunny: false
     },
     {
       pose: "windy", label: "Windy (kite)", headline: "WINDY", sub: "28 MPH GUSTS",
-      condition: "A forecast wind pickup later in business hours (peak ≥15mph AND at least +8mph over the current reading) <b>OR</b> a business-hours peak wind ≥20mph &mdash; and business hours haven't ended.",
-      sunny: false
+      condition: "A detected business-hours wind-pickup pattern (windRamp) <b>OR</b> a business-hours peak wind &ge;<b>20mph</b> &mdash; business hours not yet over.",
+      vars: ["weather.windRamp", "weather.businessHoursWind"], sunny: false
     },
     {
       pose: "bundledUp", label: "Cold", headline: "CHILLY", sub: "38°F",
-      condition: "Business-hours average air temperature ≤<b>45°F</b> (a rough \"most people would bundle up at the beach\" line, not a precise meteorological threshold), business hours not yet over. Checked after rain/wind (both already read as \"stay inside\" on their own) but ahead of surf/paddleboard (water-activity suitability doesn't care about air temperature).",
-      sunny: false
+      condition: "Business-hours AVERAGE air temperature &le;<b>45&deg;F</b> (a rough \"most people would bundle up at the beach\" line, not a precise meteorological threshold), business hours not yet over. Checked after rain/wind but ahead of surf/paddleboard (water-activity suitability doesn't care about air temperature).",
+      vars: ["weather.businessHoursAirTempF"], sunny: false
     },
     {
       pose: "surfing", label: "Surfing", headline: "SURF'S UP", sub: "4.5 FT SWELL",
-      condition: "Business-hours peak swell ≥<b>3ft</b>, business hours not yet over.",
-      sunny: false
+      condition: "Business-hours PEAK swell &ge;<b>3ft</b>, business hours not yet over.",
+      vars: ["weather.businessHoursSwell"], sunny: false
     },
     {
       pose: "paddleboard", label: "Paddleboard", headline: "PADDLE DAY", sub: "8 MPH WIND",
-      condition: "Business-hours peak swell ≤<b>2ft</b> <b>AND</b> business-hours peak wind &lt;<b>12mph</b> (both required), business hours not yet over.",
-      sunny: true
+      condition: "Business-hours PEAK swell &le;<b>2ft</b> <b>AND</b> business-hours PEAK wind &lt;<b>12mph</b> (both required), business hours not yet over.",
+      vars: ["weather.businessHoursSwell", "weather.businessHoursWind"], sunny: true
     },
     {
       pose: "pointing", label: "High tide", headline: "HIGH TIDE 3:00 PM", sub: null,
       condition: "A high tide falls inside business hours. If two tides both qualify, the <b>LATER</b> one wins, not the soonest. Business hours not yet over.",
-      sunny: true
+      vars: ["data.tideExtrema", "data.businessHoursStart", "data.businessHoursEnd"], sunny: true
     },
     {
       pose: "lounging", label: "Low tide", headline: "LOW TIDE 3:00 PM", sub: null,
       condition: "Same as high tide, but the qualifying tide is a low.",
-      sunny: true
+      vars: ["data.tideExtrema", "data.businessHoursStart", "data.businessHoursEnd"], sunny: true
     },
     {
       pose: "sunrise", label: "Sunrise", headline: "SUNRISE 6:12 AM", sub: null,
-      condition: "The current time is within <b>40 minutes</b> of today's actual sunrise (checked against the real instant, independent of business hours).",
-      sunny: false
+      condition: "The current instant is within <b>40 minutes</b> of today's actual sunrise (checked against real `now`, independent of business hours).",
+      vars: ["now", "data.sunrise"], sunny: false
     },
     {
       pose: "sunset", label: "Sunset (bayside dock)", headline: "SUNSET 8:04 PM", sub: null,
-      condition: "The current time is within <b>40 minutes</b> of today's actual sunset.",
-      sunny: false
+      condition: "The current instant is within <b>40 minutes</b> of today's actual sunset.",
+      vars: ["now", "data.sunset"], sunny: false
     },
     {
       pose: "stargazing", label: "Nighttime", headline: "FIRST QUARTER", sub: "MOONRISE 9:15 PM",
-      condition: "It's currently nighttime (before sunrise or after sunset) and nothing above fired. Headline is tonight's moon phase (or CLEAR NIGHT if unknown). Sub-line is the soonest upcoming moonrise/moonset/sunrise &mdash; or, on a genuinely clear night, “CLEAR SKIES, GREAT FOR STARGAZING” instead. Never a sun icon here, even on a clear night.",
-      sunny: false
+      condition: "It's currently nighttime (before sunrise or after sunset) and nothing above fired. Headline is tonight's moon phase (or CLEAR NIGHT if unknown). Sub-line is the soonest upcoming moonrise/moonset/sunrise &mdash; or, on a genuinely clear night, \u201cCLEAR SKIES, GREAT FOR STARGAZING\u201d instead. Never a sun icon here, even on a clear night.",
+      vars: ["now", "data.sunrise", "data.sunset", "data.moon.phaseName", "data.moon.rise", "data.moon.set", "weather.businessHoursCloudCoverPct"], sunny: false
     },
     {
       pose: "fishing", label: "Good fishing", headline: "GOOD FISHING", sub: null,
       condition: "Daytime, nothing above fired, and today's fishing score (the same Poor/Fair/Good/Excellent signal the Tide &amp; Fishing card shows) is <b>Good</b> or <b>Excellent</b>.",
-      sunny: false
-    },
-    {
-      pose: "turkey", label: "Thanksgiving", headline: "HAPPY THANKSGIVING", sub: null,
-      condition: "The 4th Thursday of November, checked against the device's own local date. Overrides EVERY other branch above, including active rain -- always this exact scene, rain or shine, no umbrella.",
-      sunny: false
-    },
-    {
-      pose: "newyear", label: "New Year's Day", headline: "HAPPY NEW YEAR", sub: null,
-      condition: "January 1st, device's own local date. Same \"overrides everything, including active rain\" treatment as Thanksgiving.",
-      sunny: false
-    },
-    {
-      pose: "valentines", label: "Valentine's Day", headline: "HAPPY VALENTINE'S DAY", sub: null,
-      condition: "February 14th, device's own local date. Same \"overrides everything\" treatment.",
-      sunny: false
-    },
-    {
-      pose: "july4th", label: "July 4th", headline: "HAPPY 4TH OF JULY", sub: null,
-      condition: "July 4th, device's own local date. Same \"overrides everything\" treatment.",
-      sunny: false
-    },
-    {
-      pose: "halloween", label: "Halloween", headline: "HAPPY HALLOWEEN", sub: null,
-      condition: "October 31st, device's own local date. Same \"overrides everything\" treatment.",
-      sunny: false
+      vars: ["data.fishingScore"], sunny: false
     },
     {
       pose: "lounging", label: "Calm day (variant 1 of 8)", headline: "PERFECT DAY", sub: "WATER 74°F",
-      condition: "Daytime, nothing above fired. The generic calm-day fallback rotates through 8 variants by calendar day (UTC day number mod 8 -- mod 9 in Jan/Feb, mod 10 in December -- see below) so it's not the identical scene every calm day &mdash; this is day-number-mod-8 = 0.",
-      sunny: true
+      condition: "Daytime, nothing above fired. The generic calm-day fallback rotates through 8 variants by calendar day (UTC day number mod 8 -- mod 9 in Jan/Feb, see cocoa below) so it's not the identical scene every calm day &mdash; this is day-number-mod-8 = 0. (Note: this is the SAME pose/cache-key as the low-tide scene above -- same picture, different headline.)",
+      vars: ["now", "weather.waterTempF", "weather.businessHoursCloudCoverPct"], sunny: true
     },
     {
       pose: "biking", label: "Calm day (variant 2 of 8)", headline: "BIKE RIDE", sub: "WATER 74°F",
       condition: "Same calm-day fallback, day-number-mod-8 = 1.",
-      sunny: true
+      vars: ["now", "weather.waterTempF", "weather.businessHoursCloudCoverPct"], sunny: true
     },
     {
       pose: "coffee", label: "Calm day (variant 3 of 8)", headline: "COFFEE & DONUTS", sub: "WATER 74°F",
       condition: "Same calm-day fallback, day-number-mod-8 = 2.",
-      sunny: true
+      vars: ["now", "weather.waterTempF", "weather.businessHoursCloudCoverPct"], sunny: true
     },
     {
       pose: "reading", label: "Calm day (variant 4 of 8)", headline: "GOOD BOOK", sub: "WATER 74°F",
       condition: "Same calm-day fallback, day-number-mod-8 = 3.",
-      sunny: true
+      vars: ["now", "weather.waterTempF", "weather.businessHoursCloudCoverPct"], sunny: true
     },
     {
       pose: "sandcastle", label: "Calm day (variant 5 of 8)", headline: "SANDCASTLE TIME", sub: "WATER 74°F",
       condition: "Same calm-day fallback, day-number-mod-8 = 4.",
-      sunny: true
+      vars: ["now", "weather.waterTempF", "weather.businessHoursCloudCoverPct"], sunny: true
     },
     {
       pose: "beachcombing", label: "Calm day (variant 6 of 8)", headline: "BEACHCOMBING", sub: "WATER 74°F",
       condition: "Same calm-day fallback, day-number-mod-8 = 5.",
-      sunny: true
+      vars: ["now", "weather.waterTempF", "weather.businessHoursCloudCoverPct"], sunny: true
     },
     {
       pose: "dogwalk", label: "Calm day (variant 7 of 8)", headline: "DOG WALK", sub: "WATER 74°F",
       condition: "Same calm-day fallback, day-number-mod-8 = 6.",
-      sunny: true
+      vars: ["now", "weather.waterTempF", "weather.businessHoursCloudCoverPct"], sunny: true
     },
     {
       pose: "bonfire", label: "Calm day (variant 8 of 8)", headline: "BONFIRE NIGHT", sub: "WATER 74°F",
       condition: "Same calm-day fallback, day-number-mod-8 = 7.",
-      sunny: true
+      vars: ["now", "weather.waterTempF", "weather.businessHoursCloudCoverPct"], sunny: true
     },
     {
-      pose: "cocoa", label: "Calm day (Dec/Jan/Feb only, 9th variant)", headline: "HOT COCOA", sub: "WATER 74°F",
-      condition: "Winter only (Dec/Jan/Feb, device's own local calendar month) -- the calm-day rotation widens to 9 variants (or 10 in December, see below) for the whole season, this being the appended 9th (day-number-mod-9 = 8, or mod-10 = 8 in December). Outside Dec/Jan/Feb this variant never appears and the rotation is the 8 above.",
-      sunny: true
-    },
-    {
-      pose: "christmasTree", label: "Calm day (December only, 10th variant)", headline: "HAPPY HOLIDAYS", sub: "WATER 74°F",
-      condition: "December only (device's own local calendar month) -- on top of the winter-wide 9-variant rotation above, December widens it one more, to 10, this being the appended 10th (day-number-mod-10 = 9). Outside December this variant never appears.",
-      sunny: true
+      pose: "cocoa", label: "Calm day (Jan/Feb only, 9th variant)", headline: "HOT COCOA", sub: "WATER 74°F",
+      condition: "Winter only (device's own local calendar month is Dec, Jan, or Feb) -- the calm-day rotation widens to 9 variants, this being the appended 9th (day-number-mod-9 = 8). In practice this only ever fires in Jan/Feb: December never reaches this point at all -- it returns at the very top of the function (see the December row above).",
+      vars: ["now", "data.timeZone", "weather.waterTempF", "weather.businessHoursCloudCoverPct"], sunny: true
     }
   ];
 
@@ -483,7 +615,7 @@
     biking: "Buddy is riding a beach cruiser bicycle along the boardwalk, one hand up waving, having a great time",
     coffee: "Buddy is sitting at a small beachside cafe table, sipping a cup of coffee and eating a donut, completely content",
     turkey: "Buddy is sitting at a small beachside picnic table, happily eating a turkey drumstick even though it's pouring rain down right on top of him -- rain streaks visibly falling around his head and shoulders -- completely unbothered and content, with no umbrella or shelter of any kind",
-    christmasTree: "Buddy is standing on the beach next to a decorated Christmas tree planted in the sand, pointing at it proudly, a star on top and ornaments hanging from its branches",
+    christmasTree: "(now a hand-supplied image, see functions/beachBuddyArt/christmasTree.png -- this text is only a fallback for if that file is ever removed) Buddy is standing on the beach next to a decorated Christmas tree planted in the sand, pointing at it proudly, a star on top and ornaments hanging from its branches",
     reading: "Buddy is sitting on the beach reading an open book, completely absorbed and relaxed",
     sandcastle: "Buddy is crouched in the sand actively building a sandcastle, patting the walls into shape, a toy pail and shovel beside him, focused and happy",
     beachcombing: "Buddy is walking along the shoreline looking down, bending to pick up a seashell, a small bag of shells in his other hand",
@@ -525,10 +657,14 @@
 
     const mid = document.createElement("div");
     const headlineText = entry.sub ? entry.headline + "  ·  " + entry.sub : entry.headline;
+    const varsLine = (entry.vars || []).map((v) => '<code class="field">' + v + '</code>').join(" ");
     mid.innerHTML =
-      '<h2>' + entry.label + ' <span class="pose-id">pose: ' + entry.pose + '</span></h2>' +
+      '<h2>' + entry.label + ' <span class="pose-id">pose: ' + entry.pose + '</span>' +
+      (entry.customArt ? '<span class="custom-art-badge">CUSTOM IMAGE &mdash; no Imagen cost</span>' : '') +
+      '</h2>' +
       '<span class="example-headline">' + headlineText + '</span>' +
       '<p class="condition">' + entry.condition + '</p>' +
+      '<p class="vars-used">reads: ' + varsLine + '</p>' +
       (entry.sunny ? '<p class="sunny-note">+ a big sun gets added when business-hours cloud cover ≤20% (see the "sunny" preview button).</p>' : '') +
       '<span class="prompt-toggle">show Imagen prompt hint</span>' +
       '<div class="prompt-text">' + (SCENE_HINTS[entry.pose] || "") + '</div>';
