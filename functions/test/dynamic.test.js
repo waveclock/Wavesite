@@ -2651,29 +2651,37 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
     const day8 = moodForBeachData(data, new Date(NOON.getTime() + 8 * 86400000));
     assert.strictEqual(day8.pose, "biking");
   });
-  await test("December overrides the calm-day fallback entirely, returning HAPPY HOLIDAYS regardless of day-of-cycle", () => {
-    // Any December date works here -- there's no rotation index left to
-    // hit now that the top-level December check in moodForBeachData
-    // returns before CALM_DAY_VARIANTS is ever built.
+  await test("a DRY December day falls through to the ordinary calm-day fallback -- no holiday override without real rain", () => {
+    // Reversed from this function's own earlier behavior (December used
+    // to override unconditionally) -- see the businessRain/isDecember
+    // branch's own comment. No rainWindows here, so businessRain never
+    // fires and December gets no special treatment at all.
     const data = wideOpenDaytimeData({});
     const mood = moodForBeachData(data, new Date("2026-12-06T16:00:00.000Z"));
-    assert.strictEqual(mood.pose, "christmasTree");
-    assert.strictEqual(mood.headline, "HAPPY HOLIDAYS");
-    assert.strictEqual(mood.sub, null);
-    assert.deepStrictEqual(mood.props, ["christmasTree"]);
+    assert.notStrictEqual(mood.pose, "christmasTree");
   });
-  await test("December overrides genuine paddleboard-range weather too -- the reported case (used to show PADDLE DAY in December)", () => {
+  await test("a DRY December day with paddleboard-range weather shows PADDLE DAY, not the holiday scene", () => {
     const data = beachData({
       businessHoursStart: { t: "2026-12-10T14:00:00.000Z", label: "10:00 AM" },
       businessHoursEnd: { t: "2026-12-10T20:30:00.000Z", label: "4:30 PM" },
       weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: null, businessHoursWind: { mph: 8, dir: "S" }, businessHoursSwell: { heightFt: 1.5, periodS: 6 } }
     });
     const mood = moodForBeachData(data, new Date("2026-12-10T16:00:00.000Z"));
-    assert.strictEqual(mood.pose, "christmasTree");
-    assert.strictEqual(mood.headline, "HAPPY HOLIDAYS");
-    assert.notStrictEqual(mood.pose, "paddleboard");
+    assert.strictEqual(mood.pose, "paddleboard");
+    assert.notStrictEqual(mood.pose, "christmasTree");
   });
-  await test("December overrides rain/wind/cold too, not just the calm-day fallback", () => {
+  await test("a DRY but cold December day shows CHILLY, not the holiday scene -- only rain triggers it, not wind/cold", () => {
+    const data = beachData({
+      timeZone: "America/New_York",
+      businessHoursStart: { t: "2026-12-10T14:00:00.000Z", label: "10:00 AM" },
+      businessHoursEnd: { t: "2026-12-10T20:30:00.000Z", label: "4:30 PM" },
+      weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [], windRamp: null, swell: null, waterTempF: null, businessHoursAirTempF: 30 }
+    });
+    const mood = moodForBeachData(data, new Date("2026-12-10T16:00:00.000Z"));
+    assert.strictEqual(mood.pose, "bundledUp");
+    assert.notStrictEqual(mood.pose, "christmasTree");
+  });
+  await test("a RAINY December day shows the holiday scene instead of the plain umbrella one", () => {
     const data = beachData({
       timeZone: "America/New_York",
       businessHoursStart: { t: "2026-12-10T14:00:00.000Z", label: "10:00 AM" },
@@ -2683,8 +2691,22 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
     const mood = moodForBeachData(data, new Date("2026-12-10T16:00:00.000Z"));
     assert.strictEqual(mood.pose, "christmasTree");
     assert.strictEqual(mood.headline, "HAPPY HOLIDAYS");
+    assert.strictEqual(mood.sub, null);
+    assert.deepStrictEqual(mood.props, ["christmasTree", "rainDrops"]);
+    assert.notStrictEqual(mood.pose, "umbrella");
   });
-  await test("the day right after December (Jan 1) is New Year's, not HAPPY HOLIDAYS -- the December override doesn't bleed past month-end", () => {
+  await test("the same rain window outside December shows the plain umbrella scene, not the holiday one", () => {
+    const data = beachData({
+      timeZone: "America/New_York",
+      businessHoursStart: { t: "2026-07-10T14:00:00.000Z", label: "10:00 AM" },
+      businessHoursEnd: { t: "2026-07-10T20:30:00.000Z", label: "4:30 PM" },
+      weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [{ start: "2026-07-10T14:00:00.000Z", end: "2026-07-10T20:00:00.000Z", label: "RAIN LIKELY 10:00 AM-4:00 PM" }], windRamp: null, swell: null, waterTempF: null }
+    });
+    const mood = moodForBeachData(data, new Date("2026-07-10T16:00:00.000Z"));
+    assert.strictEqual(mood.pose, "umbrella");
+    assert.notStrictEqual(mood.pose, "christmasTree");
+  });
+  await test("the day right after December (Jan 1) is New Year's, not HAPPY HOLIDAYS -- the fixed holidays still come first", () => {
     const data = wideOpenDaytimeData({});
     const mood = moodForBeachData(data, new Date("2027-01-01T16:00:00.000Z"));
     assert.strictEqual(mood.pose, "newyear");

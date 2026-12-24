@@ -2939,15 +2939,6 @@ function moodForBeachData(data, now) {
   if (isFixedHoliday(at, tz, 10, 31)) {
     return { pose: "halloween", headline: "HAPPY HALLOWEEN", sub: null, props: ["pumpkin"] };
   }
-  // December gets the same "overrides everything, checked first"
-  // treatment as the fixed single-day holidays above, just stretched
-  // across the whole month instead of one day -- real conditions
-  // (paddleboard weather, wind, rain, swell, etc.) take a back seat to
-  // the holiday scene for all of December, the same tradeoff
-  // Thanksgiving's own comment above already accepts for its one day.
-  if (isDecember(at, tz)) {
-    return { pose: "christmasTree", headline: "HAPPY HOLIDAYS", sub: null, props: ["christmasTree"] };
-  }
   const bhStartMs = data.businessHoursStart ? new Date(data.businessHoursStart.t).getTime() : null;
   const bhEndMs = data.businessHoursEnd ? new Date(data.businessHoursEnd.t).getTime() : null;
   const overlapsBusinessHours = (startMs, endMs) => bhStartMs != null && bhEndMs != null && startMs <= bhEndMs && endMs >= bhStartMs;
@@ -2981,6 +2972,19 @@ function moodForBeachData(data, now) {
   const rainWindows = weather.rainWindows || [];
   const businessRain = !businessHoursOver && rainWindows.find((w) => overlapsBusinessHours(new Date(w.start).getTime(), new Date(w.end).getTime()));
   if (businessRain) {
+    // December used to override this whole function unconditionally (see
+    // this function's own git history) -- now it only takes over the rain
+    // scene specifically: a real forecast rain window in business hours,
+    // in December, draws Buddy's rainy holiday scene (the one hand-
+    // supplied image this always resolves to, see getOrGenerateBeachBuddyArt
+    // in index.js) instead of the plain umbrella scene below, so the
+    // picture actually matches "it's raining" rather than always showing
+    // regardless of the forecast. A DRY December day falls all the way
+    // through to the ordinary wind/cold/surf/tide/calm-day branches below,
+    // same as any other month -- no holiday-only fallback scene.
+    if (isDecember(at, tz)) {
+      return { pose: "christmasTree", headline: "HAPPY HOLIDAYS", sub: null, props: ["christmasTree", "rainDrops"] };
+    }
     const activeNow = nowMs >= new Date(businessRain.start).getTime() && nowMs <= new Date(businessRain.end).getTime();
     return {
       pose: "umbrella",

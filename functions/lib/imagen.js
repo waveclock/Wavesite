@@ -228,13 +228,16 @@ const IMAGEN_SCENE_HINTS = {
   // eats, undeterred, rather than a clear/sunny table -- no umbrella
   // or shelter of any kind, that's the joke.
   turkey: "Buddy is sitting at a small beachside picnic table, happily eating a turkey drumstick even though it's pouring rain down right on top of him -- rain streaks visibly falling around his head and shoulders -- completely unbothered and content, with no umbrella or shelter of any kind",
-  // December-long override, same "checked first, overrides everything"
-  // treatment turkey/Thanksgiving gets (see isDecember in dynamic.js) --
-  // a beach-themed take on the holiday season, same "stay consistent
-  // with every other scene" reasoning turkey's own comment gives for
-  // Thanksgiving. A real pine tree decorated with ornaments, not a palm
-  // tree or anything else STYLE_PREFIX already forbids above.
-  christmasTree: "Buddy is standing on the beach next to a decorated Christmas tree planted in the sand, pointing at it proudly, a star on top and ornaments hanging from its branches",
+  // Only fires on a genuine December rain forecast now (see
+  // moodForBeachData's businessRain/isDecember branch in dynamic.js) --
+  // rain streaks and a crashing wave in the background so the scene
+  // actually matches "it's raining," same reasoning turkey's own comment
+  // gives for Thanksgiving's rain. In practice this pose is served by a
+  // hand-supplied image (functions/beachBuddyArt/christmasTree.png, see
+  // getOrGenerateBeachBuddyArt in index.js) rather than this prompt --
+  // this text is only the fallback if that file is ever removed, so it's
+  // kept describing the same rainy scene that file shows.
+  christmasTree: "Buddy is standing on a rainy beach in a bucket hat and sunglasses, pointing at a decorated Christmas tree planted in the sand beside him, a star on top and ornaments hanging from its branches, rain streaks falling around him and a big wave cresting in the background",
   // Added alongside sandcastle/beachcombing/dogwalk/bonfire below, more
   // calm-day variety for CALM_DAY_VARIANTS (same reasoning biking's own
   // comment gives for widening this rotation).

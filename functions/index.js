@@ -37,6 +37,11 @@ const { fetchCoastlineNear } = require("./lib/coastline");
 const { fetchCachedCoastline, saveCachedCoastline } = require("./lib/coastlineCache");
 const { checkRateLimit } = require("./lib/rateLimit");
 const crypto = require("crypto");
+const fs = require("fs");
+// Named nodePath, not path -- this file already uses `path` as a local
+// variable name (a Storage path string) in several places, which would
+// silently shadow a module-level `path`.
+const nodePath = require("path");
 
 admin.initializeApp({ storageBucket: "waveclock.firebasestorage.app" });
 
@@ -201,6 +206,17 @@ exports.regenerateBeachDayCache = onSchedule(
 // Imagen gets called, at most, once per pose+sunny combination, ever
 // (until PROMPT_VERSION bumps and starts a fresh set of paths).
 //
+// Hand-supplied illustrations, checked before ever touching Storage/Imagen
+// for a given pose+sunny key -- same convention lib/dynamic.js's BeachDay
+// icons use (loaded from a directory shipped alongside the function
+// source, see iconsDir there), just keyed by cacheKeyForMood instead of a
+// fixed icon name. A file here is never regenerated or overwritten by the
+// Imagen path below: it wins permanently for that key (until someone
+// replaces or removes the file and redeploys), which is the point --
+// zero ongoing Vertex AI cost for whichever poses get a real supplied
+// image instead of a generated one.
+const STATIC_BEACH_BUDDY_ART_DIR = nodePath.join(__dirname, "beachBuddyArt");
+
 // Stored at "beachBuddyArt/v<PROMPT_VERSION>/<cacheKey>.png", separate
 // from any device's own designs/ files -- this is shared, not
 // per-device. A cache miss is detected the same way deleteIfExists
@@ -210,7 +226,14 @@ exports.regenerateBeachDayCache = onSchedule(
 // orchestration.test.js mirrors it) -- any OTHER error propagates
 // rather than being treated as "not cached yet."
 async function getOrGenerateBeachBuddyArt(mood, { bucket, project, location, generateImpl } = {}) {
-  const path = "beachBuddyArt/v" + PROMPT_VERSION + "/" + cacheKeyForMood(mood) + ".png";
+  const cacheKey = cacheKeyForMood(mood);
+
+  const staticPath = nodePath.join(STATIC_BEACH_BUDDY_ART_DIR, cacheKey + ".png");
+  if (fs.existsSync(staticPath)) {
+    return fs.readFileSync(staticPath);
+  }
+
+  const path = "beachBuddyArt/v" + PROMPT_VERSION + "/" + cacheKey + ".png";
   const file = bucket.file(path);
   try {
     const [cached] = await file.download();
