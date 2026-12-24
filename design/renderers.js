@@ -258,7 +258,7 @@ export function daysUntil(targetDateStr) {
   const [ty, tm, td] = targetDateStr.split("-").map(Number);
   const target = Date.UTC(ty, tm - 1, td);
   const now = new Date();
-  const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const today = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
   return Math.round((target - today) / 86400000);
 }
 
