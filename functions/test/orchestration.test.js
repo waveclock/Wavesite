@@ -5,6 +5,8 @@
 // in-memory fake Storage bucket -- no live Firebase project involved.
 
 const assert = require("assert");
+const fs = require("fs");
+const path = require("path");
 const { createCanvas } = require("canvas");
 const { processDevice, deviceIdFromDynamicPath, getOrGenerateBeachBuddyArt } = require("../index.js")._internal;
 const { PROMPT_VERSION } = require("../lib/imagen");
@@ -276,6 +278,15 @@ async function test(name, fn) {
       () => getOrGenerateBeachBuddyArt({ pose: "standing" }, { bucket, generateImpl }),
       /Imagen unreachable/
     );
+  });
+  await test("a pose with a hand-supplied static illustration (functions/beachBuddyArt/) returns it directly, touching neither Storage nor Imagen", async () => {
+    const bucket = {
+      file() { throw new Error("must not touch Storage when a static override exists"); }
+    };
+    const generateImpl = async () => { throw new Error("must not call Imagen when a static override exists"); };
+    const expected = fs.readFileSync(path.join(__dirname, "..", "beachBuddyArt", "christmasTree.png"));
+    const result = await getOrGenerateBeachBuddyArt({ pose: "christmasTree", props: ["christmasTree"] }, { bucket, generateImpl });
+    assert.ok(result.equals(expected));
   });
 
   console.log("\n" + passed + " passed, " + failed + " failed");
