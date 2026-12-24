@@ -130,7 +130,12 @@ async function processDevice(bucket, deviceId, now, fetchImpl, options) {
 const DAILY_REGEN_TYPES = (type) => type !== "beachBuddy" && type !== "beachFlag" && type !== "liveMusic" && type !== "liveMusicMore" && type !== "hurricaneTracker" && type !== "streetWater";
 
 exports.regenerateCountdownDesigns = onSchedule(
-  { schedule: "0 9 * * *", timeZone: "Etc/UTC", retryCount: 1 },
+  // memory: default 256MiB started getting exceeded (observed: 259MiB
+  // used) as the device fleet grew -- this loops over every device with
+  // an active dynamic layer in one invocation, compositing a full image
+  // for each, so its footprint grows with the fleet. Bumped to match the
+  // other image-heavy scheduled jobs below.
+  { schedule: "0 9 * * *", timeZone: "Etc/UTC", retryCount: 1, memory: "512MiB" },
   async () => {
     const bucket = admin.storage().bucket();
     const [files] = await bucket.getFiles({ prefix: DESIGNS_PREFIX });
@@ -218,7 +223,10 @@ async function getOrGenerateBeachBuddyArt(mood, { bucket, project, location, gen
 }
 
 exports.regenerateBeachBuddyDesigns = onSchedule(
-  { schedule: "0 * * * *", timeZone: "Etc/UTC", retryCount: 1 },
+  // memory: same per-device-loop/image-composite shape as
+  // regenerateCountdownDesigns above, which started exceeding the
+  // default 256MiB as the device fleet grew -- bumped preventively.
+  { schedule: "0 * * * *", timeZone: "Etc/UTC", retryCount: 1, memory: "512MiB" },
   async () => {
     const bucket = admin.storage().bucket();
     const [files] = await bucket.getFiles({ prefix: DESIGNS_PREFIX });
@@ -259,7 +267,9 @@ exports.regenerateBeachBuddyDesigns = onSchedule(
 // per-generation cost), but there's no real freshness gained by polling
 // faster than conditions actually change.
 exports.regenerateBeachFlagDesigns = onSchedule(
-  { schedule: "0 */3 * * *", timeZone: "Etc/UTC", retryCount: 1 },
+  // memory: see regenerateCountdownDesigns's comment above -- same
+  // per-device-loop/image-composite shape, bumped preventively.
+  { schedule: "0 */3 * * *", timeZone: "Etc/UTC", retryCount: 1, memory: "512MiB" },
   async () => {
     const bucket = admin.storage().bucket();
     const [files] = await bucket.getFiles({ prefix: DESIGNS_PREFIX });
@@ -292,7 +302,9 @@ exports.regenerateBeachFlagDesigns = onSchedule(
 // already started. Cheap either way: one JSON fetch against the
 // customer-provided Beach API, no Imagen-style per-generation cost.
 exports.regenerateLiveMusicDesigns = onSchedule(
-  { schedule: "0 * * * *", timeZone: "Etc/UTC", retryCount: 1 },
+  // memory: see regenerateCountdownDesigns's comment above -- same
+  // per-device-loop/image-composite shape, bumped preventively.
+  { schedule: "0 * * * *", timeZone: "Etc/UTC", retryCount: 1, memory: "512MiB" },
   async () => {
     const bucket = admin.storage().bucket();
     const [files] = await bucket.getFiles({ prefix: DESIGNS_PREFIX });
@@ -326,7 +338,9 @@ exports.regenerateLiveMusicDesigns = onSchedule(
 // a second small text fetch for the forecast track) per device, cheap
 // either way.
 exports.regenerateHurricaneTrackerDesigns = onSchedule(
-  { schedule: "0 * * * *", timeZone: "Etc/UTC", retryCount: 1 },
+  // memory: see regenerateCountdownDesigns's comment above -- same
+  // per-device-loop/image-composite shape, bumped preventively.
+  { schedule: "0 * * * *", timeZone: "Etc/UTC", retryCount: 1, memory: "512MiB" },
   async () => {
     const bucket = admin.storage().bucket();
     const [files] = await bucket.getFiles({ prefix: DESIGNS_PREFIX });
@@ -363,7 +377,9 @@ exports.regenerateHurricaneTrackerDesigns = onSchedule(
 // case -- same "degrade over throw" split hurricaneTracker.js documents
 // for its own card.
 exports.regenerateStreetWaterDesigns = onSchedule(
-  { schedule: "0 * * * *", timeZone: "Etc/UTC", retryCount: 1 },
+  // memory: see regenerateCountdownDesigns's comment above -- same
+  // per-device-loop/image-composite shape, bumped preventively.
+  { schedule: "0 * * * *", timeZone: "Etc/UTC", retryCount: 1, memory: "512MiB" },
   async () => {
     const bucket = admin.storage().bucket();
     const [files] = await bucket.getFiles({ prefix: DESIGNS_PREFIX });
