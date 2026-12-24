@@ -495,13 +495,13 @@
       vars: ["now", "data.timeZone"], sunny: false
     },
     {
-      pose: "christmasTree", label: "December (all month)", headline: "HAPPY HOLIDAYS", sub: null,
-      condition: "ALL of December, device's own local calendar month -- not a once-a-year single day like the holidays above, and not a once-in-10-days rotation slot either: every device shows this scene on every render, all month, same \"overrides everything below\" treatment. Checked right after the fixed single-day holidays, ahead of every weather/tide/calm-day branch.",
-      vars: ["now", "data.timeZone"], sunny: false, customArt: true
+      pose: "christmasTree", label: "December + Rain", headline: "HAPPY HOLIDAYS", sub: null,
+      condition: "A forecast rain window overlaps business hours (same rain check as Rain below) <b>AND</b> it's December, device's own local calendar month. NOT a once-a-year single day or a standing December-wide override anymore -- a DRY December day gets no special holiday treatment at all and falls through to the ordinary branches below, same as any other month. Checked as part of the rain branch, ahead of every other weather/tide/calm-day branch.",
+      vars: ["weather.rainWindows", "data.businessHoursStart", "data.businessHoursEnd", "now", "data.timeZone"], sunny: false, customArt: true
     },
     {
-      pose: "umbrella", label: "Rain", headline: "RAINY DAY", sub: "11:00 AM-2:00 PM",
-      condition: "A forecast rain window overlaps business hours (10am-4:30pm local) <b>and business hours haven't already ended</b> for the day. Headline reads RAINY DAY if the rain is happening right now, RAIN LATER if it's still ahead. Checked first of all the weather branches.",
+      pose: "umbrella", label: "Rain (outside December, or December but dry elsewhere -- see above)", headline: "RAINY DAY", sub: "11:00 AM-2:00 PM",
+      condition: "A forecast rain window overlaps business hours (10am-4:30pm local) <b>and business hours haven't already ended</b> for the day <b>and it's NOT a December rain day</b> (that case is the row above instead). Headline reads RAINY DAY if the rain is happening right now, RAIN LATER if it's still ahead. Checked first of all the weather branches.",
       vars: ["weather.rainWindows", "data.businessHoursStart", "data.businessHoursEnd"], sunny: false
     },
     {
@@ -615,7 +615,7 @@
     biking: "Buddy is riding a beach cruiser bicycle along the boardwalk, one hand up waving, having a great time",
     coffee: "Buddy is sitting at a small beachside cafe table, sipping a cup of coffee and eating a donut, completely content",
     turkey: "Buddy is sitting at a small beachside picnic table, happily eating a turkey drumstick even though it's pouring rain down right on top of him -- rain streaks visibly falling around his head and shoulders -- completely unbothered and content, with no umbrella or shelter of any kind",
-    christmasTree: "(now a hand-supplied image, see functions/beachBuddyArt/christmasTree.png -- this text is only a fallback for if that file is ever removed) Buddy is standing on the beach next to a decorated Christmas tree planted in the sand, pointing at it proudly, a star on top and ornaments hanging from its branches",
+    christmasTree: "(served by a hand-supplied image, functions/beachBuddyArt/christmasTree.png -- this text is only a fallback for if that file is ever removed) Buddy is standing on a rainy beach in a bucket hat and sunglasses, pointing at a decorated Christmas tree planted in the sand beside him, a star on top and ornaments hanging from its branches, rain streaks falling around him and a big wave cresting in the background",
     reading: "Buddy is sitting on the beach reading an open book, completely absorbed and relaxed",
     sandcastle: "Buddy is crouched in the sand actively building a sandcastle, patting the walls into shape, a toy pail and shovel beside him, focused and happy",
     beachcombing: "Buddy is walking along the shoreline looking down, bending to pick up a seashell, a small bag of shells in his other hand",
