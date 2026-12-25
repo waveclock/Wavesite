@@ -3152,10 +3152,12 @@ function moodForBeachData(data, now) {
     { pose: "dogwalk", headline: "DOG WALK", props: ["dog"] },
     { pose: "bonfire", headline: "BONFIRE NIGHT", props: ["bonfire"] }
   ];
-  // Widens the rotation across Jan/Feb (and December too, but December
-  // never actually reaches this point -- it returns at the top of the
-  // function above -- so in practice this only fires in Jan/Feb).
-  // Appended, not prepended, so the existing eight variants keep their
+  // Widens the rotation across Dec/Jan/Feb. A rainy December day never
+  // reaches this point (it returns earlier, see the businessRain branch
+  // above), but a DRY December day falls all the way through to here
+  // same as any other month, so cocoa is a real possible pick in
+  // December too, not just Jan/Feb. Appended, not prepended, so the
+  // existing eight variants keep their
   // exact dayNumber%8 mapping outside winter (adding a variant at the
   // FRONT would shift every other day's pick too).
   const tzForSeason = data.timeZone || "America/New_York";

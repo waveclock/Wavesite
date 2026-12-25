@@ -9,6 +9,7 @@
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="description" content="A handmade tide clock for any US beach town — today's tide, this week's swell and weather, and the exact sunset time, tuned to your town.">
+<link rel="canonical" href="https://waveclock.net/">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://waveclock.net/">
 <meta property="og:title" content="Wave Clock — Tide Clock for Any Beach Town">
@@ -881,7 +882,27 @@
     "url": "https://waveclock.net/#buy",
     "priceCurrency": "USD",
     "price": "114",
-    "availability": "https://schema.org/InStock"
+    "availability": "https://schema.org/InStock",
+    "shippingDetails": {
+      "@type": "OfferShippingDetails",
+      "shippingRate": { "@type": "MonetaryAmount", "value": "0", "currency": "USD" },
+      "shippingDestination": { "@type": "DefinedRegion", "addressCountry": "US" },
+      "deliveryTime": {
+        "@type": "ShippingDeliveryTime",
+        "handlingTime": { "@type": "QuantitativeValue", "minValue": 1, "maxValue": 4, "unitCode": "d" },
+        "transitTime": { "@type": "QuantitativeValue", "minValue": 2, "maxValue": 5, "unitCode": "d" }
+      }
+    },
+    "hasMerchantReturnPolicy": {
+      "@type": "MerchantReturnPolicy",
+      "applicableCountry": "US",
+      "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+      "merchantReturnDays": 30,
+      "returnMethod": "https://schema.org/ReturnByMail",
+      "returnFees": "https://schema.org/ReturnFeesCustomerResponsibility",
+      "itemDefectReturnFees": "https://schema.org/FreeReturn",
+      "returnPolicyUrl": "https://waveclock.net/returns.html"
+    }
   },
   "aggregateRating": {
     "@type": "AggregateRating",

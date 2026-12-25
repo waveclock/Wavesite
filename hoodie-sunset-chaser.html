@@ -23,10 +23,31 @@
     "url": "https://waveclock.net/hoodie-sunset-chaser.html",
     "priceCurrency": "USD",
     "price": "49.99",
-    "availability": "https://schema.org/InStock"
+    "availability": "https://schema.org/InStock",
+    "shippingDetails": {
+      "@type": "OfferShippingDetails",
+      "shippingRate": { "@type": "MonetaryAmount", "value": "0", "currency": "USD" },
+      "shippingDestination": { "@type": "DefinedRegion", "addressCountry": "US" },
+      "deliveryTime": {
+        "@type": "ShippingDeliveryTime",
+        "handlingTime": { "@type": "QuantitativeValue", "minValue": 3, "maxValue": 8, "unitCode": "d" },
+        "transitTime": { "@type": "QuantitativeValue", "minValue": 2, "maxValue": 5, "unitCode": "d" }
+      }
+    },
+    "hasMerchantReturnPolicy": {
+      "@type": "MerchantReturnPolicy",
+      "applicableCountry": "US",
+      "returnPolicyCategory": "https://schema.org/MerchantReturnFiniteReturnWindow",
+      "merchantReturnDays": 30,
+      "returnMethod": "https://schema.org/ReturnByMail",
+      "returnFees": "https://schema.org/ReturnFeesCustomerResponsibility",
+      "itemDefectReturnFees": "https://schema.org/FreeReturn",
+      "returnPolicyUrl": "https://waveclock.net/returns.html"
+    }
   }
 }
 </script>
+<link rel="canonical" href="https://waveclock.net/hoodie-sunset-chaser.html">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://waveclock.net/hoodie-sunset-chaser.html">
 <meta property="og:title" content="Sunset Chaser Hoodie — WaveClock">
