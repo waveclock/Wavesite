@@ -150,6 +150,37 @@ async function test(name, fn) {
     assert.strictEqual(res.body.paymentIntentId, "pi_abc123");
   });
 
+  await test("testCheckoutSessionStatus adds Google Customer Reviews fields only once a session is actually paid", async () => {
+    process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
+    const req = fakeReq("GET", {}, { session_id: "cs_abc123" });
+    const res = fakeRes();
+    await testCheckoutSessionStatusHandler(req, res, async () => {
+      return {
+        id: "cs_abc123",
+        status: "complete",
+        payment_status: "paid",
+        payment_intent: "pi_abc123",
+        created: Math.floor(new Date("2026-01-05T12:00:00.000Z").getTime() / 1000),
+        customer_details: { email: "buyer@example.com" }
+      };
+    });
+    assert.strictEqual(res.body.orderId, "pi_abc123");
+    assert.strictEqual(res.body.customerEmail, "buyer@example.com");
+    assert.strictEqual(res.body.deliveryCountry, "US");
+    assert.strictEqual(res.body.estimatedDeliveryDate, "2026-01-15");
+  });
+
+  await test("testCheckoutSessionStatus omits Google Customer Reviews fields for an unpaid session", async () => {
+    process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
+    const req = fakeReq("GET", {}, { session_id: "cs_abc123" });
+    const res = fakeRes();
+    await testCheckoutSessionStatusHandler(req, res, async () => {
+      return { id: "cs_abc123", status: "open", payment_status: "unpaid", payment_intent: null };
+    });
+    assert.strictEqual(res.body.orderId, undefined);
+    assert.strictEqual(res.body.estimatedDeliveryDate, undefined);
+  });
+
   await test("testCheckoutSessionStatus passes through a null payment_intent (deferred until tax can be computed)", async () => {
     process.env.STRIPE_TEST_SECRET_KEY = "sk_test_fake";
     const req = fakeReq("GET", {}, { session_id: "cs_abc123" });

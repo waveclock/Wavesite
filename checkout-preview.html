@@ -792,6 +792,47 @@
     initCheckout();
   }
 
+  // Mirrors index.html's own Google Customer Reviews opt-in trigger
+  // exactly, pointed at the same test-mode fields testCheckoutSessionStatus
+  // now returns -- lets this unlinked test-mode page actually exercise the
+  // opt-in dialog end to end before the live page ever sees it.
+  const GOOGLE_CUSTOMER_REVIEWS_MERCHANT_ID = 5941750799;
+
+  function triggerGoogleCustomerReviewsOptIn(data) {
+    if (!data.orderId || !data.estimatedDeliveryDate) return;
+    const storageKey = "gcr-optin-shown-" + data.orderId;
+    try {
+      if (localStorage.getItem(storageKey)) return;
+      localStorage.setItem(storageKey, "1");
+    } catch (err) {
+      // Storage unavailable (private browsing, quota, etc.) -- still show
+      // it once for this page view rather than silently skipping it.
+    }
+
+    function render() {
+      const params = {
+        merchant_id: GOOGLE_CUSTOMER_REVIEWS_MERCHANT_ID,
+        order_id: data.orderId,
+        delivery_country: data.deliveryCountry,
+        estimated_delivery_date: data.estimatedDeliveryDate
+      };
+      if (data.customerEmail) params.email = data.customerEmail;
+      window.gapi.load("surveyoptin", function () {
+        window.gapi.surveyoptin.render(params);
+      });
+    }
+
+    if (window.gapi) {
+      render();
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://apis.google.com/js/platform.js";
+    script.async = true;
+    script.onload = render;
+    document.head.appendChild(script);
+  }
+
   async function showReturnStatus(sessionId) {
     const optionGroup = document.querySelector(".option-group");
     if (optionGroup) optionGroup.style.display = "none";
@@ -808,6 +849,7 @@
       if (data.status === "complete" && data.paymentStatus === "paid") {
         statusEl.style.display = "none";
         successBox.classList.add("visible");
+        triggerGoogleCustomerReviewsOptIn(data);
       } else {
         statusEl.textContent = "Payment didn't go through. Reload this page (without changing the link) to try again.";
         statusEl.classList.add("error");

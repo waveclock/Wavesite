@@ -2180,7 +2180,21 @@ async function testCheckoutSessionStatusHandler(req, res, retrieveCheckoutSessio
   try {
     const retrieveCheckoutSession = retrieveCheckoutSessionImpl || ((id) => require("stripe")(secretKey, { apiVersion: CHECKOUT_SESSIONS_API_VERSION }).checkout.sessions.retrieve(id));
     const session = await retrieveCheckoutSession(sessionId);
-    res.status(200).json({ status: session.status, paymentStatus: session.payment_status, paymentIntentId: session.payment_intent });
+    const payload = { status: session.status, paymentStatus: session.payment_status, paymentIntentId: session.payment_intent };
+
+    // Mirrors checkoutSessionStatusHandler's own Google Customer Reviews
+    // fields below, so checkout-preview.html (this test-mode flow) can
+    // actually exercise the opt-in snippet end to end before it goes live.
+    if (session.status === "complete" && session.payment_status === "paid") {
+      const createdMs = (typeof session.created === "number" ? session.created : Math.floor(Date.now() / 1000)) * 1000;
+      const deliveryDate = addBusinessDays(new Date(createdMs), CUSTOMER_REVIEWS_HANDLING_DAYS + CUSTOMER_REVIEWS_TRANSIT_DAYS);
+      payload.orderId = session.payment_intent || session.id;
+      payload.customerEmail = (session.customer_details && session.customer_details.email) || null;
+      payload.deliveryCountry = "US";
+      payload.estimatedDeliveryDate = deliveryDate.toISOString().slice(0, 10);
+    }
+
+    res.status(200).json(payload);
   } catch (err) {
     logger.error("testCheckoutSessionStatus failed:", err);
     res.status(502).json({ error: "Couldn't look up test checkout" });
@@ -2248,6 +2262,30 @@ async function createCheckoutSessionHandler(req, res, createCheckoutSessionImpl)
 
 exports.createCheckoutSession = onRequest({ cors: true, region: "us-central1" }, createCheckoutSessionHandler);
 
+// Google Customer Reviews' opt-in snippet (index.html's showReturnStatus)
+// needs an order id, the customer's email, and an estimated delivery
+// date. "Estimated" here is handling (4 business days, matching
+// shipping.html's "ships within 4 business days") plus transit (4
+// business days, the midpoint of shipping.html's stated 2-5 business
+// day USPS Ground Advantage window) -- 8 business days out from the
+// order, landing in the same ~7-9 day ballpark either edge of that
+// transit range would give. Weekends-only business-day math (no US
+// holiday calendar) -- an estimate a day or two off around a holiday
+// is an acceptable tradeoff for not needing one.
+const CUSTOMER_REVIEWS_HANDLING_DAYS = 4;
+const CUSTOMER_REVIEWS_TRANSIT_DAYS = 4;
+
+function addBusinessDays(date, days) {
+  const result = new Date(date.getTime());
+  let added = 0;
+  while (added < days) {
+    result.setUTCDate(result.getUTCDate() + 1);
+    const dow = result.getUTCDay();
+    if (dow !== 0 && dow !== 6) added++;
+  }
+  return result;
+}
+
 async function checkoutSessionStatusHandler(req, res, retrieveCheckoutSessionImpl) {
   const sessionId = typeof req.query.session_id === "string" ? req.query.session_id : "";
   if (!sessionId.startsWith("cs_")) {
@@ -2265,7 +2303,21 @@ async function checkoutSessionStatusHandler(req, res, retrieveCheckoutSessionImp
   try {
     const retrieveCheckoutSession = retrieveCheckoutSessionImpl || ((id) => require("stripe")(secretKey, { apiVersion: CHECKOUT_SESSIONS_API_VERSION }).checkout.sessions.retrieve(id));
     const session = await retrieveCheckoutSession(sessionId);
-    res.status(200).json({ status: session.status, paymentStatus: session.payment_status, paymentIntentId: session.payment_intent });
+    const payload = { status: session.status, paymentStatus: session.payment_status, paymentIntentId: session.payment_intent };
+
+    // Only ever on a genuinely paid session -- nothing else from the
+    // Stripe session object leaks out beyond what was already returned
+    // above, win or lose.
+    if (session.status === "complete" && session.payment_status === "paid") {
+      const createdMs = (typeof session.created === "number" ? session.created : Math.floor(Date.now() / 1000)) * 1000;
+      const deliveryDate = addBusinessDays(new Date(createdMs), CUSTOMER_REVIEWS_HANDLING_DAYS + CUSTOMER_REVIEWS_TRANSIT_DAYS);
+      payload.orderId = session.payment_intent || session.id;
+      payload.customerEmail = (session.customer_details && session.customer_details.email) || null;
+      payload.deliveryCountry = "US";
+      payload.estimatedDeliveryDate = deliveryDate.toISOString().slice(0, 10);
+    }
+
+    res.status(200).json(payload);
   } catch (err) {
     logger.error("checkoutSessionStatus failed:", err);
     res.status(502).json({ error: "Couldn't look up checkout" });
