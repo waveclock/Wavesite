@@ -2983,7 +2983,12 @@ function moodForBeachData(data, now) {
     // through to the ordinary wind/cold/surf/tide/calm-day branches below,
     // same as any other month -- no holiday-only fallback scene.
     if (isDecember(at, tz)) {
-      return { pose: "christmasTree", headline: "HAPPY HOLIDAYS", sub: null, props: ["christmasTree", "rainDrops"] };
+      // Christmas Day itself gets its own headline -- device's own local
+      // date, same isFixedHoliday helper every other single-day holiday
+      // above uses. Every other rainy December day keeps the general
+      // HAPPY HOLIDAYS wording.
+      const headline = isFixedHoliday(at, tz, 12, 25) ? "MERRY CHRISTMAS" : "HAPPY HOLIDAYS";
+      return { pose: "christmasTree", headline, sub: null, props: ["christmasTree", "rainDrops"] };
     }
     const activeNow = nowMs >= new Date(businessRain.start).getTime() && nowMs <= new Date(businessRain.end).getTime();
     return {

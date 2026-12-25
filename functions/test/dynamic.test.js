@@ -2695,6 +2695,28 @@ const SAMPLE_RSS = `<?xml version="1.0" encoding="UTF-8"?>
     assert.deepStrictEqual(mood.props, ["christmasTree", "rainDrops"]);
     assert.notStrictEqual(mood.pose, "umbrella");
   });
+  await test("a RAINY Christmas Day (Dec 25) says MERRY CHRISTMAS instead of the general HAPPY HOLIDAYS", () => {
+    const data = beachData({
+      timeZone: "America/New_York",
+      businessHoursStart: { t: "2026-12-25T14:00:00.000Z", label: "10:00 AM" },
+      businessHoursEnd: { t: "2026-12-25T20:30:00.000Z", label: "4:30 PM" },
+      weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [{ start: "2026-12-25T14:00:00.000Z", end: "2026-12-25T20:00:00.000Z" }], windRamp: null, swell: null, waterTempF: null }
+    });
+    const mood = moodForBeachData(data, new Date("2026-12-25T16:00:00.000Z"));
+    assert.strictEqual(mood.pose, "christmasTree");
+    assert.strictEqual(mood.headline, "MERRY CHRISTMAS");
+  });
+  await test("a RAINY Christmas Eve (Dec 24) still says the general HAPPY HOLIDAYS, not MERRY CHRISTMAS", () => {
+    const data = beachData({
+      timeZone: "America/New_York",
+      businessHoursStart: { t: "2026-12-24T14:00:00.000Z", label: "10:00 AM" },
+      businessHoursEnd: { t: "2026-12-24T20:30:00.000Z", label: "4:30 PM" },
+      weather: { wind: null, pressure: { trend: "steady" }, rainWindows: [{ start: "2026-12-24T14:00:00.000Z", end: "2026-12-24T20:00:00.000Z" }], windRamp: null, swell: null, waterTempF: null }
+    });
+    const mood = moodForBeachData(data, new Date("2026-12-24T16:00:00.000Z"));
+    assert.strictEqual(mood.pose, "christmasTree");
+    assert.strictEqual(mood.headline, "HAPPY HOLIDAYS");
+  });
   await test("the same rain window outside December shows the plain umbrella scene, not the holiday one", () => {
     const data = beachData({
       timeZone: "America/New_York",
