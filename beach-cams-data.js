@@ -391,5 +391,18 @@ const BEACH_CAMS = [
     lat: 32.8328, lon: -117.2713,
     title: 'San Diego', caption: 'La Jolla Beach, San Diego',
     cams: [{ ytId: 'Hs1bzxJe-oc' }, { ytId: '1SbYsth6VQY', caption: 'Ocean Beach, San Diego' }]
+  },
+  // Batch added 2026-12-27 -- sent directly with coordinates already
+  // supplied, not independently geocoded here. Not oEmbed-verified (the
+  // sandbox this was added from can't reach youtube.com at all).
+  {
+    lat: 27.2670, lon: -82.5530,
+    title: 'Sarasota', caption: 'Siesta Key Beach',
+    cams: [{ ytId: 'NLhxcyzXQxM' }, { ytId: '5ia5lKulTk4', caption: 'Siesta Key Little Sarasota Bay' }]
+  },
+  {
+    lat: 27.1228, lon: -82.4684,
+    title: 'Venice', caption: "Intracoastal Venice Nokomis Pop's",
+    cams: [{ ytId: 'vKZK_tYUDy8' }]
   }
 ];
