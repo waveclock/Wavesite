@@ -289,7 +289,7 @@ const BEACH_CAMS = [
   {
     lat: 37.77712, lon: -122.41966,
     title: 'San Francisco', caption: "Pier 39 Sea Lions, Fisherman's Wharf",
-    cams: [{ ytId: 'UCQivLGCx9c' }, { ytId: '46UxBBAzSaY', caption: 'Golden Gate Bridge & Palace of Fine Arts' }]
+    cams: [{ ytId: 'PDKGik7Np88' }, { ytId: '46UxBBAzSaY', caption: 'Golden Gate Bridge & Palace of Fine Arts' }]
   },
   {
     lat: 41.76532, lon: -70.50692,
