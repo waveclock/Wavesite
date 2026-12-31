@@ -30,6 +30,7 @@ const { fetchHurricaneTrackerCardData } = require("./lib/hurricaneTracker");
 const { fetchStreetWaterData } = require("./lib/streetWater");
 const { isValidTagId, isValidDeviceId, isValidPairCode, fetchTideTag, saveTideTag, updateTideTag, deleteTideTag, isTagIdMinted, mintTagIds, linkTideTagToDevice, createPairCode, redeemPairCode, fetchDeviceTagLinkSelfHealing, unpairDevice, backfillDeviceTagLinks, sanitizeZoneId, sanitizeCoastFacingDirection } = require("./lib/tideTag");
 const { regenerateBeachDayCache } = require("./lib/beachDayCache");
+const { backfillSrfProductPrefixes } = require("./lib/srfProductPrefixBackfill");
 const { fetchBeachDayData } = require("./lib/beachDay");
 const { sanitizeKeychainScreens, fetchKeychainScreens, saveKeychainScreens, withDefaultScreens } = require("./lib/keychainScreens");
 const tzlookup = require("tz-lookup");
@@ -191,6 +192,22 @@ exports.regenerateBeachDayCache = onSchedule(
     const bucket = admin.storage().bucket();
     const result = await regenerateBeachDayCache(bucket, new Date());
     logger.info("Beach Day cache: " + result.updated + " updated, " + result.failed + " failed, out of " + result.locationCount + " active location(s).");
+  }
+);
+
+// Retries locations/{id}.json records stuck with srfProductPrefix "none"
+// -- location/index.html only ever gets one shot at that live NWS lookup,
+// at setup time, so a location set up while its office's Surf Zone
+// Forecast happens to be between issuances (e.g. off-season) gets stuck
+// permanently without this. Weekly, not daily: this is a slow-moving
+// repair job (an office's SRF cadence doesn't change day to day), not a
+// "built once each morning" screen refresh like the jobs above.
+exports.backfillSrfProductPrefixes = onSchedule(
+  { schedule: "0 10 * * 0", timeZone: "Etc/UTC", retryCount: 1 },
+  async () => {
+    const bucket = admin.storage().bucket();
+    const result = await backfillSrfProductPrefixes(bucket);
+    logger.info("srfProductPrefix backfill: " + result.fixed + " fixed, " + result.stillMissing + " still missing, out of " + result.checked + " checked.");
   }
 );
 
