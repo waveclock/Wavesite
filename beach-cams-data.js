@@ -398,11 +398,11 @@ const BEACH_CAMS = [
   {
     lat: 27.2670, lon: -82.5530,
     title: 'Sarasota', caption: 'Siesta Key Beach',
-    cams: [{ ytId: 'NLhxcyzXQxM' }, { ytId: '5ia5lKulTk4', caption: 'Siesta Key Little Sarasota Bay' }]
+    cams: [{ ytId: 'NLhxcyzXQxM' }, { ytId: '5ia5lKulTk4', caption: 'Little Sarasota Bay' }]
   },
   {
     lat: 27.1228, lon: -82.4684,
-    title: 'Venice', caption: "Intracoastal Venice Nokomis Pop's",
+    title: 'Venice', caption: 'Intracoastal Waterway Venice Nokomis',
     cams: [{ ytId: 'vKZK_tYUDy8' }]
   }
 ];

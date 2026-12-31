@@ -1450,6 +1450,21 @@
     };
   }
 
+  // Safety net for the live lookup below, used only when it comes back
+  // empty -- which happens for any office whose Surf Zone Forecast is
+  // seasonal (e.g. PHI/kphi, covering the whole NJ/DE shore, only issues
+  // one in beach season) and isn't the same thing as "this office doesn't
+  // have one." A location set up in the off-season would otherwise get
+  // permanently stuck on "none" with no way to ever pick up the real
+  // value (see functions/lib/srfProductPrefixBackfill.js for the backend
+  // half of this same fix, which retries already-saved locations).
+  // Confirmed independently per entry -- add one only once you've
+  // actually seen that office's real SRF bulletin, not by guessing from
+  // the regional pattern.
+  const KNOWN_SRF_PRODUCT_PREFIXES = {
+    phi: "fzus51" // Mount Holly/Philadelphia -- the whole NJ/DE shore
+  };
+
   // Reads the WMO collective ID off the office's most recent real Surf
   // Zone Forecast product, e.g. "FZUS52" for KMLB -- office/region product
   // prefixes aren't a fixed 1:1 rule (they're assigned per NWS region), so
@@ -1460,8 +1475,10 @@
     const data = await resp.json();
     const products = data["@graph"] || [];
     const wmoId = products.length && products[0].wmoCollectiveId;
-    if (!wmoId) throw new Error("No Surf Zone Forecast product found for office " + officeId);
-    return String(wmoId).toLowerCase();
+    if (wmoId) return String(wmoId).toLowerCase();
+    const known = KNOWN_SRF_PRODUCT_PREFIXES[officeId.toLowerCase()];
+    if (known) return known;
+    throw new Error("No Surf Zone Forecast product found for office " + officeId);
   }
 
   // ================= coastFacingDirection =================
