@@ -240,72 +240,45 @@
   }
 
   /* ---------- Screens list (real sequence, cycled in this order) ---------- */
-  .screen-cards {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 22px;
+  .screen-list {
     margin-top: 36px;
   }
-  @media (max-width: 720px) { .screen-cards { grid-template-columns: 1fr; } }
 
   .screen-card {
-    background: #fff;
-    border: 2px solid var(--ink);
-    border-radius: 4px;
-    padding: 22px 24px;
-    position: relative;
-    box-shadow: 5px 5px 0 rgba(20,48,45,0.10);
+    padding: 32px 0;
+    border-bottom: 1px solid var(--line);
   }
+  .screen-card:first-child { padding-top: 0; }
+  .screen-card:last-child { border-bottom: none; }
 
   .screen-thumb {
     width: 100%;
-    border: 1px solid var(--line);
-    border-radius: 3px;
-    margin: 14px 0 16px;
+    border-radius: 10px;
+    margin: 0 0 18px;
     display: block;
   }
 
   .screen-order {
-    position: absolute;
-    top: -14px;
-    left: 20px;
-    background: var(--ink);
-    color: var(--foam);
+    display: block;
     font-family: var(--body);
     font-weight: 700;
     font-size: 12px;
-    padding: 4px 12px;
-    border-radius: 999px;
-    letter-spacing: 0.06em;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-soft);
+    margin-bottom: 4px;
   }
 
   .screen-card h3 {
     font-family: var(--heading);
-    font-size: 21px;
+    font-size: 24px;
     font-weight: 700;
-    margin: 10px 0 8px;
+    margin: 0 0 16px;
   }
 
-  .screen-card p { color: var(--ink-soft); font-size: 15px; margin: 0; }
+  .screen-card p { color: var(--ink-soft); font-size: 15.5px; margin: 0; max-width: 640px; }
   .screen-card p a { color: var(--coral-dark); font-weight: 600; text-decoration: none; border-bottom: 1px solid rgba(200,116,86,0.4); }
   .screen-card p a:hover { border-bottom-color: var(--coral-dark); }
-
-  .screen-card-tags {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 12px;
-  }
-
-  .screen-card .tag {
-    display: inline-block;
-    font-size: 12px;
-    font-weight: 600;
-    color: var(--aqua);
-    background: rgba(95,173,166,0.16);
-    padding: 3px 10px;
-    border-radius: 999px;
-  }
 
   /* ---------- Towns covered ---------- */
   .towns-grid {
@@ -958,50 +931,52 @@
     <h2>Not just a Tide Clock</h2>
     <p class="lede">From surf forecast to sunset, Wave Clock has you covered.</p>
 
-    <div class="screen-cards">
+    <div class="screen-list">
       <div class="screen-card">
-        <span class="screen-order">Screen 1</span>
+        <span class="screen-order">Screen 1 &middot; Default screen</span>
         <h3>Tide &amp; Conditions</h3>
         <img class="screen-thumb" src="screen_tide.jpg" alt="Tide and conditions screen">
         <p>Today's tide curve, water &amp; air temp, wind, and sky.</p>
-        <span class="tag">Default screen</span>
       </div>
 
       <div class="screen-card">
-        <span class="screen-order">Screen 2</span>
+        <span class="screen-order">Screen 2 &middot; Planning ahead</span>
         <h3>5-Day Wave Forecast</h3>
         <img class="screen-thumb" src="screen_wave_forecast.jpg" alt="5-day wave forecast screen">
         <p>Five-day wave heights, shaded clean, fair, or choppy at a glance.</p>
-        <span class="tag">Planning ahead</span>
       </div>
 
       <div class="screen-card">
-        <span class="screen-order">Screen 3</span>
+        <span class="screen-order">Screen 3 &middot; Pack accordingly</span>
         <h3>5-Day Weather</h3>
         <img class="screen-thumb" src="screen_weather.jpg" alt="5-day weather forecast screen">
         <p>Five-day highs, lows, wind, and sky &mdash; plus exactly when rain's coming.</p>
-        <span class="tag">Pack accordingly</span>
       </div>
 
       <div class="screen-card">
-        <span class="screen-order">Screen 4</span>
+        <span class="screen-order">Screen 4 &middot; Swim smart</span>
+        <h3>Lifeguard Report</h3>
+        <img class="screen-thumb" src="screen_lifeguard.jpg" alt="Lifeguard report screen showing swell, chop, rip risk, and next tide">
+        <p>Swell, chop, rip risk, and next tide &mdash; the read a lifeguard stand gives you, right on your nightstand.</p>
+      </div>
+
+      <div class="screen-card">
+        <span class="screen-order">Screen 5 &middot; The whole beach-day checklist</span>
         <h3>Beach Day</h3>
         <img class="screen-thumb" src="screen_beach_day.jpg" alt="Beach Day screen showing rip risk, high tide, wave and water conditions, wind, UV, humidity, and fly risk">
         <p>Everything you need before you head down the beach.</p>
-        <span class="tag">The whole beach-day checklist</span>
       </div>
 
       <div class="screen-card">
-        <span class="screen-order">Screen 5</span>
+        <span class="screen-order">Screen 6 &middot; The whole reason this exists</span>
         <h3>Sunset Countdown for your Location</h3>
         <img class="screen-thumb" src="screen_sunset.jpg" alt="Sunset countdown screen for your location">
         <p>A hand-sketched scene where the sun sinks; then the moon fills the sky to reveal the sunrise time.</p>
-        <span class="tag">The whole reason this exists</span>
       </div>
 
       <div class="screen-card">
         <span class="screen-order">3 Custom Screens</span>
-        <p><b>Personalized screen from your phone to the WaveClock.</b></p>
+        <h3>Personalized screen from your phone to the WaveClock</h3>
         <img class="screen-thumb" src="screen_custom_options.jpg" alt="The six custom screen options: Beach Buddy, Big Day Countdown, Your Team's Next Game, Sun Moon &amp; Tide, Upload a Photo, and Draw Your Own">
         <p>Display a <b>Picture</b>, set a <b>Countdown</b> to a special day, a <b>Sport Team</b> screen, <a href="guide.html#custom-screen">Sun, Moon &amp; Tide</a> for fishing times, or <a href="beach-buddy.html">Beach Buddy</a>, an hourly character illustrated for current weather and tide.</p>
       </div>
