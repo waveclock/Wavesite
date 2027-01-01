@@ -151,7 +151,16 @@ async function fetchNoaaPredictions(stationId, begin, end, interval, timeZone, f
     interval
   });
   const resp = await doFetch(NOAA_BASE + "?" + params.toString(), { headers: OUTBOUND_FETCH_HEADERS });
-  const data = await resp.json();
+  let data;
+  try {
+    data = await resp.json();
+  } catch (err) {
+    // NOAA's gateway answers with an HTML error page when it's down --
+    // report the HTTP status instead of a bare "Unexpected token '<'".
+    // Deliberately not tagged noaaDataError: this is an outage, not a "no
+    // data for this station" answer.
+    throw new Error("NOAA returned an unreadable (non-JSON) response, HTTP " + resp.status + " for interval=" + interval, { cause: err });
+  }
   if (data && data.error) {
     // A well-formed JSON error body means NOAA was reached fine and gave a
     // clear answer -- this is NOT a connectivity problem, so it's tagged
