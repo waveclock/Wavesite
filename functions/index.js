@@ -20,6 +20,7 @@ const logger = require("firebase-functions/logger");
 const admin = require("firebase-admin");
 const { renderDynamicDesign, espnTeamsUrl, espnScheduleUrl, espnTeamUrl, espnSummaryUrl, fetchHeadlines, isSafeFetchUrl, MAX_NEWS_HEADLINES, OUTBOUND_FETCH_HEADERS } = require("./lib/dynamic");
 const { fetchTideCardData, fetchTideTimelineData } = require("./lib/astro");
+const { setNoaaCacheBucket } = require("./lib/noaaCache");
 const { isTeamsnapIcsUrl, fetchIcsSchedule } = require("./lib/teamsnap");
 const { generateBeachBuddyArt, IMAGEN_SCENE_HINTS, PROMPT_VERSION, cacheKeyForMood, generateInkBlotArt } = require("./lib/imagen");
 const { fetchBeachFlagCardData } = require("./lib/beachflag");
@@ -45,6 +46,8 @@ const fs = require("fs");
 const nodePath = require("path");
 
 admin.initializeApp({ storageBucket: "waveclock.firebasestorage.app" });
+// K_SERVICE is set only on a deployed function, so tests never reach real storage.
+if (process.env.K_SERVICE) setNoaaCacheBucket(() => admin.storage().bucket());
 
 const DESIGNS_PREFIX = "designs/";
 const DYNAMIC_SUFFIX = "-dynamic.json";

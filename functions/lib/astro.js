@@ -33,6 +33,7 @@
 const SunCalc = require("suncalc");
 const tzlookup = require("tz-lookup");
 const { OUTBOUND_FETCH_HEADERS } = require("./http");
+const { noaaCacheEnabled, readNoaaCache, writeNoaaCache } = require("./noaaCache");
 
 const NOAA_BASE = "https://api.tidesandcurrents.noaa.gov/api/prod/datagetter";
 
@@ -137,7 +138,7 @@ function parseNoaaLocalTimestamp(t, timeZone) {
 // station's full harmonic computation doesn't care either way (hence it
 // working under both time zones, masking the real bug until a
 // subordinate station was actually tried).
-async function fetchNoaaPredictions(stationId, begin, end, interval, timeZone, fetchImpl) {
+async function requestNoaaRows(stationId, begin, end, interval, timeZone, fetchImpl, timeoutMs) {
   const doFetch = fetchImpl || fetch;
   const params = new URLSearchParams({
     station: stationId,
@@ -150,15 +151,18 @@ async function fetchNoaaPredictions(stationId, begin, end, interval, timeZone, f
     end_date: noaaLocalDateParam(end, timeZone),
     interval
   });
-  const resp = await doFetch(NOAA_BASE + "?" + params.toString(), { headers: OUTBOUND_FETCH_HEADERS });
+  const resp = await doFetch(NOAA_BASE + "?" + params.toString(), {
+    headers: OUTBOUND_FETCH_HEADERS,
+    signal: AbortSignal.timeout(timeoutMs)
+  });
+  // NOAA's gateway answers with an HTML 504 page when it's down. Any of
+  // these is an outage, deliberately NOT tagged noaaDataError (that means
+  // "no data for this station").
+  if (resp.status >= 500) throw new Error("NOAA returned HTTP " + resp.status + " for interval=" + interval);
   let data;
   try {
     data = await resp.json();
   } catch (err) {
-    // NOAA's gateway answers with an HTML error page when it's down --
-    // report the HTTP status instead of a bare "Unexpected token '<'".
-    // Deliberately not tagged noaaDataError: this is an outage, not a "no
-    // data for this station" answer.
     throw new Error("NOAA returned an unreadable (non-JSON) response, HTTP " + resp.status + " for interval=" + interval, { cause: err });
   }
   if (data && data.error) {
@@ -175,15 +179,87 @@ async function fetchNoaaPredictions(stationId, begin, end, interval, timeZone, f
     // them at all. fetchTideCardData below treats that one case as
     // recoverable (empty curve, hi/lo points only) and everything else
     // (interval=hilo failing, or a genuine connectivity error) as fatal.
-    const err = new Error(data.error.message || "NOAA returned an error");
-    err.noaaDataError = true;
-    throw err;
+    throw noaaDataError(data.error.message);
   }
-  return (data.predictions || []).map((p) => ({
+  if (resp.ok === false) throw new Error("NOAA returned HTTP " + resp.status + " for interval=" + interval);
+  return data.predictions || [];
+}
+
+function noaaDataError(message) {
+  const err = new Error(message || "NOAA returned an error");
+  err.noaaDataError = true;
+  return err;
+}
+
+const NOAA_TIMEOUT_MS = 15000;
+const NOAA_BACKFILL_TIMEOUT_MS = 5000;
+const NOAA_RETRY_DELAY_MS = 500;
+const DAY_MS = 24 * 3600000;
+const NOAA_CACHE_DAYS = 30;
+const NOAA_CACHE_REFRESH_DAYS = 15; // top up once fewer than this many days are left
+
+// Live first. If NOAA is down: saved predictions (see noaaCache.js) when
+// they cover this window, otherwise one retry. The retry is only for the
+// nothing-saved case because a NOAA gateway timeout already costs ~10s
+// per attempt, and the saved rows are the same numbers anyway.
+async function fetchNoaaPredictions(stationId, begin, end, interval, timeZone, fetchImpl) {
+  const request = () => requestNoaaRows(stationId, begin, end, interval, timeZone, fetchImpl, NOAA_TIMEOUT_MS);
+  const parse = (rows) => rows.map((p) => ({
     t: parseNoaaLocalTimestamp(p.t, timeZone),
     heightFt: parseFloat(p.v),
     isHigh: p.type === "H" ? true : p.type === "L" ? false : null
   }));
+
+  let rows;
+  try {
+    try {
+      rows = await request();
+    } catch (err) {
+      if (err.noaaDataError) throw err;
+      const saved = await readNoaaCache(stationId, interval);
+      if (saved && saved.noData) throw noaaDataError(saved.noData);
+      if (saved && new Date(saved.from) <= begin && new Date(saved.to) >= end) {
+        console.warn("NOAA is unavailable, using saved predictions for stationId=" + stationId + " interval=" + interval + ": " + err.message);
+        // NOAA's hourly rows start at the top of begin's hour (asked for
+        // 06:47, it answers from 06:00), so match that.
+        const first = interval === "h" ? Math.floor(begin.getTime() / 3600000) * 3600000 : begin.getTime();
+        return parse(saved.predictions).filter((p) => p.t.getTime() >= first && p.t <= end);
+      }
+      await new Promise((resolve) => setTimeout(resolve, NOAA_RETRY_DELAY_MS));
+      rows = await request();
+    }
+  } catch (err) {
+    // Remember "no hourly curve for this station", so that during an
+    // outage it still gets its interpolated curve instead of failing.
+    // Never replaces real saved rows.
+    if (err.noaaDataError && interval === "h" && noaaCacheEnabled() && !(await readNoaaCache(stationId, interval))) {
+      await writeNoaaCache(stationId, interval, { noData: err.message });
+    }
+    throw err;
+  }
+  if (rows.length) await topUpNoaaCache(stationId, begin, interval, timeZone, fetchImpl);
+  return parse(rows);
+}
+
+// Awaited by the caller rather than left running: a Cloud Function's CPU
+// is throttled once it has responded. Costs one extra request per station
+// and interval roughly every two weeks, and never throws.
+async function topUpNoaaCache(stationId, begin, interval, timeZone, fetchImpl) {
+  if (!noaaCacheEnabled()) return;
+  const saved = await readNoaaCache(stationId, interval);
+  if (saved && !saved.noData && new Date(saved.from) <= begin &&
+      new Date(saved.to).getTime() >= begin.getTime() + NOAA_CACHE_REFRESH_DAYS * DAY_MS) return;
+  // From a local midnight, so hourly rows land on the hour.
+  const from = localMidnight(new Date(begin.getTime() - DAY_MS), timeZone);
+  const to = new Date(from.getTime() + NOAA_CACHE_DAYS * DAY_MS);
+  try {
+    const predictions = await requestNoaaRows(stationId, from, to, interval, timeZone, fetchImpl, NOAA_BACKFILL_TIMEOUT_MS);
+    if (predictions.length) {
+      await writeNoaaCache(stationId, interval, { from: from.toISOString(), to: to.toISOString(), predictions });
+    }
+  } catch (err) {
+    console.error("Couldn't save NOAA predictions ahead for stationId=" + stationId + " interval=" + interval + ":", err);
+  }
 }
 
 // Solunar major/minor periods -- NOT provided by suncalc, unlike
