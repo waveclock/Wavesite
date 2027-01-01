@@ -162,18 +162,12 @@ function buildHourlySeries(startHour, endHour, fields) {
     }
   });
 
-  await test("fetchNoaaPredictions turns a non-JSON response (e.g. an HTML error page during an outage) into a readable error instead of an opaque JSON.parse SyntaxError -- regression for a real production incident (astrotimelineproxy-00138-gim)", async () => {
-    const htmlErrorPageFetch = async () => ({
-      status: 502,
-      json: async () => { throw new SyntaxError("Unexpected token '<', \"<html> <h\"... is not valid JSON"); }
-    });
-    try {
-      await fetchNoaaPredictions("8534720", new Date(), new Date(), "h", "America/New_York", htmlErrorPageFetch);
-      assert.fail("expected fetchNoaaPredictions to throw");
-    } catch (err) {
-      assert.match(err.message, /NOAA returned a non-JSON response \(HTTP 502\)/);
-      assert.strictEqual(err.noaaDataError, undefined);
-    }
+  await test("fetchNoaaPredictions reports the HTTP status when NOAA sends an HTML page, and does not tag it noaaDataError", async () => {
+    const fetchImpl = async () => new Response("<html> <head></head></html>", { status: 200 });
+    await assert.rejects(
+      fetchNoaaPredictions("8558690", new Date(), new Date(), "hilo", "America/New_York", fetchImpl),
+      (err) => /non-JSON/.test(err.message) && /HTTP 200/.test(err.message) && !err.noaaDataError && err.cause instanceof SyntaxError
+    );
   });
 
   await test("fetchNoaaPredictions requests datum=MLLW and time_zone=lst_ldt (not gmt)", async () => {
