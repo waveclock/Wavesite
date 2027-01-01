@@ -162,6 +162,20 @@ function buildHourlySeries(startHour, endHour, fields) {
     }
   });
 
+  await test("fetchNoaaPredictions turns a non-JSON response (e.g. an HTML error page during an outage) into a readable error instead of an opaque JSON.parse SyntaxError -- regression for a real production incident (astrotimelineproxy-00138-gim)", async () => {
+    const htmlErrorPageFetch = async () => ({
+      status: 502,
+      json: async () => { throw new SyntaxError("Unexpected token '<', \"<html> <h\"... is not valid JSON"); }
+    });
+    try {
+      await fetchNoaaPredictions("8534720", new Date(), new Date(), "h", "America/New_York", htmlErrorPageFetch);
+      assert.fail("expected fetchNoaaPredictions to throw");
+    } catch (err) {
+      assert.match(err.message, /NOAA returned a non-JSON response \(HTTP 502\)/);
+      assert.strictEqual(err.noaaDataError, undefined);
+    }
+  });
+
   await test("fetchNoaaPredictions requests datum=MLLW and time_zone=lst_ldt (not gmt)", async () => {
     let capturedUrl = null;
     const capturingFetch = async (url) => {
@@ -631,6 +645,17 @@ function buildHourlySeries(startHour, endHour, fields) {
     const errorFetch = async () => ({ json: async () => ({ error: true, reason: "Latitude must be in range of -90 to 90 degrees" }) });
     await assert.rejects(() => fetchOpenMeteoWeather(999, -74.57, errorFetch), /Latitude must be in range/);
   });
+  await test("fetchOpenMeteoWeather turns a non-JSON response into a readable error instead of an opaque JSON.parse SyntaxError", async () => {
+    const htmlErrorPageFetch = async () => ({
+      status: 503,
+      json: async () => { throw new SyntaxError("Unexpected token '<', \"<html> <h\"... is not valid JSON"); }
+    });
+    await assert.rejects(
+      () => fetchOpenMeteoWeather(39.27, -74.57, htmlErrorPageFetch),
+      /Open-Meteo weather returned a non-JSON response \(HTTP 503\)/
+    );
+  });
+
   await test("fetchOpenMeteoWeather sends a browser-like User-Agent, not Node's own bare default", async () => {
     let capturedOptions = null;
     const capturingFetch = async (url, options) => {
@@ -649,6 +674,17 @@ function buildHourlySeries(startHour, endHour, fields) {
     };
     await fetchOpenMeteoMarine(39.27, -74.57, capturingFetch);
     assert.strictEqual(capturedOptions.headers, OUTBOUND_FETCH_HEADERS);
+  });
+
+  await test("fetchOpenMeteoMarine turns a non-JSON response into a readable error instead of an opaque JSON.parse SyntaxError", async () => {
+    const htmlErrorPageFetch = async () => ({
+      status: 502,
+      json: async () => { throw new SyntaxError("Unexpected token '<', \"<html> <h\"... is not valid JSON"); }
+    });
+    await assert.rejects(
+      () => fetchOpenMeteoMarine(39.27, -74.57, htmlErrorPageFetch),
+      /Open-Meteo marine returned a non-JSON response \(HTTP 502\)/
+    );
   });
 
   await test("fetchOpenMeteoMarine parses wave height/period and water temp, tolerating missing sea_surface_temperature (patchy nearshore coverage)", async () => {

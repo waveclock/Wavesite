@@ -109,6 +109,25 @@ function parseNoaaLocalTimestamp(t, timeZone) {
   return new Date(naiveUtc.getTime() - (asIfUtc - naiveUtc.getTime()));
 }
 
+// A real production failure (astrotimelineproxy-00138-gim) surfaced as a
+// raw "SyntaxError: Unexpected token '<', \"<html> <h\"... is not valid
+// JSON" -- resp.json() choking on an HTML error page NOAA/Open-Meteo
+// returned in place of JSON (a transient 502/503/rate-limit page, not a
+// well-formed {error: ...} body, which is already handled separately
+// below). The client-facing behavior was already fine either way --
+// astroProxyHandler/astroTimelineProxyHandler's catch-all turns any
+// thrown error into a 502 "Couldn't reach NOAA/sun-moon data right now"
+// -- but the logged/alerted error was an opaque JSON.parse SyntaxError
+// with no indication of which upstream call failed or why. This wraps
+// the parse so the thrown error actually says that.
+async function parseJsonResponse(resp, label) {
+  try {
+    return await resp.json();
+  } catch (err) {
+    throw new Error(label + " returned a non-JSON response (HTTP " + resp.status + "): " + err.message);
+  }
+}
+
 // datum is "MLLW" -- an earlier attempt switched this to "STND" on the
 // theory that STND is universally supported and MLLW isn't, but that
 // theory was wrong: confirmed directly against NOAA for a real
@@ -151,7 +170,7 @@ async function fetchNoaaPredictions(stationId, begin, end, interval, timeZone, f
     interval
   });
   const resp = await doFetch(NOAA_BASE + "?" + params.toString(), { headers: OUTBOUND_FETCH_HEADERS });
-  const data = await resp.json();
+  const data = await parseJsonResponse(resp, "NOAA");
   if (data && data.error) {
     // A well-formed JSON error body means NOAA was reached fine and gave a
     // clear answer -- this is NOT a connectivity problem, so it's tagged
@@ -549,7 +568,7 @@ async function fetchOpenMeteoWeather(lat, lon, fetchImpl) {
     forecast_hours: "30"
   });
   const resp = await doFetch(OPEN_METEO_WEATHER_BASE + "?" + params.toString(), { headers: OUTBOUND_FETCH_HEADERS });
-  const data = await resp.json();
+  const data = await parseJsonResponse(resp, "Open-Meteo weather");
   if (data && data.error) throw new Error(data.reason || "Open-Meteo weather returned an error");
   const h = data.hourly || {};
   const times = h.time || [];
@@ -582,7 +601,7 @@ async function fetchOpenMeteoMarine(lat, lon, fetchImpl) {
     forecast_hours: "30"
   });
   const resp = await doFetch(OPEN_METEO_MARINE_BASE + "?" + params.toString(), { headers: OUTBOUND_FETCH_HEADERS });
-  const data = await resp.json();
+  const data = await parseJsonResponse(resp, "Open-Meteo marine");
   if (data && data.error) throw new Error(data.reason || "Open-Meteo marine returned an error");
   const h = data.hourly || {};
   const times = h.time || [];
