@@ -32,6 +32,7 @@
 
 const SunCalc = require("suncalc");
 const tzlookup = require("tz-lookup");
+const logger = require("firebase-functions/logger");
 const { OUTBOUND_FETCH_HEADERS } = require("./http");
 const { noaaCacheEnabled, readNoaaCache, writeNoaaCache } = require("./noaaCache");
 
@@ -108,6 +109,25 @@ function parseNoaaLocalTimestamp(t, timeZone) {
   const hour = parts.find((p) => p.type === "hour").value === "24" ? 0 : get("hour");
   const asIfUtc = Date.UTC(get("year"), get("month") - 1, get("day"), hour, get("minute"), get("second"));
   return new Date(naiveUtc.getTime() - (asIfUtc - naiveUtc.getTime()));
+}
+
+// A real production failure (astrotimelineproxy-00138-gim) surfaced as a
+// raw "SyntaxError: Unexpected token '<', \"<html> <h\"... is not valid
+// JSON" -- resp.json() choking on an HTML error page NOAA/Open-Meteo
+// returned in place of JSON (a transient 502/503/rate-limit page, not a
+// well-formed {error: ...} body, which is already handled separately
+// below). The client-facing behavior was already fine either way --
+// astroProxyHandler/astroTimelineProxyHandler's catch-all turns any
+// thrown error into a 502 "Couldn't reach NOAA/sun-moon data right now"
+// -- but the logged/alerted error was an opaque JSON.parse SyntaxError
+// with no indication of which upstream call failed or why. This wraps
+// the parse so the thrown error actually says that.
+async function parseJsonResponse(resp, label) {
+  try {
+    return await resp.json();
+  } catch (err) {
+    throw new Error(label + " returned a non-JSON response (HTTP " + resp.status + "): " + err.message);
+  }
 }
 
 // datum is "MLLW" -- an earlier attempt switched this to "STND" on the
@@ -634,7 +654,7 @@ async function fetchOpenMeteoWeather(lat, lon, fetchImpl) {
     forecast_hours: "30"
   });
   const resp = await doFetch(OPEN_METEO_WEATHER_BASE + "?" + params.toString(), { headers: OUTBOUND_FETCH_HEADERS });
-  const data = await resp.json();
+  const data = await parseJsonResponse(resp, "Open-Meteo weather");
   if (data && data.error) throw new Error(data.reason || "Open-Meteo weather returned an error");
   const h = data.hourly || {};
   const times = h.time || [];
@@ -667,7 +687,7 @@ async function fetchOpenMeteoMarine(lat, lon, fetchImpl) {
     forecast_hours: "30"
   });
   const resp = await doFetch(OPEN_METEO_MARINE_BASE + "?" + params.toString(), { headers: OUTBOUND_FETCH_HEADERS });
-  const data = await resp.json();
+  const data = await parseJsonResponse(resp, "Open-Meteo marine");
   if (data && data.error) throw new Error(data.reason || "Open-Meteo marine returned an error");
   const h = data.hourly || {};
   const times = h.time || [];
@@ -966,7 +986,15 @@ async function fetchTideCardData({ lat, lon, stationId }, now, fetchImpl) {
     curve = await curvePromise;
   } catch (err) {
     if (!err.noaaDataError) throw err; // a genuine connectivity failure should still fail the whole card
-    console.error("NOAA has no continuous tide curve for stationId=" + stationId + " (continuing with an interpolated curve from hi/lo points):", err);
+    // logger.warn, not .error -- this is the documented, expected,
+    // already-handled degradation above (some subordinate stations simply
+    // have no continuous curve at all), not an incident. A real production
+    // alert for stationId=8657419 showed this hitting Cloud Logging as
+    // ERROR severity (console.error always does, regardless of message
+    // content) and triggering a GCP Error Reporting email for a condition
+    // that isn't actually an error -- the card renders fine either way via
+    // the interpolated curve two lines below.
+    logger.warn("NOAA has no continuous tide curve for stationId=" + stationId + " (continuing with an interpolated curve from hi/lo points):", err);
   }
   if (curve.length === 0 && extrema.length >= 2) {
     curve = interpolateTideCurveFromExtrema(extrema);
@@ -990,7 +1018,10 @@ async function fetchTideCardData({ lat, lon, stationId }, now, fetchImpl) {
   try {
     weather = await fetchWeatherSignals({ lat, lon, dawn, dusk, now: at, timeZone, businessHoursStart, businessHoursEnd, fetchImpl });
   } catch (err) {
-    console.error("Couldn't reach Open-Meteo for lat=" + lat + " lon=" + lon + " (continuing without weather data):", err);
+    // logger.warn, not .error -- same reasoning as the NOAA curve fallback
+    // above: a documented, expected degradation (the card still renders
+    // fine without weather data), not an incident worth an alert email.
+    logger.warn("Couldn't reach Open-Meteo for lat=" + lat + " lon=" + lon + " (continuing without weather data):", err);
   }
 
   return {
