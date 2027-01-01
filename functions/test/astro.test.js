@@ -162,6 +162,14 @@ function buildHourlySeries(startHour, endHour, fields) {
     }
   });
 
+  await test("fetchNoaaPredictions reports the HTTP status when NOAA sends an HTML page, and does not tag it noaaDataError", async () => {
+    const fetchImpl = async () => new Response("<html> <head></head></html>", { status: 200 });
+    await assert.rejects(
+      fetchNoaaPredictions("8558690", new Date(), new Date(), "hilo", "America/New_York", fetchImpl),
+      (err) => /non-JSON/.test(err.message) && /HTTP 200/.test(err.message) && !err.noaaDataError && err.cause instanceof SyntaxError
+    );
+  });
+
   await test("fetchNoaaPredictions requests datum=MLLW and time_zone=lst_ldt (not gmt)", async () => {
     let capturedUrl = null;
     const capturingFetch = async (url) => {
