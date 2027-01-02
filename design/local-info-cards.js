@@ -1425,11 +1425,11 @@ function drawHurricaneTrackerCardClient(ctx, data) {
 // - streetWater is NOT "works anywhere" despite adapting to the
 //   device's saved location the way hurricaneTracker/beachDay do --
 //   functions/lib/streetWater.js's own STREET_WATER_TOWNS mapping only
-//   covers a fixed handful of NJ/DE shore towns (Ocean City NJ,
-//   Margate, Ventnor, Sea Isle City, Avalon, North Wildwood, Bethany
-//   Beach DE, South Bethany DE) within a 12-mile radius; anywhere else
-//   it explicitly reports "not available for your area yet" rather
-//   than a real reading, so this needs the same bold callout.
+//   covers its curated list of East Coast shore towns (NJ through New
+//   England, plus Delmarva/VA/MD/NC/SC/GA/FL's Atlantic coast -- see
+//   that file for the current list) within a 12-mile radius; anywhere
+//   else it explicitly reports "not available for your area yet"
+//   rather than a real reading, so this needs the same bold callout.
 // - hurricaneTracker (NHC storms within 1200 miles of any lat/lon) and
 //   beachDay (Open-Meteo weather/marine + NOAA tide, global) genuinely
 //   have no such restriction -- their FL/NJ defaults are preview-only
@@ -1454,7 +1454,7 @@ const ALL_LOCAL_INFO_CARDS = [
     subType: "streetWater",
     title: "Street Water",
     shortDescription: "Flood alerts & water levels for your town",
-    badgeExtra: "NJ/DE shore towns only",
+    badgeExtra: "East Coast shore towns only",
     needsLocation: true,
     load: (location) => fetchStreetWaterCardDataClient(location),
     draw: drawStreetWaterCardClient
