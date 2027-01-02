@@ -373,6 +373,33 @@ function stubFetch(responses) {
     assert.doesNotThrow(() => drawStreetWaterCard(whiteCanvas().getContext("2d"), margateSample, new Date(margateSample.generated_utc)));
   });
 
+  // The header/footer used to never draw the town name at all -- a
+  // customer glancing at the clock had no way to confirm which town's
+  // water this reading was even for. Spies on fillText rather than
+  // reading pixels back, since that's what actually proves the right
+  // STRING was drawn (a pixel-darkness check can't tell "MARGATE" from
+  // any other text of similar weight).
+  function drawnTexts(sample, now) {
+    const ctx = whiteCanvas().getContext("2d");
+    const calls = [];
+    const realFillText = ctx.fillText.bind(ctx);
+    ctx.fillText = (text, x, y) => { calls.push(text); return realFillText(text, x, y); };
+    drawStreetWaterCard(ctx, sample, now);
+    return calls;
+  }
+
+  await test("drawStreetWaterCard's no-alert header leads with the town name", () => {
+    const calls = drawnTexts(margateSample, new Date(margateSample.generated_utc));
+    assert.ok(calls.includes("MARGATE · STREET WATER"), "expected the header to include the town name, got: " + JSON.stringify(calls));
+  });
+
+  await test("drawStreetWaterCard's alert-state footer includes the town name (the alert banner has no room for it)", () => {
+    const calls = drawnTexts(ocSample, new Date(ocSample.generated_utc));
+    const footerLine = calls.find((t) => typeof t === "string" && t.includes("Water now"));
+    assert.ok(footerLine, "expected a footer 'Water now' line, got: " + JSON.stringify(calls));
+    assert.ok(footerLine.startsWith("OCEAN CITY \u2014"), "expected the footer to lead with the town name, got: " + JSON.stringify(footerLine));
+  });
+
   await test("drawStreetWaterCard's 'not available for your area' state draws dark pixels (isn't blank)", () => {
     const c = whiteCanvas();
     drawStreetWaterCard(c.getContext("2d"), null, new Date());

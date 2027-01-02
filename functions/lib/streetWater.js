@@ -2466,7 +2466,7 @@ function swDrawHeader(ctx, data) {
     ctx.fillRect(0, 0, SW_CANVAS_WIDTH, 34);
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 32, SW_CANVAS_WIDTH, 2);
-    swText(ctx, "STREET WATER · NEXT 24 H", 12, 24, 20, "left");
+    swText(ctx, data.town_name.toUpperCase() + " · STREET WATER", 12, 24, 20, "left");
     swText(ctx, "No flood alerts", 780, 23, 16, "right");
   }
 }
@@ -2486,6 +2486,12 @@ function swDrawFooter(ctx, data, now) {
   // note ONLY if it fits without crowding the right-side text/badge --
   // never resize or rearrange the footer to make room for it.
   let leftText = (data.now && data.now.label) || "";
+  // The town name only needs to go here when there's an active alert --
+  // the no-alert header already leads with it (see swDrawHeader), and
+  // the alert banner has no spare room of its own for a third label.
+  if (data.alert && data.alert.active && data.town_name) {
+    leftText = leftText ? data.town_name.toUpperCase() + " \u2014 " + leftText : data.town_name.toUpperCase();
+  }
   if (leftText && data.displayDatum) {
     const withNote = leftText + " (" + data.displayDatum + ")";
     const available = 780 - rightTextWidth - 24 - 12;
