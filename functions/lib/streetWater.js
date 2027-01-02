@@ -59,7 +59,221 @@ const NWS_FETCH_HEADERS = { "User-Agent": "WaveClock/1.0 (hello@waveclock.net)" 
 // is a deliberate NWS change, not a silent drift no one caught --
 // thresholds are always READ LIVE from forecastGauge at runtime, never
 // hardcoded from this field.
+// New Jersey coastal towns, Sandy Hook to Delaware Bay -- verified
+// 2027-01-02 against api.water.noaa.gov/nwps/v1 (bbox search per the
+// above method, then /gauges/{LID} + /gauges/{LID}/stageflow for each
+// candidate). Hudson/Delaware River and inland creek/river tide
+// stations were skipped (not beach towns). A `null` forecastGauge here
+// is a deliberate choice, same reasoning as Bethany/South Bethany
+// above: several of these towns sit on bays/thorofares whose flood
+// thresholds vary too much within the bay to safely borrow a
+// forecast gauge from a different inlet system or the open ocean --
+// an observed-only local gauge (still useful for the footer "Water
+// now" line) beats a confident-looking but wrong chart.
 const STREET_WATER_TOWNS = {
+  "keyport-nj": {
+    name: "Keyport", lat: 40.44, lon: -74.1983,
+    forecastGauge: null, obsGauge: "KSBN4",
+    refThresholdsMLLW: null,
+    gaugeLabel: "Keansburg gauge"
+  },
+  // TENTATIVE -- bay-side town assigned Sandy Hook's oceanfront forecast (3.6mi away)
+  "atlantic-highlands-nj": {
+    name: "Atlantic Highlands", lat: 40.4183, lon: -74.035,
+    forecastGauge: "SDHN4", obsGauge: null,
+    refThresholdsMLLW: { minor: 6.7, moderate: 7.7, major: 8.7 },
+    gaugeLabel: "Sandy Hook gauge"
+  },
+  "sandy-hook-nj": {
+    name: "Sandy Hook", lat: 40.46689987182617, lon: -74.0093994140625,
+    forecastGauge: "SDHN4", obsGauge: null,
+    refThresholdsMLLW: { minor: 6.7, moderate: 7.7, major: 8.7 },
+    gaugeLabel: "Sandy Hook gauge"
+  },
+  // TENTATIVE -- Sea Bright/Shrewsbury obs gauge is closer than the Sandy Hook forecast gauge (5.1mi away)
+  "highlands-nj": {
+    name: "Highlands", lat: 40.3967, lon: -73.9817,
+    forecastGauge: "SDHN4", obsGauge: "SBIN4",
+    refThresholdsMLLW: { minor: 6.7, moderate: 7.7, major: 8.7 },
+    gaugeLabel: "Sandy Hook gauge"
+  },
+  // TENTATIVE -- oceanfront town, local Shrewsbury River gauge is obs-only (forecast gauge 7.3mi away)
+  "sea-bright-nj": {
+    name: "Sea Bright", lat: 40.365, lon: -73.975,
+    forecastGauge: "SDHN4", obsGauge: "SBIN4",
+    refThresholdsMLLW: { minor: 6.7, moderate: 7.7, major: 8.7 },
+    gaugeLabel: "Sandy Hook gauge"
+  },
+  // No representative forecast -- nearest forecast gauge (Sandy Hook) is ~11mi north, thresholds may not match local street flooding
+  "long-branch-nj": {
+    name: "Long Branch", lat: 40.3033, lon: -73.9767,
+    forecastGauge: null, obsGauge: "SBIN4",
+    refThresholdsMLLW: null,
+    gaugeLabel: "Sea Bright gauge"
+  },
+  // TENTATIVE -- Shark River gauge is obs-only; Manasquan's forecast gauge is the next inlet south (5.4mi away)
+  "belmar-nj": {
+    name: "Belmar", lat: 40.185, lon: -74.0083,
+    forecastGauge: "MSNN4", obsGauge: "BLMN4",
+    refThresholdsMLLW: { minor: 5.7, moderate: 6.7, major: 7.7 },
+    gaugeLabel: "Manasquan gauge"
+  },
+  "manasquan-nj": {
+    name: "Manasquan", lat: 40.1017, lon: -74.035,
+    forecastGauge: "MSNN4", obsGauge: null,
+    refThresholdsMLLW: { minor: 5.7, moderate: 6.7, major: 7.7 },
+    gaugeLabel: "Manasquan gauge"
+  },
+  "brielle-nj": {
+    name: "Brielle", lat: 40.105, lon: -74.055,
+    forecastGauge: "MSNN4", obsGauge: null,
+    refThresholdsMLLW: { minor: 5.7, moderate: 6.7, major: 7.7 },
+    gaugeLabel: "Manasquan gauge"
+  },
+  // No representative forecast -- Barnegat Bay forecast gauges are far south and Manasquan is a different inlet system; local bay gauge obs-only
+  "mantoloking-nj": {
+    name: "Mantoloking", lat: 40.0367, lon: -74.0533,
+    forecastGauge: null, obsGauge: "MTLN4",
+    refThresholdsMLLW: null,
+    gaugeLabel: "Mantoloking gauge"
+  },
+  // No representative forecast -- nearest Barnegat Bay forecast gauge (Barnegat Light) is far south; Bayshore obs gauge is local bay water
+  "toms-river-nj": {
+    name: "Toms River", lat: 39.95000076293945, lon: -74.19830322265625,
+    forecastGauge: null, obsGauge: "BASN4",
+    refThresholdsMLLW: null,
+    gaugeLabel: "Barnegat Bay (Bayshore) gauge"
+  },
+  // No representative forecast -- Barnegat Light is ~13mi south and its thresholds differ sharply from local bay water (Bayshore minor 2.0ft vs Barnegat Light 3.5ft)
+  "seaside-heights-nj": {
+    name: "Seaside Heights", lat: 39.9433, lon: -74.035,
+    forecastGauge: null, obsGauge: "BASN4",
+    refThresholdsMLLW: null,
+    gaugeLabel: "Barnegat Bay (Bayshore) gauge"
+  },
+  // TENTATIVE -- same Barnegat Bay system, forecast gauge well south (11.2mi away); Bayshore obs gauge is closer
+  "seaside-park-nj": {
+    name: "Seaside Park", lat: 39.9217, lon: -74.0833,
+    forecastGauge: "BGLN4", obsGauge: "BASN4",
+    refThresholdsMLLW: { minor: 3.5, moderate: 4.5, major: 5.5 },
+    gaugeLabel: "Barnegat Light gauge"
+  },
+  // TENTATIVE -- west-shore Barnegat Bay town, forecast gauge is across/south on the barrier island (5.5mi away); Waretown obs gauge is closer
+  "forked-river-nj": {
+    name: "Forked River", lat: 39.825, lon: -74.1733,
+    forecastGauge: "BGLN4", obsGauge: "WATN4",
+    refThresholdsMLLW: { minor: 3.5, moderate: 4.5, major: 5.5 },
+    gaugeLabel: "Barnegat Light gauge"
+  },
+  // TENTATIVE -- local Barnegat Bay gauge is obs-only; forecast gauge is Barnegat Light (4.3mi away)
+  "waretown-nj": {
+    name: "Waretown", lat: 39.7917, lon: -74.1817,
+    forecastGauge: "BGLN4", obsGauge: "WATN4",
+    refThresholdsMLLW: { minor: 3.5, moderate: 4.5, major: 5.5 },
+    gaugeLabel: "Barnegat Light gauge"
+  },
+  "barnegat-light-nj": {
+    name: "Barnegat Light", lat: 39.7617, lon: -74.1117,
+    forecastGauge: "BGLN4", obsGauge: null,
+    refThresholdsMLLW: { minor: 3.5, moderate: 4.5, major: 5.5 },
+    gaugeLabel: "Barnegat Light gauge"
+  },
+  "loveladies-nj": {
+    name: "Loveladies", lat: 39.725, lon: -74.1367,
+    forecastGauge: "BGLN4", obsGauge: null,
+    refThresholdsMLLW: { minor: 3.5, moderate: 4.5, major: 5.5 },
+    gaugeLabel: "Barnegat Light gauge"
+  },
+  // TENTATIVE -- Manahawkin Bay gauge is obs-only; Barnegat Light forecast gauge is the same bay system to the north (8.4mi away)
+  "ship-bottom-nj": {
+    name: "Ship Bottom", lat: 39.6533, lon: -74.185,
+    forecastGauge: "BGLN4", obsGauge: "SBTN4",
+    refThresholdsMLLW: { minor: 3.5, moderate: 4.5, major: 5.5 },
+    gaugeLabel: "Barnegat Light gauge"
+  },
+  // No representative forecast -- Barnegat Light is a different inlet reach; Tuckerton/Little Egg obs gauge is across the bay
+  "beach-haven-nj": {
+    name: "Beach Haven", lat: 39.5483, lon: -74.2567,
+    forecastGauge: null, obsGauge: "TKTN4",
+    refThresholdsMLLW: null,
+    gaugeLabel: "Tuckerton gauge"
+  },
+  // Local Little Egg Inlet gauge is obs-only, no nearby forecast gauge
+  "tuckerton-nj": {
+    name: "Tuckerton", lat: 39.50830078125, lon: -74.32499694824219,
+    forecastGauge: null, obsGauge: "TKTN4",
+    refThresholdsMLLW: null,
+    gaugeLabel: "Tuckerton gauge"
+  },
+  // TENTATIVE -- Atlantic City oceanfront forecast; Absecon Channel obs gauge is closer to back-bay streets (6.2mi away)
+  "brigantine-nj": {
+    name: "Brigantine", lat: 39.435, lon: -74.3633,
+    forecastGauge: "ACYN4", obsGauge: "ATLN4",
+    refThresholdsMLLW: { minor: 6.0, moderate: 7.0, major: 8.0 },
+    gaugeLabel: "Atlantic City gauge"
+  },
+  // Forecast gauge is oceanfront; Inside Thorofare obs gauge better reflects back-bay street water
+  "atlantic-city-nj": {
+    name: "Atlantic City", lat: 39.356666564941406, lon: -74.41805267333984,
+    forecastGauge: "ACYN4", obsGauge: "ALCN4",
+    refThresholdsMLLW: { minor: 6.0, moderate: 7.0, major: 8.0 },
+    gaugeLabel: "Atlantic City gauge"
+  },
+  // TENTATIVE -- Great Egg Harbor Bay forecast gauge (Ocean City) matches Longport's back-bay exposure better than Atlantic City's oceanfront gauge (2.7mi away)
+  "longport-nj": {
+    name: "Longport", lat: 39.3083, lon: -74.5333,
+    forecastGauge: "ONCN4", obsGauge: "MGTN4",
+    refThresholdsMLLW: { minor: 5.3, moderate: 6.3, major: 7.3 },
+    gaugeLabel: "Ocean City gauge"
+  },
+  // TENTATIVE -- Ocean City/Great Egg forecast gauge to the north; Sea Isle's Ludlum Thorofare obs gauge is closer (7.3mi away)
+  "strathmere-nj": {
+    name: "Strathmere", lat: 39.2, lon: -74.6567,
+    forecastGauge: "ONCN4", obsGauge: "SICN4",
+    refThresholdsMLLW: { minor: 5.3, moderate: 6.3, major: 7.3 },
+    gaugeLabel: "Ocean City gauge"
+  },
+  // Local Great Channel gauge is obs-only; Cape May Harbor forecast gauge is a different water body
+  "stone-harbor-nj": {
+    name: "Stone Harbor", lat: 39.05670166015625, lon: -74.76499938964844,
+    forecastGauge: null, obsGauge: "SHBN4",
+    refThresholdsMLLW: null,
+    gaugeLabel: "Stone Harbor gauge"
+  },
+  // TENTATIVE -- nearest forecast gauge is Cape May Harbor (4.0mi away), different exposure from Wildwood's back bays -- verify before relying on its category
+  "wildwood-nj": {
+    name: "Wildwood", lat: 38.975, lon: -74.8233,
+    forecastGauge: "CAPN4", obsGauge: null,
+    refThresholdsMLLW: { minor: 6.2, moderate: 7.2, major: 8.2 },
+    gaugeLabel: "Cape May Harbor gauge"
+  },
+  // Harbor forecast gauge; Delaware Bay obs gauge is closer to west-side water (2.8mi away)
+  "cape-may-nj": {
+    name: "Cape May", lat: 38.93, lon: -74.935,
+    forecastGauge: "CAPN4", obsGauge: "CMAN4",
+    refThresholdsMLLW: { minor: 6.2, moderate: 7.2, major: 8.2 },
+    gaugeLabel: "Cape May Harbor gauge"
+  },
+  // TENTATIVE -- Delaware Bay-facing town assigned the Cape May Harbor forecast gauge; Delaware Bay obs gauge is closer (4.5mi away)
+  "cape-may-point-nj": {
+    name: "Cape May Point", lat: 38.9467, lon: -74.9717,
+    forecastGauge: "CAPN4", obsGauge: "CMAN4",
+    refThresholdsMLLW: { minor: 6.2, moderate: 7.2, major: 8.2 },
+    gaugeLabel: "Cape May Harbor gauge"
+  },
+  // TENTATIVE -- Delaware Bay shore town, forecast gauge is up the Maurice River at Bivalve (7.6mi away)
+  "fortescue-nj": {
+    name: "Fortescue", lat: 39.2383, lon: -75.175,
+    forecastGauge: "BVVN4", obsGauge: null,
+    refThresholdsMLLW: { minor: 7.6, moderate: 8.6, major: 9.6 },
+    gaugeLabel: "Bivalve gauge"
+  },
+  "bivalve-nj": {
+    name: "Bivalve", lat: 39.23249816894531, lon: -75.03279876708984,
+    forecastGauge: "BVVN4", obsGauge: null,
+    refThresholdsMLLW: { minor: 7.6, moderate: 8.6, major: 9.6 },
+    gaugeLabel: "Bivalve gauge"
+  },
   "ocean-city-nj": {
     name: "Ocean City", lat: 39.2776, lon: -74.5746,
     forecastGauge: "ONCN4", obsGauge: null,
@@ -72,24 +286,35 @@ const STREET_WATER_TOWNS = {
     refThresholdsMLLW: { minor: 6.0, moderate: 7.0, major: 8.0 },
     gaugeLabel: "Atlantic City gauge"
   },
+  // obsGauge added 2027-01-02 -- Margate's gauge reads closer to
+  // Ventnor's own back-bay water than the Atlantic City oceanfront
+  // forecast gauge does, useful for the footer "Water now" line.
   "ventnor-nj": {
     name: "Ventnor", lat: 39.3401, lon: -74.4774,
-    forecastGauge: "ACYN4", obsGauge: null,
+    forecastGauge: "ACYN4", obsGauge: "MGTN4",
     refThresholdsMLLW: { minor: 6.0, moderate: 7.0, major: 8.0 },
     gaugeLabel: "Atlantic City gauge"
   },
+  // Re-verified 2027-01-02: Ocean City's forecast gauge is a different
+  // bay system than Sea Isle City's own Ludlum Thorofare water, so it
+  // was dropped in favor of the documented "no representative forecast"
+  // degrade (see STREET_WATER_TOWNS's own comment above) -- this
+  // reverses the original handoff's forecastGauge: "ONCN4" assignment.
   "sea-isle-city-nj": {
     name: "Sea Isle City", lat: 39.1534, lon: -74.6929,
-    forecastGauge: "ONCN4", obsGauge: "SICN4",
-    refThresholdsMLLW: { minor: 5.3, moderate: 6.3, major: 7.3 },
-    gaugeLabel: "Ocean City gauge"
+    forecastGauge: null, obsGauge: "SICN4",
+    refThresholdsMLLW: null,
+    gaugeLabel: "Sea Isle City gauge"
   },
-  // TENTATIVE per the handoff -- Kurt may switch this to ONCN4 instead.
+  // Re-verified 2027-01-02: no forecast gauge nearby is representative
+  // of Avalon's own water (the original handoff's own comment already
+  // flagged this assignment as tentative) -- dropped to the documented
+  // "no representative forecast" degrade instead of CAPN4.
   "avalon-nj": {
     name: "Avalon", lat: 39.1012, lon: -74.7177,
-    forecastGauge: "CAPN4", obsGauge: "AVLN4",
-    refThresholdsMLLW: { minor: 6.2, moderate: 7.2, major: 8.2 },
-    gaugeLabel: "Cape May Harbor gauge"
+    forecastGauge: null, obsGauge: "AVLN4",
+    refThresholdsMLLW: null,
+    gaugeLabel: "Avalon gauge"
   },
   "north-wildwood-nj": {
     name: "North Wildwood", lat: 39.0001, lon: -74.7993,
