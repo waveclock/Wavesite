@@ -295,26 +295,26 @@ const STREET_WATER_TOWNS = {
     refThresholdsMLLW: { minor: 6.0, moderate: 7.0, major: 8.0 },
     gaugeLabel: "Atlantic City gauge"
   },
-  // Re-verified 2027-01-02: Ocean City's forecast gauge is a different
-  // bay system than Sea Isle City's own Ludlum Thorofare water, so it
-  // was dropped in favor of the documented "no representative forecast"
-  // degrade (see STREET_WATER_TOWNS's own comment above) -- this
-  // reverses the original handoff's forecastGauge: "ONCN4" assignment.
+  // Two independent live-verification passes disagreed on this gauge
+  // (2027-01-02): one called it unrepresentative and recommended null,
+  // a second same-day pass said keep it. Kurt confirmed keeping the
+  // original assignment.
   "sea-isle-city-nj": {
     name: "Sea Isle City", lat: 39.1534, lon: -74.6929,
-    forecastGauge: null, obsGauge: "SICN4",
-    refThresholdsMLLW: null,
-    gaugeLabel: "Sea Isle City gauge"
+    forecastGauge: "ONCN4", obsGauge: "SICN4",
+    refThresholdsMLLW: { minor: 5.3, moderate: 6.3, major: 7.3 },
+    gaugeLabel: "Ocean City gauge"
   },
-  // Re-verified 2027-01-02: no forecast gauge nearby is representative
-  // of Avalon's own water (the original handoff's own comment already
-  // flagged this assignment as tentative) -- dropped to the documented
-  // "no representative forecast" degrade instead of CAPN4.
+  // TENTATIVE per the original handoff -- Kurt may switch this to
+  // ONCN4 instead. Two independent live-verification passes disagreed
+  // on this gauge (2027-01-02): one called it unrepresentative and
+  // recommended null, a second same-day pass said keep it. Kurt
+  // confirmed keeping the original assignment.
   "avalon-nj": {
     name: "Avalon", lat: 39.1012, lon: -74.7177,
-    forecastGauge: null, obsGauge: "AVLN4",
-    refThresholdsMLLW: null,
-    gaugeLabel: "Avalon gauge"
+    forecastGauge: "CAPN4", obsGauge: "AVLN4",
+    refThresholdsMLLW: { minor: 6.2, moderate: 7.2, major: 8.2 },
+    gaugeLabel: "Cape May Harbor gauge"
   },
   "north-wildwood-nj": {
     name: "North Wildwood", lat: 39.0001, lon: -74.7993,
